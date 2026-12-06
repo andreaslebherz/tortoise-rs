@@ -76,3 +76,7 @@ spinning cores next to it turned "rare" into "one in four", which made them find
    Random draws were already independent of that order (per-unit reseed); the counter was not. Units are
    now visited in GUID order. The spline-launch log in the packet dump showed it immediately: same 12,599
    launches, same thread, same tick, different order.
+3. **A real bug, found by determinism**: with 1,000 bots under load, one bot's `SMSG_TUTORIAL_FLAGS`
+   differed between runs. Its 32 bytes were a heap address. Only network sessions call
+   `LoadTutorialsData`; headless bot sessions sent an uninitialised array. The oracle now zeroes it in the
+   session constructor. The live server has the same bug (harmless for play, but it leaks memory contents).

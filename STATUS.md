@@ -8,7 +8,7 @@ Rules: never touch `~/tortoise-wow/server` or the live `tw_*` DBs; C++ changes o
 
 | | State | Next step |
 |---|---|---|
-| M0 deterministic oracle | 1000 bots: g1=g2 identical (no load); g3 under load diverges at tick 22 (packet content to 2 sessions, same counts) -> another order leak. 10 bots under load clean (l0..l8). Running: z0/z1 0-bot pair, q0 (ref) / q1 (loaded) 1000 bots with --dump 13 (spline notes S lines + packets) | read bg output; diff S lines and packets of q0/q1 to find the unordered iteration (suspect AttackersValue std::set<Unit*>, i_objectsToRemove, other pointer-ordered sets); fix in oracle, rebuild, re-verify; then gate report + push |
+| M0 deterministic oracle | loaded 1000-bot leak was uninitialised tutorial flags in headless sessions (fixed in oracle: zeroed in ctor). 0 bots z0=z1, 10 bots 8/8 loaded identical. Running: r0 vs r1,r2 (1000 bots, 300 ticks, loaded) and s1 vs s2 (1200 ticks) | if identical: gate report (devlog M0 done, plan page), push; else hunt again with --dump |
 | M0b client recorder | not started | record inbound packets of real sessions with tick numbers, replay them into headless sessions |
 | M1 realmd-rs | code complete; 200 C++ SRP6 vectors match; auth-probe login/realm list/reconnect OK on `twrs_logon` | gate needs the real client: ask user to allow swapping live realmd for `realmd-rs -c server/etc/realmd.conf` for a test login |
 | M2 protocol | opcodes (826), header crypt, framing; `world-probe` passes against the C++ oracle: realmd-rs login, encrypted world auth (build 5875 on the world socket), Turtle char create (+challengeMask u32), enter world, 321 packets/27 kinds in 8 s | packet capture + typed packet round-trips need the M0b recorder |

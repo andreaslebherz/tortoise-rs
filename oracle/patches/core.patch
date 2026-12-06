@@ -636,7 +636,7 @@ index 6fa31ff..ce8cc2a 100644
      // before UpdateSessions, sMapMgr, sBattleGroundMgr and sLFTMgr had run, so every
      // module tick decided on the PREVIOUS tick's world -- a module may hold several
 diff --git a/src/game/WorldSession.cpp b/src/game/WorldSession.cpp
-index eb753a8..fbecb8e 100644
+index eb753a8..a0b1881 100644
 --- a/src/game/WorldSession.cpp
 +++ b/src/game/WorldSession.cpp
 @@ -23,6 +23,8 @@
@@ -648,7 +648,16 @@ index eb753a8..fbecb8e 100644
  #include "WorldSocket.h"                                    // must be first to make ACE happy with ACE includes in it
  #include "Common.h"
  #include "Database/DatabaseEnv.h"
-@@ -191,6 +193,10 @@ char const* WorldSession::GetPlayerName() const
+@@ -96,6 +98,8 @@ WorldSession::WorldSession(uint32 id, WorldSocket *sock, AccountTypes sec, time_
+     _whisper_targets(id, sWorld.getConfig(CONFIG_UINT32_WHISPER_TARGETS_MAX), sWorld.getConfig(CONFIG_UINT32_WHISPER_TARGETS_BYPASS_LEVEL),
+     sWorld.getConfig(CONFIG_UINT32_WHISPER_TARGETS_DECAY), this), sessionDbcLocaleRaw(locale)
+ {
++    // Headless (bot) sessions never call LoadTutorialsData, so the array would go out uninitialised.
++    std::fill(std::begin(m_Tutorials), std::end(m_Tutorials), 0u);
+     // A remote socket must never be routed through the trusted Headless path.
+     MANGOS_ASSERT(!sock || transport == SessionTransport::Network);
+ 
+@@ -191,6 +195,10 @@ char const* WorldSession::GetPlayerName() const
  /// Send a packet to the client
  void WorldSession::SendPacket(WorldPacket const* packet)
  {
