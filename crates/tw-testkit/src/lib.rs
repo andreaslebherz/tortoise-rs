@@ -4,6 +4,7 @@
  */
 
 pub mod auth_client;
+pub mod digest;
 pub mod trace;
 pub mod world_client;
 
