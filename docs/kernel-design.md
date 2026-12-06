@@ -26,6 +26,15 @@ translated against the facade described below.
 - Cells keep dense `Vec<EntityId>` lists. Insertion order is preserved (compat mode needs it: the C++
   intrusive lists visit in insertion order).
 
+## Ordering rule (from the M0 race hunt)
+
+No order that reaches packets, random draws or counters may come from a pointer, a hash, a thread schedule
+or an allocation. Containers that are iterated for output are keyed by GUID/EntityId or keep insertion
+order; per-session outgoing data is built per observer and sent in observer GUID order. The oracle had five
+violations of this (DB clock, chat thread, motion set, uninitialised tutorial flags, update flush map); the
+Rust kernel enforces it by construction: no `HashMap`/`HashSet` iteration in tick code (lint), `Vec` or
+`BTreeMap` only.
+
 ## Tick pipeline
 
 | Phase | Reads | Writes | Parallel by | Compat mode |
