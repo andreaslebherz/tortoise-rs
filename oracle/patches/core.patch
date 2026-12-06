@@ -254,6 +254,56 @@ index 0000000..f645839
 +    /** @brief Flushes and closes the trace. */
 +    void Close();
 +}
+diff --git a/src/game/Handlers/ChannelBroadcaster.cpp b/src/game/Handlers/ChannelBroadcaster.cpp
+index 612de49..27c2463 100644
+--- a/src/game/Handlers/ChannelBroadcaster.cpp
++++ b/src/game/Handlers/ChannelBroadcaster.cpp
+@@ -2,13 +2,17 @@
+ #include <chrono>
+ #include <mutex>
+ #include "ChannelBroadcaster.h"
++#include "Determinism.h"
+ #include "ChannelMgr.h"
+ #include "World.h"
+ 
+ 
+ ChannelBroadcaster::ChannelBroadcaster() : MessageQueue(15)
+ {
+-	StartThread();
++	// Deterministic runs deliver channel messages on the world thread (DisableSendingMessages): the worker
++	// would interleave them with map-thread packets in a different order on every run.
++	if (!Determinism::Enabled())
++		StartThread();
+ }
+ 
+ ChannelBroadcaster::~ChannelBroadcaster()
+@@ -48,6 +52,8 @@ void ChannelBroadcaster::Stop()
+ 
+ void ChannelBroadcaster::EnableSendingMessages()
+ {
++	if (Determinism::Enabled())
++		return;
+ 	{
+ 		std::lock_guard<std::mutex> Lock(WakeMutex);
+ 		bShouldSentMessages.store(true);
+@@ -61,6 +67,17 @@ void ChannelBroadcaster::EnableSendingMessages()
+ 
+ void ChannelBroadcaster::DisableSendingMessages()
+ {
++	if (Determinism::Enabled())
++	{
++		ChannelMessage msg;
++		while (MessageQueue.try_dequeue(msg))
++		{
++			ChannelMgr* ChannelManager = channelMgr(msg.ChannelTeam);
++			Channel* TargetChannel = ChannelManager->GetOrCreateChannel(msg.ChannelName);
++			TargetChannel->Say(msg.PlayerGuid, msg.Message.c_str(), msg.Language, msg.bSkipChecks);
++		}
++		return;
++	}
+ 	{
+ 		std::lock_guard<std::mutex> Lock(WakeMutex);
+ 		bShouldSentMessages.store(false);
 diff --git a/src/game/HardcodedEvents.cpp b/src/game/HardcodedEvents.cpp
 index 9485e56..f762eeb 100644
 --- a/src/game/HardcodedEvents.cpp
@@ -457,7 +507,7 @@ index fb7574c..b5047fa 100644
      sWorld.GetChannelBroadcaster()->DisableSendingMessages();
      SwitchPlayersInstances();
 diff --git a/src/game/World.cpp b/src/game/World.cpp
-index 6fa31ff..e0bc0ce 100644
+index 6fa31ff..ce8cc2a 100644
 --- a/src/game/World.cpp
 +++ b/src/game/World.cpp
 @@ -23,6 +23,7 @@
@@ -468,18 +518,29 @@ index 6fa31ff..e0bc0ce 100644
  #include "World.h"
  #include "Database/DatabaseEnv.h"
  #include "Config/Config.h"
-@@ -2458,7 +2459,9 @@ void LoadPlayerEggLoot();
+@@ -2456,10 +2457,17 @@ void LoadPlayerEggLoot();
+                                               std::chrono::milliseconds(sWorld.getConfig(CONFIG_UINT32_PACKET_BCAST_FREQUENCY)));
+ 
      m_ChannelBroadcaster = std::make_unique<ChannelBroadcaster>();
-     m_charDbWorkerThread.reset(new std::thread(&charactersDatabaseWorkerThread));
-     m_autoPDumpThread = std::thread(&World::AutoPDumpWorker, this);
+-    m_charDbWorkerThread.reset(new std::thread(&charactersDatabaseWorkerThread));
+-    m_autoPDumpThread = std::thread(&World::AutoPDumpWorker, this);
 -    m_asyncPacketsThread = std::thread(&World::ProcessAsyncPackets, this);
+-    m_shopThread = std::thread(&ShopMgr::ProcessRequestsWorker, &sShopMgr);
++    // These wake on the real clock; deterministic runs leave them off (mail return comes back inline in M6).
++    if (!Determinism::Enabled())
++    {
++        m_charDbWorkerThread.reset(new std::thread(&charactersDatabaseWorkerThread));
++        m_autoPDumpThread = std::thread(&World::AutoPDumpWorker, this);
++    }
 +    // Deterministic runs process these packets inline at a fixed point of World::Update.
 +    if (!Determinism::Enabled())
 +        m_asyncPacketsThread = std::thread(&World::ProcessAsyncPackets, this);
-     m_shopThread = std::thread(&ShopMgr::ProcessRequestsWorker, &sShopMgr);
++    if (!Determinism::Enabled())
++        m_shopThread = std::thread(&ShopMgr::ProcessRequestsWorker, &sShopMgr);
  
      DeleteOldPDumps();
-@@ -2599,6 +2602,8 @@ void TotalMoneyCallback(QueryResult* result, uint32 money)
+ 
+@@ -2599,6 +2607,8 @@ void TotalMoneyCallback(QueryResult* result, uint32 money)
  void World::Update(uint32 diff)
  {
      XScopeStatTimer ScopeStatTimer(sPerfMonitor.WorldTick);
@@ -488,7 +549,7 @@ index 6fa31ff..e0bc0ce 100644
  
      ///- Update the different timers
      for (auto& timer : m_timers)
-@@ -2640,6 +2645,15 @@ void World::Update(uint32 diff)
+@@ -2640,6 +2650,15 @@ void World::Update(uint32 diff)
  
      /// <li> Handle session updates
      UpdateSessions(diff);
@@ -504,7 +565,7 @@ index 6fa31ff..e0bc0ce 100644
      m_canProcessAsyncPackets = true;
  
      /// <li> Update uptime table
-@@ -2668,7 +2682,15 @@ void World::Update(uint32 diff)
+@@ -2668,7 +2687,15 @@ void World::Update(uint32 diff)
      }
      std::unique_lock<std::mutex> lock(m_asyncTaskQueueMutex);
      _asyncTasks.swap(_asyncTasksBusy);
@@ -521,7 +582,7 @@ index 6fa31ff..e0bc0ce 100644
      _asyncTasks.clear();
      lock.unlock();
  
-@@ -2854,6 +2876,9 @@ void World::Update(uint32 diff)
+@@ -2854,6 +2881,9 @@ void World::Update(uint32 diff)
          }
      }
  
