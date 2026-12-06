@@ -6,6 +6,7 @@ pub mod buffer;
 pub mod crypt;
 pub mod frame;
 pub mod opcodes;
+pub mod update;
 pub mod update_fields;
 
 pub use buffer::{Reader, Writer};

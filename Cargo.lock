@@ -911,6 +911,9 @@ version = "0.1.0"
 [[package]]
 name = "tw-proto"
 version = "0.1.0"
+dependencies = [
+ "miniz_oxide",
+]
 
 [[package]]
 name = "tw-testkit"
