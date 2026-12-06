@@ -27,3 +27,10 @@ All hashes are 64-bit FNV-1a (offset `0xcbf29ce484222325`, prime `0x100000001b3`
 
 Positions are quantized to 1/1000 yard so float noise below that does not count as a difference.
 Update fields are the client-visible state (health, power, flags, auras, ...); floats among them are compared bit for bit.
+
+## Planned v2: hash content, not compression
+
+`SMSG_COMPRESSED_UPDATE_OBJECT` bodies are a size plus deflate output. Another compressor (the Rust server
+will not use libdeflate with the same settings) produces different bytes for identical content, so v1 `P`
+digests would differ for reasons that do not matter. v2 hashes the decompressed payload under the opcode of
+`SMSG_UPDATE_OBJECT` for these packets, on both the C++ and the Rust side.

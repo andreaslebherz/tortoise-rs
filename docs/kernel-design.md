@@ -72,6 +72,9 @@ the resolve phase they write directly. The list of facade methods is generated f
 
 ## Open points for M4
 
+- Update packets above 100 bytes are compressed; compat traces compare decompressed contents (trace format v2).
+- Other players see only the "visual" update fields (`Player::InitVisibleBits`); creates send every non-zero field.
+
 - Exact C++ visiting order of cells around players and active objects (needed for compat mode), including
   how grids load and unload as players move.
 - Which C++ containers' iteration order reaches packets (relocation lists, attacker sets): the oracle sorts
