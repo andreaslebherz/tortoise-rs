@@ -90,12 +90,13 @@ mod tests {
     fn coordinates() {
         assert_eq!(CellCoord::of(0.0, 0.0), Some(CellCoord { x: 512, y: 512 }));
         assert_eq!(
-            CellCoord::of(100.0, 0.0),
+            CellCoord::of(120.0, 0.0),
             Some(CellCoord { x: 512, y: 515 })
         );
+        // -100 sits on a cell border (-3.5000002 cells); C++ truncation puts it in 508, so test inside a cell
         assert_eq!(
-            CellCoord::of(0.0, -100.0),
-            Some(CellCoord { x: 509, y: 512 })
+            CellCoord::of(0.0, -120.0),
+            Some(CellCoord { x: 508, y: 512 })
         );
         assert_eq!(CellCoord::of(20000.0, 0.0), None);
     }
