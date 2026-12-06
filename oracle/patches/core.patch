@@ -66,10 +66,10 @@ index b4adda2..3f3a81f 100644
      AI/CreatureAI.cpp
 diff --git a/src/game/DeterministicTrace.cpp b/src/game/DeterministicTrace.cpp
 new file mode 100644
-index 0000000..c477889
+index 0000000..6c1befa
 --- /dev/null
 +++ b/src/game/DeterministicTrace.cpp
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,167 @@
 +#include "DeterministicTrace.h"
 +#include "Determinism.h"
 +#include "WorldPacket.h"
@@ -82,6 +82,7 @@ index 0000000..c477889
 +#include "Objects/DynamicObject.h"
 +
 +#include <cinttypes>
++#include <cstdarg>
 +#include <cmath>
 +#include <cstdio>
 +#include <map>
@@ -211,6 +212,18 @@ index 0000000..c477889
 +        g_packets.clear();
 +    }
 +
++    void Note(char const* format, ...)
++    {
++        if (!g_dump)
++            return;
++        std::lock_guard<std::mutex> lock(g_packetLock);
++        va_list args;
++        va_start(args, format);
++        std::vfprintf(g_dump, format, args);
++        va_end(args);
++        std::fputc('\n', g_dump);
++    }
++
 +    void Close()
 +    {
 +        if (!g_file)
@@ -226,10 +239,10 @@ index 0000000..c477889
 +}
 diff --git a/src/game/DeterministicTrace.h b/src/game/DeterministicTrace.h
 new file mode 100644
-index 0000000..f645839
+index 0000000..a303b0b
 --- /dev/null
 +++ b/src/game/DeterministicTrace.h
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,27 @@
 +#pragma once
 +
 +#include "Common.h"
@@ -250,6 +263,9 @@ index 0000000..f645839
 +
 +    /** @brief Writes the digests of the tick that just finished. World thread, after World::Update. */
 +    void WriteTick();
++
++    /** @brief Appends a free-form diagnostic line to the packet dump file (deterministic runs with a dump only). */
++    void Note(char const* format, ...);
 +
 +    /** @brief Flushes and closes the trace. */
 +    void Close();
@@ -506,6 +522,30 @@ index fb7574c..b5047fa 100644
  
      sWorld.GetChannelBroadcaster()->DisableSendingMessages();
      SwitchPlayersInstances();
+diff --git a/src/game/Movement/spline/MoveSplineInit.cpp b/src/game/Movement/spline/MoveSplineInit.cpp
+index b70564c..c0bdf77 100644
+--- a/src/game/Movement/spline/MoveSplineInit.cpp
++++ b/src/game/Movement/spline/MoveSplineInit.cpp
+@@ -16,6 +16,9 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
++#include "DeterministicTrace.h"
++#include <thread>
+ #include "MoveSplineInit.h"
+ #include "MoveSpline.h"
+ #include "packet_builder.h"
+@@ -123,6 +126,9 @@ int32 MoveSplineInit::Launch()
+         return 0;
+ 
+     args.splineId = splineCounter++;
++    if (Determinism::Enabled())
++        DeterministicTrace::Note("S %llu %llx %u %zx", (unsigned long long)Determinism::CurrentTick(),
++            (unsigned long long)unit.GetObjectGuid().GetRawValue(), args.splineId, std::hash<std::thread::id>()(std::this_thread::get_id()));
+ 
+     /*if (Player* pPlayer = unit.ToPlayer())
+         pPlayer->GetCheatData()->ResetJumpCounters();*/
 diff --git a/src/game/World.cpp b/src/game/World.cpp
 index 6fa31ff..ce8cc2a 100644
 --- a/src/game/World.cpp
