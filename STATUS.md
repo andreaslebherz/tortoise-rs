@@ -1,0 +1,33 @@
+# Port status (handoff)
+
+Read this first when resuming. Updated at every milestone step. Plan: https://claude.ai/artifact/23yAF3QrrMWWXSGBgRatAS
+Rules: never touch `~/tortoise-wow/server` or the live `tw_*` DBs; C++ changes only in `~/tortoise-wow/oracle`
+(branch `oracle`); the user commits; report only at milestone gates.
+
+## Milestones
+
+| | State | Next step |
+|---|---|---|
+| M0 deterministic oracle | 3x identical: 0 bots (a1/a2/a3), 1000 bots (c1/c2/c3, 1200 ticks). Seed 8 diverges at tick 1 (good). OPEN BUG: 10 bots run b3 (25 min after b1/b2) diverges at tick 21: bot login packets differ (same count, other bytes) -> some value from real time (SQL NOW()/UNIX_TIMESTAMP() written then read?). Packet dump option `Deterministic.PacketDumpAccount` added (trace.txt.packets); oracle rebuild was running (build6.log) | finish rebuild; add `Deterministic.PacketDumpAccount` to oracle.py config; run 10 bots twice ~minutes apart dumping account 117; diff packets at tick 21; fix source; rerun 3x; fill devlog RESULTS_PLACEHOLDER; gate report |
+| M0b client recorder | not started | record inbound packets of real sessions with tick numbers, replay them into headless sessions |
+| M1 realmd-rs | code complete; 200 C++ SRP6 vectors match; auth-probe login/realm list/reconnect OK on `twrs_logon` | gate needs the real client: ask user to allow swapping live realmd for `realmd-rs -c server/etc/realmd.conf` for a test login |
+| M2 protocol | opcodes generated (826), header crypt, framing, `world-probe` written | run `oracle.py serve live --bots 0`, then `world-probe 127.0.0.1:3725 127.0.0.1:8190 rstest rstest` (realmd-rs on 3725 with `oracle/run/realmd-rs/realmd.conf`) |
+| M3 data | DBC (43 files), terrain (2805 tiles), vmaps (20k queries) all bit-identical to C++ | world DB loaders (SQLStorage), mmaps via Detour FFI |
+| M4 kernel | design draft `docs/kernel-design.md` | after M0-M3 gates |
+
+## Git
+
+This repo is the tracking repo: commit per finished step, push at gates. Remote: user creates a private GitHub repo and gives the SSH URL (pending). C++ oracle changes: `tools/oracle/export-patches.sh` -> `oracle/patches/`.
+
+## How to run things
+
+```
+export PATH=$HOME/.cargo/bin:$PATH          # Rust toolchain (not on PATH by default)
+cargo test --release                         # all Rust tests (27 at last count)
+python3 -I tools/oracle/oracle.py run NAME --bots N --ticks T --seed S [--detail]
+./target/release/digest-diff A/trace.txt B/trace.txt
+cmake --build ~/tortoise-wow/oracle/build --target mangosd -j6   # oracle rebuild (full: ~22 min)
+```
+
+DB: user `tortoise_rs`, creds `~/.config/tortoise-rs/my.cnf`; copies `twrs_*`; snapshot `oracle/run/snapshots/base`
+(each oracle run restores it and recreates test account RSTEST/rstest).

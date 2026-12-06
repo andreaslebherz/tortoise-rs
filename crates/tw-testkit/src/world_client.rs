@@ -1,0 +1,209 @@
+/*!
+ * @brief Headless world session: auth handshake, character list and creation, entering the world.
+ */
+
+use std::collections::BTreeMap;
+use std::net::TcpStream;
+use std::time::{Duration, Instant};
+
+use num_bigint::BigUint;
+use sha1::{Digest, Sha1};
+use tw_auth::bignum::to_le_min;
+use tw_proto::frame::{Framer, Role};
+use tw_proto::opcodes::{self as op, name};
+use tw_proto::{Packet, Reader, Writer};
+
+/** @brief `AUTH_OK` in SMSG_AUTH_RESPONSE. */
+const AUTH_OK: u8 = 0x0C;
+/** @brief `CHAR_CREATE_SUCCESS` in SMSG_CHAR_CREATE (1.12). */
+pub const CHAR_CREATE_SUCCESS: u8 = 0x2E;
+
+/** @brief A character from SMSG_CHAR_ENUM. */
+#[derive(Debug, Clone)]
+pub struct Character {
+    pub guid: u64,
+    pub name: String,
+    pub race: u8,
+    pub class: u8,
+    pub level: u8,
+    pub zone: u32,
+    pub map: u32,
+}
+
+/** @brief An authenticated world connection. */
+pub struct WorldSession {
+    framer: Framer<TcpStream>,
+}
+
+/** @brief Wraps protocol errors as strings for test output. */
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+/** @brief Addon block of a fresh client: the four fingerprint addons, flags 1, zlib with size prefix. */
+fn addon_block() -> Vec<u8> {
+    let mut plain = Writer::new();
+    for addon in [
+        "Blizzard_BindingUI",
+        "Blizzard_InspectUI",
+        "Blizzard_MacroUI",
+        "Blizzard_RaidUI",
+    ] {
+        plain.cstring(addon).u8(1).u32(0x4C1C_776D).u32(0);
+    }
+    let plain = plain.into_bytes();
+    let mut out = Writer::new();
+    out.u32(plain.len() as u32)
+        .bytes(&miniz_oxide::deflate::compress_to_vec_zlib(&plain, 6));
+    out.into_bytes()
+}
+
+impl WorldSession {
+    /** @brief Connects, answers the auth challenge with the session key from realmd, waits for AUTH_OK. */
+    pub fn connect(addr: &str, account: &str, key: &BigUint) -> Result<Self, String> {
+        let stream = TcpStream::connect(addr).map_err(err)?;
+        stream
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .map_err(err)?;
+        let mut framer = Framer::new(stream, Role::Client);
+        let challenge = framer.recv().map_err(err)?;
+        if challenge.opcode != op::SMSG_AUTH_CHALLENGE {
+            return Err(format!(
+                "expected SMSG_AUTH_CHALLENGE, got {}",
+                name(challenge.opcode)
+            ));
+        }
+        let server_seed = Reader::new(&challenge.body).u32().map_err(err)?;
+        let client_seed = 0x1234_5678u32;
+        let key_bytes = to_le_min(key);
+        let digest: [u8; 20] = Sha1::new()
+            .chain_update(account.as_bytes())
+            .chain_update(0u32.to_le_bytes())
+            .chain_update(client_seed.to_le_bytes())
+            .chain_update(server_seed.to_le_bytes())
+            .chain_update(&key_bytes)
+            .finalize()
+            .into();
+        let mut body = Writer::new();
+        body.u32(7272)
+            .u32(0)
+            .cstring(account)
+            .u32(client_seed)
+            .bytes(&digest)
+            .bytes(&addon_block());
+        framer
+            .send(&Packet::new(op::CMSG_AUTH_SESSION, body.into_bytes()))
+            .map_err(err)?;
+        framer.start_encryption(&key_bytes);
+        let mut session = Self { framer };
+        let response = session.wait_for(op::SMSG_AUTH_RESPONSE, Duration::from_secs(30))?;
+        match response.body.first() {
+            Some(&AUTH_OK) => Ok(session),
+            other => Err(format!("auth refused, code {other:?}")),
+        }
+    }
+
+    /** @brief Sends one packet. */
+    pub fn send(&mut self, opcode: u16, body: Vec<u8>) -> Result<(), String> {
+        self.framer.send(&Packet::new(opcode, body)).map_err(err)
+    }
+
+    /** @brief Next packet from the server. */
+    pub fn recv(&mut self) -> Result<Packet, String> {
+        self.framer.recv().map_err(err)
+    }
+
+    /** @brief Reads until a packet with the opcode arrives; other packets are dropped. */
+    pub fn wait_for(&mut self, opcode: u16, timeout: Duration) -> Result<Packet, String> {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            let packet = self.recv()?;
+            if packet.opcode == opcode {
+                return Ok(packet);
+            }
+        }
+        Err(format!("no {} within {timeout:?}", name(opcode)))
+    }
+
+    /** @brief Character list of the account. */
+    pub fn characters(&mut self) -> Result<Vec<Character>, String> {
+        self.send(op::CMSG_CHAR_ENUM, Vec::new())?;
+        let packet = self.wait_for(op::SMSG_CHAR_ENUM, Duration::from_secs(30))?;
+        let mut r = Reader::new(&packet.body);
+        let count = r.u8().map_err(err)?;
+        let mut out = Vec::new();
+        for _ in 0..count {
+            let guid = r.u64().map_err(err)?;
+            let name = r.cstring().map_err(err)?;
+            let race = r.u8().map_err(err)?;
+            let class = r.u8().map_err(err)?;
+            r.bytes(6).map_err(err)?; // gender, skin, face, hair style, hair colour, facial hair
+            let level = r.u8().map_err(err)?;
+            let zone = r.u32().map_err(err)?;
+            let map = r.u32().map_err(err)?;
+            r.bytes(12 + 4 + 4 + 1 + 12 + 20 * 5).map_err(err)?; // position, guild, flags, first login, pet, equipment
+            out.push(Character {
+                guid,
+                name,
+                race,
+                class,
+                level,
+                zone,
+                map,
+            });
+        }
+        Ok(out)
+    }
+
+    /** @brief Creates a character; returns the SMSG_CHAR_CREATE result code. */
+    pub fn create_character(&mut self, name: &str, race: u8, class: u8) -> Result<u8, String> {
+        let mut body = Writer::new();
+        body.cstring(name)
+            .u8(race)
+            .u8(class)
+            .u8(0)
+            .u8(0)
+            .u8(0)
+            .u8(0)
+            .u8(0)
+            .u8(0)
+            .u8(0);
+        self.send(op::CMSG_CHAR_CREATE, body.into_bytes())?;
+        let packet = self.wait_for(op::SMSG_CHAR_CREATE, Duration::from_secs(30))?;
+        packet
+            .body
+            .first()
+            .copied()
+            .ok_or_else(|| "empty SMSG_CHAR_CREATE".to_owned())
+    }
+
+    /** @brief Enters the world with a character and waits for SMSG_LOGIN_VERIFY_WORLD. */
+    pub fn enter_world(&mut self, guid: u64) -> Result<(), String> {
+        let mut body = Writer::new();
+        body.u64(guid);
+        self.send(op::CMSG_PLAYER_LOGIN, body.into_bytes())?;
+        self.wait_for(op::SMSG_LOGIN_VERIFY_WORLD, Duration::from_secs(60))
+            .map(|_| ())
+    }
+
+    /** @brief Collects every packet for a while and counts them by opcode name. */
+    pub fn listen(&mut self, duration: Duration) -> BTreeMap<&'static str, u32> {
+        let deadline = Instant::now() + duration;
+        let mut histogram = BTreeMap::new();
+        let _ = self
+            .framer
+            .get_ref()
+            .set_read_timeout(Some(Duration::from_millis(500)));
+        while Instant::now() < deadline {
+            match self.recv() {
+                Ok(packet) => *histogram.entry(name(packet.opcode)).or_insert(0) += 1,
+                Err(e)
+                    if e.contains("timed out")
+                        || e.contains("would block")
+                        || e.contains("temporarily") => {}
+                Err(_) => break,
+            }
+        }
+        histogram
+    }
+}

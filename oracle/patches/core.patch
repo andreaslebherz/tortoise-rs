@@ -1,0 +1,1009 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 671e711..cb653f7 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -63,6 +63,8 @@ option(ENABLE_LSAN "Enables Leak Sanitizer" OFF)
+ option(ENABLE_SOAP "Build the SOAP remote-command interface into mangosd (gsoap runtime built from dep/src/gsoap)" OFF)
+ # Allow enabling official Turtle addon support
+ option(ALLOW_TURTLE_ADDONS "Allow Turtle addons" ON)
++# Reference build for replay tests: deterministic mode can control time(), rand() and std::random_device.
++option(ORACLE_DETERMINISM "Link-time hooks for deterministic replay (Deterministic.* config keys)" OFF)
+ 
+ ConfigureModuleBuildOptions()
+ 
+@@ -633,6 +635,9 @@ if (USE_LIBCURL)
+   set(DEFINITIONS ${DEFINITIONS} USE_SENDGRID)
+ endif()
+ 
++if(ORACLE_DETERMINISM)
++  list(APPEND DEFINITIONS MANGOS_DETERMINISM_WRAP)
++endif()
+ set_property(DIRECTORY PROPERTY COMPILE_DEFINITIONS ${DEFINITIONS})
+ set_property(DIRECTORY APPEND PROPERTY
+   COMPILE_DEFINITIONS $<$<CONFIG:Debug>:${DEFINITIONS_DEBUG}>
+diff --git a/src/game/Battlegrounds/BattleGroundMgr.cpp b/src/game/Battlegrounds/BattleGroundMgr.cpp
+index 7935b22..cd1d41a 100644
+--- a/src/game/Battlegrounds/BattleGroundMgr.cpp
++++ b/src/game/Battlegrounds/BattleGroundMgr.cpp
+@@ -19,6 +19,7 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
+ #include "Common.h"
+ #include "SharedDefines.h"
+ #include "Player.h"
+@@ -766,7 +767,7 @@ void BattleGroundQueue::Update(BattleGroundTypeId bgTypeId, BattleGroundBracketI
+ 
+     if (sWorld.getConfig(CONFIG_BOOL_BATTLEGROUND_RANDOMIZE))
+     {
+-        auto seed = std::chrono::system_clock::now().time_since_epoch().count();
++        auto seed = Determinism::SystemNow().time_since_epoch().count();
+         std::shuffle(m_QueuedGroups[bracket_id][BG_QUEUE_NORMAL_ALLIANCE].begin(),
+             m_QueuedGroups[bracket_id][BG_QUEUE_NORMAL_ALLIANCE].end(),
+             std::default_random_engine(seed));
+@@ -838,7 +839,7 @@ void BattleGroundQueue::Update(BattleGroundTypeId bgTypeId, BattleGroundBracketI
+         else
+         {
+             // Now randomize
+-            auto seed = std::chrono::system_clock::now().time_since_epoch().count();
++            auto seed = Determinism::SystemNow().time_since_epoch().count();
+             std::shuffle(m_QueuedGroups[bracket_id][BG_QUEUE_NORMAL_ALLIANCE].begin(),
+                 m_QueuedGroups[bracket_id][BG_QUEUE_NORMAL_ALLIANCE].begin() + minPlayersInQueue,
+                 std::default_random_engine(seed));
+diff --git a/src/game/CMakeLists.txt b/src/game/CMakeLists.txt
+index b4adda2..3f3a81f 100644
+--- a/src/game/CMakeLists.txt
++++ b/src/game/CMakeLists.txt
+@@ -56,6 +56,8 @@ set (game_SRCS
+     Weather.cpp
+     World.cpp
+     WorldSession.cpp
++    DeterministicTrace.cpp
++    DeterministicTrace.h
+     AI/AbilityTimer.cpp
+     AI/AggressorAI.cpp
+     AI/CreatureAI.cpp
+diff --git a/src/game/DeterministicTrace.cpp b/src/game/DeterministicTrace.cpp
+new file mode 100644
+index 0000000..c477889
+--- /dev/null
++++ b/src/game/DeterministicTrace.cpp
+@@ -0,0 +1,154 @@
++#include "DeterministicTrace.h"
++#include "Determinism.h"
++#include "WorldPacket.h"
++#include "Maps/MapManager.h"
++#include "Maps/Map.h"
++#include "Objects/Player.h"
++#include "Objects/Creature.h"
++#include "Objects/Pet.h"
++#include "Objects/GameObject.h"
++#include "Objects/DynamicObject.h"
++
++#include <cinttypes>
++#include <cmath>
++#include <cstdio>
++#include <map>
++#include <mutex>
++
++namespace
++{
++    /** @brief Packets sent to one session during the current tick. */
++    struct SessionDigest
++    {
++        uint32 count = 0;
++        uint64 hash = Determinism::FnvBasis;
++    };
++
++    std::FILE* g_file = nullptr;
++    std::FILE* g_dump = nullptr;
++    std::mutex g_packetLock;
++    std::map<uint32, SessionDigest> g_packets;
++
++    /** @brief Hashes a value's bytes (the host is little-endian, as the format requires). */
++    template <class T>
++    uint64 HashValue(uint64 h, T value)
++    {
++        return Determinism::Fnv1a(h, &value, sizeof(value));
++    }
++
++    /** @brief Position quantized to 1/1000 yard so float noise below that is not a difference. */
++    int32 Quantize(float v)
++    {
++        return std::isfinite(v) ? int32(std::lround(double(v) * 1000.0)) : INT32_MIN;
++    }
++
++    /** @brief Entity digest: guid, type, quantized position and orientation, every update field. */
++    uint64 HashEntity(WorldObject const* obj)
++    {
++        uint64 h = Determinism::FnvBasis;
++        h = HashValue<uint64>(h, obj->GetObjectGuid().GetRawValue());
++        h = HashValue<uint8>(h, uint8(obj->GetTypeId()));
++        h = HashValue<int32>(h, Quantize(obj->GetPositionX()));
++        h = HashValue<int32>(h, Quantize(obj->GetPositionY()));
++        h = HashValue<int32>(h, Quantize(obj->GetPositionZ()));
++        h = HashValue<int32>(h, Quantize(obj->GetOrientation()));
++        for (uint16 i = 0; i < obj->GetValuesCount(); ++i)
++            h = HashValue<uint32>(h, obj->GetUInt32Value(i));
++        return h;
++    }
++}
++
++namespace DeterministicTrace
++{
++    void Open()
++    {
++        auto const& settings = Determinism::GetSettings();
++        if (!settings.enabled || settings.traceFile.empty())
++            return;
++        g_file = std::fopen(settings.traceFile.c_str(), "w");
++        if (!g_file)
++            return;
++        std::setvbuf(g_file, nullptr, _IOFBF, 1 << 20);
++        if (settings.dumpAccount)
++            g_dump = std::fopen((settings.traceFile + ".packets").c_str(), "w");
++        std::fprintf(g_file, "# twtrace 1\n# seed=%" PRIu64 " tickms=%u epoch=%lld detail=%u\n",
++                     uint64_t(settings.seed), settings.tickMs, (long long)settings.epochStart, settings.traceDetail);
++    }
++
++    void OnPacketSent(uint32 accountId, WorldPacket const& packet)
++    {
++        if (!g_file)
++            return;
++        std::lock_guard<std::mutex> lock(g_packetLock);
++        SessionDigest& digest = g_packets[accountId];
++        ++digest.count;
++        digest.hash = HashValue<uint16>(digest.hash, uint16(packet.GetOpcode()));
++        digest.hash = HashValue<uint32>(digest.hash, uint32(packet.size()));
++        if (packet.size())
++            digest.hash = Determinism::Fnv1a(digest.hash, packet.contents(), packet.size());
++        if (g_dump && accountId == Determinism::GetSettings().dumpAccount)
++        {
++            std::fprintf(g_dump, "D %" PRIu64 " %u %04x ", uint64_t(Determinism::CurrentTick()), accountId, unsigned(packet.GetOpcode()));
++            for (size_t i = 0; i < packet.size(); ++i)
++                std::fprintf(g_dump, "%02x", packet.contents()[i]);
++            std::fputc('\n', g_dump);
++        }
++    }
++
++    void WriteTick()
++    {
++        if (!g_file)
++            return;
++        uint64_t const tick = Determinism::CurrentTick();
++        bool const detail = Determinism::GetSettings().traceDetail > 0;
++
++        for (auto const& entry : sMapMgr.Maps())
++        {
++            Map* map = entry.second;
++            // Keyed by guid: a pet may sit in more than one store, and the digest must not depend on store order.
++            std::map<uint64, uint64> entities;
++            auto add = [&entities](WorldObject const* obj)
++            {
++                if (obj && obj->IsInWorld())
++                    entities[obj->GetObjectGuid().GetRawValue()] = HashEntity(obj);
++            };
++            for (auto const& ref : map->GetPlayers())
++                add(ref.getSource());
++            map->ForEachStoredObject<Creature>(add);
++            map->ForEachStoredObject<Pet>(add);
++            map->ForEachStoredObject<GameObject>(add);
++            map->ForEachStoredObject<DynamicObject>(add);
++
++            uint64 h = Determinism::FnvBasis;
++            for (auto const& [guid, hash] : entities)
++            {
++                h = HashValue<uint64>(h, guid);
++                h = HashValue<uint64>(h, hash);
++            }
++            std::fprintf(g_file, "T %" PRIu64 " %u:%u %zu %016" PRIx64 "\n", tick, map->GetId(), map->GetInstanceId(),
++                         entities.size(), uint64_t(h));
++            if (detail)
++                for (auto const& [guid, hash] : entities)
++                    std::fprintf(g_file, "E %" PRIu64 " %u:%u %" PRIx64 " %016" PRIx64 "\n", tick, map->GetId(),
++                                 map->GetInstanceId(), uint64_t(guid), uint64_t(hash));
++        }
++
++        std::lock_guard<std::mutex> lock(g_packetLock);
++        for (auto const& [account, digest] : g_packets)
++            std::fprintf(g_file, "P %" PRIu64 " %u %u %016" PRIx64 "\n", tick, account, digest.count, uint64_t(digest.hash));
++        g_packets.clear();
++    }
++
++    void Close()
++    {
++        if (!g_file)
++            return;
++        std::fclose(g_file);
++        g_file = nullptr;
++        if (g_dump)
++        {
++            std::fclose(g_dump);
++            g_dump = nullptr;
++        }
++    }
++}
+diff --git a/src/game/DeterministicTrace.h b/src/game/DeterministicTrace.h
+new file mode 100644
+index 0000000..f645839
+--- /dev/null
++++ b/src/game/DeterministicTrace.h
+@@ -0,0 +1,24 @@
++#pragma once
++
++#include "Common.h"
++
++class WorldPacket;
++
++/**
++ * @brief Replay trace of a deterministic run: one map digest per map and tick, one packet digest per session
++ * and tick, optionally one digest per entity. Format v1, specified in tortoise-rs docs/trace-format.md.
++ */
++namespace DeterministicTrace
++{
++    /** @brief Opens the trace file named in the deterministic settings and writes the header. */
++    void Open();
++
++    /** @brief Adds a packet sent to an account's session to that session's digest of the current tick. */
++    void OnPacketSent(uint32 accountId, WorldPacket const& packet);
++
++    /** @brief Writes the digests of the tick that just finished. World thread, after World::Update. */
++    void WriteTick();
++
++    /** @brief Flushes and closes the trace. */
++    void Close();
++}
+diff --git a/src/game/HardcodedEvents.cpp b/src/game/HardcodedEvents.cpp
+index 9485e56..f762eeb 100644
+--- a/src/game/HardcodedEvents.cpp
++++ b/src/game/HardcodedEvents.cpp
+@@ -1,3 +1,4 @@
++#include "Determinism.h"
+ #include "HardcodedEvents.h"
+ #include "World.h"
+ #include "MapManager.h"
+@@ -400,7 +401,7 @@ bool DragonsOfNightmare::LoadDragons(std::vector<ObjectGuid> &dragonGUIDs)
+ void DragonsOfNightmare::PermutateDragons()
+ {
+     std::vector<uint32> permutation = { NPC_LETHON, NPC_EMERISS, NPC_YSONDRE, NPC_TAERAR };
+-    auto seed = std::chrono::system_clock::now().time_since_epoch().count();
++    auto seed = Determinism::SystemNow().time_since_epoch().count();
+     std::shuffle(permutation.begin(), permutation.end(), std::default_random_engine(seed));
+ 
+     sObjectMgr.SetSavedVariable(VAR_PERM_1, permutation[0], true);
+diff --git a/src/game/Maps/Map.cpp b/src/game/Maps/Map.cpp
+index 31337e6..316156f 100644
+--- a/src/game/Maps/Map.cpp
++++ b/src/game/Maps/Map.cpp
+@@ -19,6 +19,7 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
+ #include "Map.h"
+ #include "MapManager.h"
+ #include "Player.h"
+@@ -773,6 +774,16 @@ inline void Map::UpdateActiveCellsSynch(uint32 now, uint32 diff)
+     }
+ 
+     // non-player active objects
++    if (Determinism::Enabled())
++    {
++        // The set is ordered by address; visit in guid order and skip objects removed during the pass.
++        std::vector<WorldObject*> ordered(m_activeNonPlayers.begin(), m_activeNonPlayers.end());
++        std::sort(ordered.begin(), ordered.end(), [](WorldObject const* a, WorldObject const* b) { return a->GetObjectGuid() < b->GetObjectGuid(); });
++        for (WorldObject* obj : ordered)
++            if (m_activeNonPlayers.count(obj))
++                UpdateCellsAroundObject(now, diff, obj);
++        return;
++    }
+     for (m_activeNonPlayersIter = m_activeNonPlayers.begin(); m_activeNonPlayersIter != m_activeNonPlayers.end();)
+     {
+         // skip not in world
+@@ -799,7 +810,18 @@ inline void Map::UpdateCells(uint32 map_diff)
+     else
+         UpdateActiveCellsSynch(now, diff);
+ 
+-    if (IsContinent() && m_motionThreads->status() == ThreadPool::Status::READY && !unitsMvtUpdate.empty())
++    if (Determinism::Enabled())
++    {
++        // Each unit draws from its own stream: the set is ordered by address, which changes between runs.
++        for (Unit* unit : unitsMvtUpdate)
++        {
++            if (!unit->IsInWorld())
++                continue;
++            Determinism::ReseedThreadRandom(5, unit->GetObjectGuid().GetRawValue());
++            unit->GetMotionMaster()->UpdateMotionAsync(diff);
++        }
++    }
++    else if (IsContinent() && m_motionThreads->status() == ThreadPool::Status::READY && !unitsMvtUpdate.empty())
+     {
+         for (auto it = unitsMvtUpdate.begin(); it != unitsMvtUpdate.end(); it++)
+             m_motionThreads << [it,diff](){
+@@ -968,8 +990,11 @@ void Map::Update(uint32 t_diff)
+     if (!Instanceable())
+     {
+         additionnalWaitTime = WorldTimer::getMSTime();
+-        sMapMgr.MarkContinentUpdateFinished();
+-        while (!sMapMgr.waitContinentUpdateFinishedUntil(start + std::chrono::milliseconds(sWorld.getConfig(CONFIG_UINT32_INTERVAL_MAPUPDATE))))
++        // Deterministic runs update maps one after another and never wait, so they skip the counter.
++        if (!Determinism::Enabled())
++            sMapMgr.MarkContinentUpdateFinished();
++        // The extra player passes depend on wall time, so a deterministic run skips them.
++        while (!Determinism::Enabled() && !sMapMgr.waitContinentUpdateFinishedUntil(start + std::chrono::milliseconds(sWorld.getConfig(CONFIG_UINT32_INTERVAL_MAPUPDATE))))
+         {
+             start = std::chrono::high_resolution_clock::now();
+             UpdateSessionsMovementAndSpellsIfNeeded();
+@@ -2880,6 +2905,8 @@ void Map::SendObjectUpdates()
+     t.reserve(i_objectsToClientUpdate.size()); //t will not contain end!
+     for (auto it = i_objectsToClientUpdate.begin(); it != i_objectsToClientUpdate.end(); it++)
+         t.push_back(it);
++    if (Determinism::Enabled())
++        std::sort(t.begin(), t.end(), [](auto a, auto b) { return (*a)->GetObjectGuid() < (*b)->GetObjectGuid(); });
+     std::atomic<int> ait(0);
+     uint32 timeout = sWorld.getConfig(CONFIG_UINT32_MAP_OBJECTSUPDATE_TIMEOUT);
+     auto f = [&t, &ait, beginTime=now, timeout](){
+@@ -2950,6 +2977,8 @@ void Map::UpdateVisibilityForRelocations()
+     t.reserve(i_unitsRelocated.size());
+     for (auto it = i_unitsRelocated.begin(); it != i_unitsRelocated.end(); it++)
+         t.emplace_back(it);
++    if (Determinism::Enabled())
++        std::sort(t.begin(), t.end(), [](auto a, auto b) { return (*a)->GetObjectGuid() < (*b)->GetObjectGuid(); });
+     std::atomic<int> ait(0);
+     uint32 timeout = sWorld.getConfig(CONFIG_UINT32_MAP_VISIBILITYUPDATE_TIMEOUT);
+     auto f = [&t, &ait, beginTime=now, timeout](){
+diff --git a/src/game/Maps/Map.h b/src/game/Maps/Map.h
+index baefce3..2511c8e 100644
+--- a/src/game/Maps/Map.h
++++ b/src/game/Maps/Map.h
+@@ -547,6 +547,14 @@ class Map : public GridRefManager<NGridType>
+             std::shared_lock<std::shared_mutex> lock(m_objectsStore_lock);
+             return m_objectsStore.find<T>(guid, (T*)nullptr);
+         }
++        /** @brief Calls f for every stored object of type T (Creature, Pet, GameObject or DynamicObject). */
++        template <typename T, typename F> void ForEachStoredObject(F&& f)
++        {
++            std::shared_lock<std::shared_mutex> lock(m_objectsStore_lock);
++            auto range = m_objectsStore.template range<T>();
++            for (auto it = range.first; it != range.second; ++it)
++                f(it->second);
++        }
+         void AddUpdateObject(Object *obj);
+ 
+         void RemoveUpdateObject(Object *obj);
+diff --git a/src/game/Maps/MapManager.cpp b/src/game/Maps/MapManager.cpp
+index fb7574c..b5047fa 100644
+--- a/src/game/Maps/MapManager.cpp
++++ b/src/game/Maps/MapManager.cpp
+@@ -19,6 +19,7 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
+ #include "MapManager.h"
+ #include "MapPersistentStateMgr.h"
+ #include "Policies/SingletonImp.h"
+@@ -362,6 +363,14 @@ void MapManager::Update(uint32 diff)
+ 
+         iter->second->UpdateSync(mapsDiff);
+         iter->second->MarkNotUpdated();
++
++        // One map after another, each from its own random stream, so thread scheduling cannot change the result.
++        if (Determinism::Enabled())
++        {
++            Determinism::ReseedThreadRandom(1000 + iter->second->GetId(), iter->second->GetInstanceId());
++            iter->second->DoUpdate(mapsDiff);
++            continue;
++        }
+         if (iter->second->Instanceable())
+         {
+             if (m_threads->status() == ThreadPool::Status::READY)
+@@ -382,32 +391,35 @@ void MapManager::Update(uint32 diff)
+         }
+     }
+ 
+-    i_maxContinentThread = continentsIdx;
+-    i_continentUpdateFinished.store(0);
+-
+-    if (!m_continentThreads || m_continentThreads->size() < continentsUpdaters.size())
++    if (!Determinism::Enabled())
+     {
+-        m_continentThreads.reset(new ThreadPool(continentsUpdaters.size(), "ContinentUpdate"));
+-        m_continentThreads->start<>();
+-    }
+-    std::future<void> continents = m_continentThreads->processWorkload(std::move(continentsUpdaters),
+-                                                                       ThreadPool::Callable());
++        i_maxContinentThread = continentsIdx;
++        i_continentUpdateFinished.store(0);
+ 
+-    std::chrono::high_resolution_clock::time_point start;
+-    do {
+-        start = std::chrono::high_resolution_clock::now();
+-        std::future<void> f = m_threads->processWorkload(instancesUpdaters,
+-                                                         ThreadPool::Callable());
++        if (!m_continentThreads || m_continentThreads->size() < continentsUpdaters.size())
++        {
++            m_continentThreads.reset(new ThreadPool(continentsUpdaters.size(), "ContinentUpdate"));
++            m_continentThreads->start<>();
++        }
++        std::future<void> continents = m_continentThreads->processWorkload(std::move(continentsUpdaters),
++                                                                           ThreadPool::Callable());
+ 
+-        if (f.valid())
+-            f.wait();
+-        else
+-            break;
+-    } while(!sMapMgr.waitContinentUpdateFinishedUntil(start + std::chrono::milliseconds(sWorld.getConfig(CONFIG_UINT32_INTERVAL_MAPUPDATE))));
++        std::chrono::high_resolution_clock::time_point start;
++        do {
++            start = std::chrono::high_resolution_clock::now();
++            std::future<void> f = m_threads->processWorkload(instancesUpdaters,
++                                                             ThreadPool::Callable());
++
++            if (f.valid())
++                f.wait();
++            else
++                break;
++        } while(!sMapMgr.waitContinentUpdateFinishedUntil(start + std::chrono::milliseconds(sWorld.getConfig(CONFIG_UINT32_INTERVAL_MAPUPDATE))));
+ 
+ 
+-    if (continents.valid())
+-        continents.wait();
++        if (continents.valid())
++            continents.wait();
++    }
+ 
+     sWorld.GetChannelBroadcaster()->DisableSendingMessages();
+     SwitchPlayersInstances();
+diff --git a/src/game/World.cpp b/src/game/World.cpp
+index 6fa31ff..e0bc0ce 100644
+--- a/src/game/World.cpp
++++ b/src/game/World.cpp
+@@ -23,6 +23,7 @@
+     \ingroup world
+ */
+ 
++#include "Determinism.h"
+ #include "World.h"
+ #include "Database/DatabaseEnv.h"
+ #include "Config/Config.h"
+@@ -2458,7 +2459,9 @@ void LoadPlayerEggLoot();
+     m_ChannelBroadcaster = std::make_unique<ChannelBroadcaster>();
+     m_charDbWorkerThread.reset(new std::thread(&charactersDatabaseWorkerThread));
+     m_autoPDumpThread = std::thread(&World::AutoPDumpWorker, this);
+-    m_asyncPacketsThread = std::thread(&World::ProcessAsyncPackets, this);
++    // Deterministic runs process these packets inline at a fixed point of World::Update.
++    if (!Determinism::Enabled())
++        m_asyncPacketsThread = std::thread(&World::ProcessAsyncPackets, this);
+     m_shopThread = std::thread(&ShopMgr::ProcessRequestsWorker, &sShopMgr);
+ 
+     DeleteOldPDumps();
+@@ -2599,6 +2602,8 @@ void TotalMoneyCallback(QueryResult* result, uint32 money)
+ void World::Update(uint32 diff)
+ {
+     XScopeStatTimer ScopeStatTimer(sPerfMonitor.WorldTick);
++    if (Determinism::Enabled())
++        Determinism::ReseedThreadRandom(1);
+ 
+     ///- Update the different timers
+     for (auto& timer : m_timers)
+@@ -2640,6 +2645,15 @@ void World::Update(uint32 diff)
+ 
+     /// <li> Handle session updates
+     UpdateSessions(diff);
++    if (Determinism::Enabled())
++    {
++        for (auto const& itr : m_sessions)
++        {
++            MapSessionFilter updater(itr.second);
++            updater.SetProcessType(PACKET_PROCESS_DB_QUERY);
++            itr.second->ProcessPackets(updater);
++        }
++    }
+     m_canProcessAsyncPackets = true;
+ 
+     /// <li> Update uptime table
+@@ -2668,7 +2682,15 @@ void World::Update(uint32 diff)
+     }
+     std::unique_lock<std::mutex> lock(m_asyncTaskQueueMutex);
+     _asyncTasks.swap(_asyncTasksBusy);
+-    std::future<void> job = m_updateThreads->processWorkload(_asyncTasksBusy);
++    std::future<void> job;
++    if (Determinism::Enabled())
++    {
++        for (auto& task : _asyncTasksBusy)
++            task();
++        _asyncTasksBusy.clear();
++    }
++    else
++        job = m_updateThreads->processWorkload(_asyncTasksBusy);
+     _asyncTasks.clear();
+     lock.unlock();
+ 
+@@ -2854,6 +2876,9 @@ void World::Update(uint32 diff)
+         }
+     }
+ 
++    if (Determinism::Enabled())
++        Determinism::ReseedThreadRandom(2);
++
+     // Moved here from the head of this function. Firing first meant a module acted
+     // before UpdateSessions, sMapMgr, sBattleGroundMgr and sLFTMgr had run, so every
+     // module tick decided on the PREVIOUS tick's world -- a module may hold several
+diff --git a/src/game/WorldSession.cpp b/src/game/WorldSession.cpp
+index eb753a8..fbecb8e 100644
+--- a/src/game/WorldSession.cpp
++++ b/src/game/WorldSession.cpp
+@@ -23,6 +23,8 @@
+     \ingroup u2w
+ */
+ 
++#include "Determinism.h"
++#include "DeterministicTrace.h"
+ #include "WorldSocket.h"                                    // must be first to make ACE happy with ACE includes in it
+ #include "Common.h"
+ #include "Database/DatabaseEnv.h"
+@@ -191,6 +193,10 @@ char const* WorldSession::GetPlayerName() const
+ /// Send a packet to the client
+ void WorldSession::SendPacket(WorldPacket const* packet)
+ {
++    // Before the script hooks: bot sessions receive their packets through a hook that ends the send here.
++    if (Determinism::Enabled())
++        DeterministicTrace::OnPacketSent(GetAccountId(), *packet);
++
+     bool handledByScript = ScriptRegistry<ServerScript>::ForEachEnabledHookWithReturn(SERVERHOOK_CAN_PACKET_SEND, [&](ServerScript* script)
+     {
+         return !script->CanPacketSend(this, *packet);
+diff --git a/src/mangosd/CMakeLists.txt b/src/mangosd/CMakeLists.txt
+index 8124ea2..0d8ba16 100644
+--- a/src/mangosd/CMakeLists.txt
++++ b/src/mangosd/CMakeLists.txt
+@@ -117,6 +117,13 @@ add_executable(${EXECUTABLE_NAME}
+   ${EXECUTABLE_SRCS}
+ )
+ 
++if(ORACLE_DETERMINISM)
++  # --undefined pulls the wrappers out of libshared.a before archives that come later in link order need them.
++  target_link_options(${EXECUTABLE_NAME} PRIVATE
++    "LINKER:--wrap=time" "LINKER:--wrap=rand" "LINKER:--wrap=_ZNSt13random_device9_M_getvalEv"
++    "LINKER:--undefined=__wrap_time" "LINKER:--undefined=__wrap_rand" "LINKER:--undefined=__wrap__ZNSt13random_device9_M_getvalEv")
++endif()
++
+ if(USE_SCRIPTS)
+   target_link_libraries(${EXECUTABLE_NAME}
+     game
+diff --git a/src/mangosd/Master.cpp b/src/mangosd/Master.cpp
+index 0e82cb5..7dde696 100644
+--- a/src/mangosd/Master.cpp
++++ b/src/mangosd/Master.cpp
+@@ -35,6 +35,8 @@
+ #include "Master.h"
+ #include "WorldSocket.h"
+ #include "WorldRunnable.h"
++#include "Determinism.h"
++#include "DeterministicTrace.h"
+ #ifdef ENABLE_SOAP
+ #include "MaNGOSsoap.h"
+ #endif
+@@ -142,6 +144,26 @@ Master::~Master()
+ int Master::Run()
+ {
+     /// worldd PID file creation
++    {
++        // Before the databases and the world load: pool spawns at load already draw random numbers.
++        Determinism::Settings deterministic;
++        deterministic.enabled = sConfig.GetBoolDefault("Deterministic.Enable", false);
++        deterministic.seed = std::strtoull(sConfig.GetStringDefault("Deterministic.Seed", "1").c_str(), nullptr, 10);
++        deterministic.tickMs = sConfig.GetIntDefault("Deterministic.TickMs", 50);
++        deterministic.maxTicks = sConfig.GetIntDefault("Deterministic.MaxTicks", 0);
++        deterministic.traceFile = sConfig.GetStringDefault("Deterministic.TraceFile", "");
++        deterministic.traceDetail = sConfig.GetIntDefault("Deterministic.TraceDetail", 0);
++        deterministic.dumpAccount = sConfig.GetIntDefault("Deterministic.PacketDumpAccount", 0);
++        deterministic.epochStart = time_t(std::strtoll(sConfig.GetStringDefault("Deterministic.Epoch", "1796385600").c_str(), nullptr, 10));
++        Determinism::Init(deterministic);
++        if (deterministic.enabled)
++        {
++            DeterministicTrace::Open();
++            sLog.outString("Deterministic mode: seed %s, %u ms per tick, %u ticks, trace %s",
++                std::to_string(deterministic.seed).c_str(), deterministic.tickMs, deterministic.maxTicks, deterministic.traceFile.c_str());
++        }
++    }
++
+     std::string pidfile = sConfig.GetStringDefault("PidFile", "");
+     if (!pidfile.empty())
+     {
+diff --git a/src/mangosd/WorldRunnable.cpp b/src/mangosd/WorldRunnable.cpp
+index f862cf4..ef3984a 100644
+--- a/src/mangosd/WorldRunnable.cpp
++++ b/src/mangosd/WorldRunnable.cpp
+@@ -24,6 +24,8 @@
+ */
+ 
+ #include "WorldSocketMgr.h"
++#include "Determinism.h"
++#include "DeterministicTrace.h"
+ #include "Common.h"
+ #include "World.h"
+ #include "WorldRunnable.h"
+@@ -71,6 +73,8 @@ void WorldRunnable::operator()()
+         sPerfMonitor.FrameStart();
+         sPerfMonitor.Tick.Begin();
+         ++World::m_worldLoopCounter;
++        if (Determinism::Enabled())
++            Determinism::BeginTick();
+ 
+         currTime = WorldTimer::getMSTime();
+         uint32 diff = WorldTimer::getMSTimeDiff(prevTime, currTime);
+@@ -110,6 +114,17 @@ void WorldRunnable::operator()()
+         uint32 updateTime = WorldTimer::getMSTimeDiffToNow(currTime);
+         prevTime = currTime;
+ 
++        // Deterministic runs never sleep: the virtual clock already advanced one full tick.
++        if (Determinism::Enabled())
++        {
++            DeterministicTrace::WriteTick();
++            uint32 const maxTicks = Determinism::GetSettings().maxTicks;
++            if (maxTicks && Determinism::CurrentTick() >= maxTicks)
++                World::StopNow(SHUTDOWN_EXIT_CODE);
++            sPerfMonitor.FrameEnd(diff);
++            continue;
++        }
++
+         sPerfMonitor.WorldSleep.Begin();
+         if (updateTime < WORLD_SLEEP_CONST)
+             std::this_thread::sleep_for(std::chrono::milliseconds(WORLD_SLEEP_CONST - updateTime));
+@@ -119,6 +134,7 @@ void WorldRunnable::operator()()
+     }
+ 
+     sLog.outString("Shutting down world...");
++    DeterministicTrace::Close();
+ #ifdef ENABLE_ELUNA
+     if (Eluna* eluna = sWorld.GetEluna())
+         eluna->OnShutdown();
+diff --git a/src/shared/CMakeLists.txt b/src/shared/CMakeLists.txt
+index 419b36a..6338116 100644
+--- a/src/shared/CMakeLists.txt
++++ b/src/shared/CMakeLists.txt
+@@ -72,6 +72,8 @@ set (shared_SRCS
+     BS_thread_pool.hpp
+     Util.cpp
+     Timer.cpp
++    Determinism.cpp
++    Determinism.h
+     Duration.h
+     Auth/ARC4.cpp
+     Auth/AuthCrypt.cpp
+diff --git a/src/shared/Database/Database.cpp b/src/shared/Database/Database.cpp
+index 48d75e3..30f0428 100644
+--- a/src/shared/Database/Database.cpp
++++ b/src/shared/Database/Database.cpp
+@@ -19,6 +19,7 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
+ #include "Util.h"
+ #include "DatabaseEnv.h"
+ #include "Config/Config.h"
+@@ -587,8 +588,28 @@ bool Database::RollbackTransaction()
+     return true;
+ }
+ 
++void Database::AddToDelayQueue(SqlOperation* op)
++{
++    // Delay threads would finish operations in an order that changes from run to run.
++    if (Determinism::Enabled())
++    {
++        bool const result = op->Execute(m_pAsyncConn);
++        if (auto const& callback = op->GetCallback())
++            (*callback)(result);
++        delete op;
++        return;
++    }
++    m_delayQueue->add(op);
++}
++
+ void Database::AddToSerialDelayQueue(SqlOperation *op)
+ {
++    if (Determinism::Enabled())
++    {
++        AddToDelayQueue(op);
++        return;
++    }
++
+     if (op->GetSerialId() == 0 || m_numAsyncWorkers == 0)
+     {
+         AddToDelayQueue(op);
+diff --git a/src/shared/Database/Database.h b/src/shared/Database/Database.h
+index 8fac39a..3d64b0f 100644
+--- a/src/shared/Database/Database.h
++++ b/src/shared/Database/Database.h
+@@ -281,7 +281,8 @@ class Database
+         //you should call it explicitly after your server successfully started up
+         //NO ASYNC TRANSACTIONS DURING SERVER STARTUP - ONLY DURING RUNTIME!!!
+         void AllowAsyncTransactions() { m_bAllowAsyncTransactions = true; }
+-        inline void AddToDelayQueue(SqlOperation* op) { m_delayQueue->add(op); }
++        /** @brief Queues an operation for the delay threads; runs it at once in deterministic mode. */
++        void AddToDelayQueue(SqlOperation* op);
+         inline bool NextDelayedOperation(SqlOperation*& op) { return m_delayQueue->next(op); }
+ 
+         inline void AddToSerialDelayQueue(int workerId, SqlOperation* op) { m_threadsBodies[workerId]->addSerialOperation(op); }
+diff --git a/src/shared/Database/SqlOperations.cpp b/src/shared/Database/SqlOperations.cpp
+index 9909feb..ffdea0c 100644
+--- a/src/shared/Database/SqlOperations.cpp
++++ b/src/shared/Database/SqlOperations.cpp
+@@ -19,6 +19,7 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
+ #include "SqlOperations.h"
+ #include "SqlDelayThread.h"
+ #include "DatabaseEnv.h"
+@@ -109,6 +110,18 @@ bool SqlQuery::Execute(SqlConnection *conn)
+ 
+ void SqlResultQueue::Update(uint32 timeout)
+ {
++    // The callback pool would run callbacks in an order that changes from run to run.
++    if (Determinism::Enabled())
++    {
++        MaNGOS::IQueryCallback* callback = nullptr;
++        while (next(callback))
++        {
++            callback->Execute();
++            delete callback;
++        }
++        return;
++    }
++
+     uint32 begin = WorldTimer::getMSTime();
+     /// execute the callbacks waiting in the synchronization queue
+     MaNGOS::IQueryCallback* callback = NULL;
+diff --git a/src/shared/Determinism.cpp b/src/shared/Determinism.cpp
+new file mode 100644
+index 0000000..7f2d37b
+--- /dev/null
++++ b/src/shared/Determinism.cpp
+@@ -0,0 +1,116 @@
++#include "Determinism.h"
++#include "Util.h"
++
++#include <atomic>
++#include <cstdlib>
++
++namespace
++{
++    Determinism::Settings g_settings;
++    std::atomic<bool> g_enabled{false};
++    std::atomic<uint64> g_tick{0};
++    std::atomic<uint32> g_virtualMs{0};
++    thread_local uint64 t_seedState = 0;
++}
++
++namespace Determinism
++{
++    uint64 Mix(uint64 x)
++    {
++        x += 0x9e3779b97f4a7c15ULL;
++        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
++        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
++        return x ^ (x >> 31);
++    }
++
++    void Init(Settings const& settings)
++    {
++        g_settings = settings;
++        g_tick = 0;
++        g_virtualMs = 0;
++        g_enabled = settings.enabled;
++        if (settings.enabled)
++            ReseedThreadRandom(0, 0);
++    }
++
++    bool Enabled() { return g_enabled.load(std::memory_order_relaxed); }
++
++    Settings const& GetSettings() { return g_settings; }
++
++    uint64 CurrentTick() { return g_tick.load(std::memory_order_relaxed); }
++
++    void BeginTick()
++    {
++        g_tick.fetch_add(1);
++        g_virtualMs.fetch_add(g_settings.tickMs);
++    }
++
++    uint32 VirtualMs() { return g_virtualMs.load(std::memory_order_relaxed); }
++
++    time_t VirtualTime() { return g_settings.epochStart + time_t(VirtualMs() / 1000); }
++
++    std::chrono::steady_clock::time_point SteadyNow()
++    {
++        if (!Enabled())
++            return std::chrono::steady_clock::now();
++        return std::chrono::steady_clock::time_point(std::chrono::milliseconds(VirtualMs()));
++    }
++
++    std::chrono::system_clock::time_point SystemNow()
++    {
++        if (!Enabled())
++            return std::chrono::system_clock::now();
++        return std::chrono::system_clock::time_point(std::chrono::seconds(g_settings.epochStart) + std::chrono::milliseconds(VirtualMs()));
++    }
++
++    void ReseedThreadRandom(uint64 a, uint64 b)
++    {
++        uint64 const key = Mix(g_settings.seed ^ Mix(CurrentTick() ^ Mix(a ^ Mix(b))));
++        SeedThreadRandom(key);
++        t_seedState = Mix(key);
++    }
++
++    uint32 NextSeedValue()
++    {
++        t_seedState = Mix(t_seedState);
++        return uint32(t_seedState >> 32);
++    }
++}
++
++#ifdef MANGOS_DETERMINISM_WRAP
++// Linked with -Wl,--wrap=...: only object files of the server see these, shared libraries
++// (MySQL client, libstdc++ internals) keep the real functions.
++extern "C"
++{
++    time_t __real_time(time_t* out);
++    int __real_rand();
++    unsigned int __real__ZNSt13random_device9_M_getvalEv(void* self);
++
++    /** @brief time() for server code: the virtual wall clock in deterministic mode. */
++    time_t __wrap_time(time_t* out)
++    {
++        if (!Determinism::Enabled())
++            return __real_time(out);
++        time_t const now = Determinism::VirtualTime();
++        if (out)
++            *out = now;
++        return now;
++    }
++
++    /** @brief rand() for server code: drawn from the reseeded per-thread stream in deterministic mode. */
++    int __wrap_rand()
++    {
++        if (!Determinism::Enabled())
++            return __real_rand();
++        return int(urand(0, RAND_MAX));
++    }
++
++    /** @brief std::random_device::operator() for server code: deterministic seeds in deterministic mode. */
++    unsigned int __wrap__ZNSt13random_device9_M_getvalEv(void* self)
++    {
++        if (!Determinism::Enabled())
++            return __real__ZNSt13random_device9_M_getvalEv(self);
++        return Determinism::NextSeedValue();
++    }
++}
++#endif
+diff --git a/src/shared/Determinism.h b/src/shared/Determinism.h
+new file mode 100644
+index 0000000..d3962fc
+--- /dev/null
++++ b/src/shared/Determinism.h
+@@ -0,0 +1,87 @@
++#pragma once
++
++#include "Common.h"
++#include <chrono>
++#include <ctime>
++#include <string>
++
++/**
++ * @brief Deterministic replay mode of the reference server (Deterministic.* in mangosd.conf).
++ *
++ * The same scenario must produce the same packets and world state on every run. Time advances by a fixed
++ * step per world tick, random streams restart from a fixed seed at fixed points, and work that normally
++ * runs on helper threads runs inline in a fixed order. Off by default; production behaviour is unchanged.
++ */
++namespace Determinism
++{
++    /** @brief Settings of a deterministic run. */
++    struct Settings
++    {
++        bool enabled = false;
++        uint64 seed = 1;
++        uint32 tickMs = 50;
++        uint32 maxTicks = 0;        ///< stop after this many ticks; 0 runs until shutdown
++        std::string traceFile;      ///< replay trace output; empty writes none
++        uint32 traceDetail = 0;     ///< 0: map and packet digests; 1: also one line per entity
++        uint32 dumpAccount = 0;     ///< account whose packets are dumped in full next to the trace; 0: none
++        time_t epochStart = 0;      ///< virtual wall clock at tick 0
++    };
++
++    /** @brief Applies the settings and reseeds the calling thread. Call once, before the world loads. */
++    void Init(Settings const& settings);
++
++    /** @brief True when the server runs in deterministic mode. */
++    bool Enabled();
++
++    /** @brief The settings passed to Init. */
++    Settings const& GetSettings();
++
++    /** @brief Number of the current world tick; 0 until the first tick starts. */
++    uint64 CurrentTick();
++
++    /** @brief Starts the next tick: advances the tick counter and the virtual clock by one step. */
++    void BeginTick();
++
++    /** @brief Virtual milliseconds since start, the value WorldTimer::getMSTime returns. */
++    uint32 VirtualMs();
++
++    /** @brief Virtual wall-clock seconds, the value time() returns. */
++    time_t VirtualTime();
++
++    /** @brief steady_clock::now() in normal mode, the virtual clock in deterministic mode. */
++    std::chrono::steady_clock::time_point SteadyNow();
++
++    /** @brief system_clock::now() in normal mode, the virtual wall clock in deterministic mode. */
++    std::chrono::system_clock::time_point SystemNow();
++
++    /**
++     * @brief Restarts the calling thread's urand/irand/frand stream from (seed, tick, a, b).
++     * @param a phase or map id
++     * @param b instance id or object guid
++     */
++    void ReseedThreadRandom(uint64 a, uint64 b = 0);
++
++    /** @brief Next value of a per-thread deterministic stream, for code that seeds its own engines. */
++    uint32 NextSeedValue();
++
++    /** @brief splitmix64 finaliser, used to derive independent seeds. */
++    uint64 Mix(uint64 x);
++
++    /** @brief 64-bit FNV-1a over a byte range, continuing from h. */
++    inline uint64 Fnv1a(uint64 h, void const* data, size_t size)
++    {
++        auto const* p = static_cast<uint8 const*>(data);
++        for (size_t i = 0; i < size; ++i)
++        {
++            h ^= p[i];
++            h *= 0x100000001b3ULL;
++        }
++        return h;
++    }
++
++    /** @brief FNV-1a offset basis. */
++    constexpr uint64 FnvBasis = 0xcbf29ce484222325ULL;
++}
++
++/** @brief Seeds the calling thread's Mersenne Twister (defined in Util.cpp, next to the generator). */
++void SeedThreadRandom(uint64 seed);
+diff --git a/src/shared/Util.cpp b/src/shared/Util.cpp
+index 30157b9..bea810f 100644
+--- a/src/shared/Util.cpp
++++ b/src/shared/Util.cpp
+@@ -41,10 +41,17 @@
+ #include <iomanip>
+ #include <sstream>
+ #include "AllocatorWithCategory.h"
++#include "Determinism.h"
+ 
+ typedef ACE_TSS<MTRand> MTRandTSS;
+ static MTRandTSS mtRand;
+ 
++void SeedThreadRandom(uint64 seed)
++{
++    uint32 key[2] = { uint32(seed), uint32(seed >> 32) };
++    mtRand->seed(key, 2);
++}
++
+ IPerfMonitor* gPerfMonitorInterface = nullptr;
+ 
+ Tokenizer::Tokenizer(const std::string &src, const char sep, uint32 vectorReserve)
+@@ -108,6 +115,9 @@ uint32 WorldTimer::getMSTime()
+ 
+ uint32 WorldTimer::getMSTime_internal(bool /*savetime*/ /*= false*/)
+ {
++    if (Determinism::Enabled())
++        return Determinism::VirtualMs();
++
+     //get current time
+     const ACE_Time_Value currTime = ACE_OS::gettimeofday();
+     //calculate time diff between two world ticks

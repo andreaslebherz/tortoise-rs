@@ -1,0 +1,34 @@
+# Port ledger: status per C++ file (first matching pattern wins). Paths relative to the core repo.
+# status: parity (Rust matches C++ in a test) | ported (Rust exists, no C++ comparison yet) | partial | dropped
+# pattern                                         status   rust                      note
+src/realmd/PatchHandler*                          dropped  -                         patch download, solo server
+src/realmd/*                                      parity   realmd-rs                 SRP6 KAT 200 vectors, auth-probe
+src/shared/Auth/BigNumber*                        parity   tw-auth::bignum           SRP6 KAT
+src/shared/Auth/Sha1*                             parity   tw-auth::srp6             SRP6 KAT
+src/shared/Auth/AuthCrypt*                        ported   tw-proto::crypt           roundtrip only
+src/shared/Auth/ARC4*                             dropped  -                         later-expansion header cipher
+src/shared/Auth/HMACSHA1*                         dropped  -                         used by ARC4 key setup only
+src/shared/Auth/Hmac*                             dropped  -                         realmd TOTP, dropped with 2FA
+src/shared/Auth/base32*                           dropped  -                         realmd TOTP, dropped with 2FA
+src/shared/Auth/md5*                              dropped  -                         patch download MD5
+src/shared/Config/*                               ported   tw-common::config
+src/shared/Database/DBCFileLoader*                parity   tw-data::dbc              43 files digest-equal
+src/shared/Database/*Postgre*                     dropped  -                         MySQL/MariaDB only
+src/shared/Database/PGSQL*                        dropped  -
+src/shared/DiscordBot/*                           dropped  -
+src/shared/HttpApi/*                              dropped  -
+src/shared/httplib.h                              dropped  -                         vendored library
+src/shared/json.hpp                               dropped  -                         vendored library
+src/game/Database/DBCfmt.h                        parity   tw-data::dbc_formats      generated
+src/game/Maps/GridMap*                            partial  tw-data::terrain          GridMap parity (2805 tiles); TerrainInfo pending
+src/game/vmap/TileAssembler*                      dropped  -                         extractor side
+src/game/vmap/BIH*                                parity   tw-data::vmap             20k LoS/height queries
+src/game/vmap/MapTree*                            partial  tw-data::vmap             LoS/height; area info pending
+src/game/vmap/ModelInstance*                      partial  tw-data::vmap             LoS/height; area info pending
+src/game/vmap/WorldModel*                         partial  tw-data::vmap             LoS/height; liquids/area pending
+src/game/vmap/VMapManager2*                       partial  tw-data::vmap
+src/game/Protocol/Opcodes*                        ported   tw-proto::opcodes         generated
+src/game/Eluna/*                                  dropped  -                         Lua engine, built off
+src/game/DiscordBot/*                             dropped  -
+src/game/HttpApi/*                                dropped  -
+src/game/Anticheat/*                              dropped  -                         off in mangosd.conf
