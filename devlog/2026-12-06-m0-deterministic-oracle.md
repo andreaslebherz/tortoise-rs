@@ -39,4 +39,26 @@ fields); per tick and session a digest of every packet sent, bots included; opti
 
 ## Result
 
-RESULTS_PLACEHOLDER
+| Run set | Ticks | Result |
+|---|---:|---|
+| 0 bots, 3 runs | 300 | identical; 18,458 entities hashed per tick, map state changes every tick |
+| 10 bots, 3 runs | 1,200 | identical after the database-clock fix (below); bots take 350-510 turns per 30 s |
+| 1,000 bots, 3 runs | 1,200 | identical; 108,618 per-session packet digests, 32,705 bot turns per 30 s |
+| seed 8 vs seed 7 | 1,200 | diverges at tick 1 (as it must) |
+
+### The last leak: the database has its own clock
+
+With everything above in place, runs a few minutes apart matched, but runs 25 minutes apart did not: at
+tick 21 every bot that logged in received login packets with the same count and different bytes. A packet
+dump option (`Deterministic.PacketDumpAccount`) and a consecutive pair of runs showed nothing; the drift was
+coarse, so it had to come from a clock outside the process. MariaDB evaluates `NOW()` and
+`UNIX_TIMESTAMP()` itself. Fix: in deterministic mode every connection issues `SET timestamp = <virtual
+time>` before its queries (cached per connection, one statement per tick at most). Runs 19 minutes apart
+are now byte-identical, packet dumps included.
+
+### Cost of determinism
+
+A 1,000-bot run of 1,200 ticks takes about 330 s wall time including a 33 s world load: about 250 ms per
+tick, five times slower than the 50 ms real tick. Everything runs on one thread, every database call is
+synchronous, and the trace writer hashes about 100k entities per tick. Fine for a test oracle; it is also
+a measure of how much work the parallel C++ server spreads over its threads.
