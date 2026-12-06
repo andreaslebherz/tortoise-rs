@@ -80,3 +80,11 @@ spinning cores next to it turned "rare" into "one in four", which made them find
    differed between runs. Its 32 bytes were a heap address. Only network sessions call
    `LoadTutorialsData`; headless bot sessions sent an uninitialised array. The oracle now zeroes it in the
    session constructor. The live server has the same bug (harmless for play, but it leaks memory contents).
+4. **Two characters, one account**: the last one only appeared in about one loaded run in five. A bot
+   account had two characters online; the per-tick update flush collects packets in an
+   `unordered_map<Player*, UpdateData>` and sends in hash-of-address order, so the two characters' packets
+   swapped. Found by logging a backtrace (`backtrace()` + `addr2line`, easy with ASLR off) for every update
+   sent to that account. Deterministic mode sends in player GUID order.
+
+Lesson for the Rust kernel: never let a pointer, hash or thread decide an order that reaches the wire. Every
+one of these bugs was "iterate a container whose order is not part of the data".

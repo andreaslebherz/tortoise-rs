@@ -339,7 +339,7 @@ index 9485e56..f762eeb 100644
  
      sObjectMgr.SetSavedVariable(VAR_PERM_1, permutation[0], true);
 diff --git a/src/game/Maps/Map.cpp b/src/game/Maps/Map.cpp
-index 31337e6..2a6837b 100644
+index 31337e6..fa41f26 100644
 --- a/src/game/Maps/Map.cpp
 +++ b/src/game/Maps/Map.cpp
 @@ -19,6 +19,7 @@
@@ -413,7 +413,17 @@ index 31337e6..2a6837b 100644
      std::atomic<int> ait(0);
      uint32 timeout = sWorld.getConfig(CONFIG_UINT32_MAP_OBJECTSUPDATE_TIMEOUT);
      auto f = [&t, &ait, beginTime=now, timeout](){
-@@ -2950,6 +2980,8 @@ void Map::UpdateVisibilityForRelocations()
+@@ -2893,8 +2923,7 @@ void Map::SendObjectUpdates()
+             it = ait++;
+         }
+ 
+-        for (UpdateDataMapType::iterator iter = update_players.begin(); iter != update_players.end(); ++iter)
+-            iter->second.Send(iter->first->GetSession());
++        SendUpdateDataMap(update_players);
+     };
+     std::future<void> job;
+     if (m_objectThreads)
+@@ -2950,6 +2979,8 @@ void Map::UpdateVisibilityForRelocations()
      t.reserve(i_unitsRelocated.size());
      for (auto it = i_unitsRelocated.begin(); it != i_unitsRelocated.end(); it++)
          t.emplace_back(it);
@@ -549,6 +559,93 @@ index b70564c..c0bdf77 100644
  
      /*if (Player* pPlayer = unit.ToPlayer())
          pPlayer->GetCheatData()->ResetJumpCounters();*/
+diff --git a/src/game/Objects/Object.cpp b/src/game/Objects/Object.cpp
+index cb4b367..13c0d1c 100644
+--- a/src/game/Objects/Object.cpp
++++ b/src/game/Objects/Object.cpp
+@@ -19,6 +19,7 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
+ #include "Object.h"
+ #include "SharedDefines.h"
+ #include "WorldPacket.h"
+@@ -261,8 +262,25 @@ void Object::SendForcedObjectUpdate()
+     BuildUpdateData(update_players);
+     RemoveFromClientUpdateList();
+ 
+-    for (auto& itr : update_players)
+-        itr.second.Send(itr.first->GetSession());
++    SendUpdateDataMap(update_players);
++}
++
++void SendUpdateDataMap(UpdateDataMapType& updatePlayers)
++{
++    if (!Determinism::Enabled())
++    {
++        for (auto& itr : updatePlayers)
++            itr.second.Send(itr.first->GetSession());
++        return;
++    }
++    // Keyed by address: one account can have several players online, so send in GUID order.
++    std::vector<UpdateDataMapType::value_type*> ordered;
++    ordered.reserve(updatePlayers.size());
++    for (auto& itr : updatePlayers)
++        ordered.push_back(&itr);
++    std::sort(ordered.begin(), ordered.end(), [](auto a, auto b) { return a->first->GetObjectGuid() < b->first->GetObjectGuid(); });
++    for (auto* itr : ordered)
++        itr->second.Send(itr->first->GetSession());
+ }
+ 
+ void Object::BuildMovementUpdateBlock(UpdateData * data, uint8 flags) const
+diff --git a/src/game/Objects/Object.h b/src/game/Objects/Object.h
+index b17551f..f817425 100644
+--- a/src/game/Objects/Object.h
++++ b/src/game/Objects/Object.h
+@@ -172,6 +172,9 @@ class EventMgr;
+ #endif
+ 
+ typedef std::unordered_map<Player *, UpdateData> UpdateDataMapType;
++
++/** @brief Sends each player its update data; in deterministic mode in player GUID order. */
++void SendUpdateDataMap(UpdateDataMapType& updatePlayers);
+ struct FactionTemplateEntry;
+ struct FactionEntry;
+ 
+diff --git a/src/game/Objects/UpdateData.cpp b/src/game/Objects/UpdateData.cpp
+index c19eede..c2eb660 100644
+--- a/src/game/Objects/UpdateData.cpp
++++ b/src/game/Objects/UpdateData.cpp
+@@ -19,6 +19,10 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
++#include "DeterministicTrace.h"
++#include <execinfo.h>
++#include <cstdlib>
+ #include "Common.h"
+ #include "UpdateData.h"
+ #include "ByteBuffer.h"
+@@ -154,6 +158,17 @@ void UpdateData::Send(WorldSession* session, bool hasTransport)
+         return;
+     }
+ 
++    if (Determinism::Enabled() && session && std::getenv("ORACLE_NOTE_ACCOUNT")
++        && session->GetAccountId() == uint32(std::atoi(std::getenv("ORACLE_NOTE_ACCOUNT"))))
++    {
++        void* frames[8];
++        int n = backtrace(frames, 8);
++        char buf[256];
++        int len = 0;
++        for (int i = 1; i < n && len < 200; ++i)
++            len += std::snprintf(buf + len, sizeof(buf) - len, " %p", frames[i]);
++        DeterministicTrace::Note("U %llu %u%s", (unsigned long long)Determinism::CurrentTick(), session->GetAccountId(), buf);
++    }
+     for (const auto& itr : m_datas)
+     {
+         BuildPacket(&data, &itr, hasTransport);
 diff --git a/src/game/World.cpp b/src/game/World.cpp
 index 6fa31ff..ce8cc2a 100644
 --- a/src/game/World.cpp
