@@ -8,7 +8,7 @@ Rules: never touch `~/tortoise-wow/server` or the live `tw_*` DBs; C++ changes o
 
 | | State | Next step |
 |---|---|---|
-| M0 deterministic oracle | 3x identical at 0 / 1000 bots with current binary (a1=a4, f1=f2). Two leaks fixed: DB clock (`SET timestamp`), channel broadcaster thread (drained on world thread in det mode); real-clock helper threads off. Intermittent 10-bot divergence reproduced under CPU load (h2) and traced to channel message delivery timing | verify: loop j0..j8 (half under load) all identical; then 1000-bot 3x; gate report |
+| M0 deterministic oracle | fixes: DB clock, channel broadcaster on world thread, real-clock helper threads off, motion updates in GUID order. 10 bots: 8/8 runs under 4-core load identical (l0..l8). Final runs `m0-z0` (0 bots), `m0-g1..g3` (1000 bots, g3 under load) running | check results; gate report + push; known remaining risk: bot target sets ordered by address (AttackersValue std::set<Unit*>) |
 | M0b client recorder | not started | record inbound packets of real sessions with tick numbers, replay them into headless sessions |
 | M1 realmd-rs | code complete; 200 C++ SRP6 vectors match; auth-probe login/realm list/reconnect OK on `twrs_logon` | gate needs the real client: ask user to allow swapping live realmd for `realmd-rs -c server/etc/realmd.conf` for a test login |
 | M2 protocol | opcodes (826), header crypt, framing; `world-probe` passes against the C++ oracle: realmd-rs login, encrypted world auth (build 5875 on the world socket), Turtle char create (+challengeMask u32), enter world, 321 packets/27 kinds in 8 s | packet capture + typed packet round-trips need the M0b recorder |
@@ -17,7 +17,7 @@ Rules: never touch `~/tortoise-wow/server` or the live `tw_*` DBs; C++ changes o
 
 ## Git
 
-This repo is the tracking repo: commit per finished step, push at gates. Remote: user creates a private GitHub repo and gives the SSH URL (pending). C++ oracle changes: `tools/oracle/export-patches.sh` -> `oracle/patches/`.
+This repo is the tracking repo: commit per finished step, push at gates. Remote: andreaslebherz/tortoise-rs on GitHub (private), pushed at gates. C++ oracle changes: `tools/oracle/export-patches.sh` -> `oracle/patches/`.
 
 ## How to run things
 
