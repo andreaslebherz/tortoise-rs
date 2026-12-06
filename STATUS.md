@@ -8,7 +8,7 @@ Rules: never touch `~/tortoise-wow/server` or the live `tw_*` DBs; C++ changes o
 
 | | State | Next step |
 |---|---|---|
-| M0 deterministic oracle | 6 fixes in (latest: update flush GUID order). Final batch: unloaded w1=w2 (1200 ticks), 10 bots y1=y2, loaded v2..v5 = v0, but v1 diverges tick 143 (P 45 only) and v6 tick 41 (map 0 state + 10 sessions). Running: m0-x0..x8 (1000 bots, 160 ticks, --detail --dump 11, loaded) to find the first diverging entity | read E-line diff (first tick, guid), map guid to creature/bot, find unordered iteration; fix; re-verify v-batch; gate |
+| M0 deterministic oracle | 6 fixes in. Remaining loaded leak: creature f130002f0500ca9d (Ursol'lok, 12037, Kalimdor) diverges from tick 41 in ~1 of 4 loaded runs, no spline launches. New tool: ORACLE_WATCH_GUID=<hex> writes `W tick x y z o idx=val..` per tick to the dump. Running: m0-n0..n10 with that watch | diff W lines -> which field changes (health? flags? position?) -> find the code path; fix; re-run v-batch (6 loaded + w pair); gate |
 | M0b client recorder | not started | record inbound packets of real sessions with tick numbers, replay them into headless sessions |
 | M1 realmd-rs | code complete; 200 C++ SRP6 vectors match; auth-probe login/realm list/reconnect OK on `twrs_logon` | gate needs the real client: ask user to allow swapping live realmd for `realmd-rs -c server/etc/realmd.conf` for a test login |
 | M2 protocol | opcodes (826), header crypt, framing; `world-probe` passes against the C++ oracle: realmd-rs login, encrypted world auth (build 5875 on the world socket), Turtle char create (+challengeMask u32), enter world, 321 packets/27 kinds in 8 s | packet capture + typed packet round-trips need the M0b recorder |

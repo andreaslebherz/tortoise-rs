@@ -66,10 +66,10 @@ index b4adda2..3f3a81f 100644
      AI/CreatureAI.cpp
 diff --git a/src/game/DeterministicTrace.cpp b/src/game/DeterministicTrace.cpp
 new file mode 100644
-index 0000000..6c1befa
+index 0000000..243063e
 --- /dev/null
 +++ b/src/game/DeterministicTrace.cpp
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,186 @@
 +#include "DeterministicTrace.h"
 +#include "Determinism.h"
 +#include "WorldPacket.h"
@@ -82,6 +82,8 @@ index 0000000..6c1befa
 +#include "Objects/DynamicObject.h"
 +
 +#include <cinttypes>
++#include <cstdlib>
++#include <string>
 +#include <cstdarg>
 +#include <cmath>
 +#include <cstdio>
@@ -133,6 +135,18 @@ index 0000000..6c1befa
 +
 +namespace DeterministicTrace
 +{
++    /** @brief Writes position and every non-zero update field of the watched entity to the packet dump. */
++    void WriteWatch(WorldObject const* obj)
++    {
++        std::string line = "W " + std::to_string(Determinism::CurrentTick()) + " " + std::to_string(Quantize(obj->GetPositionX()))
++            + " " + std::to_string(Quantize(obj->GetPositionY())) + " " + std::to_string(Quantize(obj->GetPositionZ()))
++            + " " + std::to_string(Quantize(obj->GetOrientation()));
++        for (uint16 i = 0; i < obj->GetValuesCount(); ++i)
++            if (uint32 v = obj->GetUInt32Value(i))
++                line += " " + std::to_string(i) + "=" + std::to_string(v);
++        Note("%s", line.c_str());
++    }
++
 +    void Open()
 +    {
 +        auto const& settings = Determinism::GetSettings();
@@ -180,10 +194,15 @@ index 0000000..6c1befa
 +            Map* map = entry.second;
 +            // Keyed by guid: a pet may sit in more than one store, and the digest must not depend on store order.
 +            std::map<uint64, uint64> entities;
++            static uint64 const watchGuid = std::getenv("ORACLE_WATCH_GUID") ? std::strtoull(std::getenv("ORACLE_WATCH_GUID"), nullptr, 16) : 0;
 +            auto add = [&entities](WorldObject const* obj)
 +            {
 +                if (obj && obj->IsInWorld())
++                {
 +                    entities[obj->GetObjectGuid().GetRawValue()] = HashEntity(obj);
++                    if (watchGuid && obj->GetObjectGuid().GetRawValue() == watchGuid)
++                        WriteWatch(obj);
++                }
 +            };
 +            for (auto const& ref : map->GetPlayers())
 +                add(ref.getSource());
