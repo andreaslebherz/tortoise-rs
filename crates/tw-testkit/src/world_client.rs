@@ -85,7 +85,8 @@ impl WorldSession {
             .finalize()
             .into();
         let mut body = Writer::new();
-        body.u32(7272)
+        // Turtle WoW clients send 7272 to realmd but the original 1.12.1 build 5875 to the world server.
+        body.u32(5875)
             .u32(0)
             .cstring(account)
             .u32(client_seed)
@@ -158,16 +159,8 @@ impl WorldSession {
     /** @brief Creates a character; returns the SMSG_CHAR_CREATE result code. */
     pub fn create_character(&mut self, name: &str, race: u8, class: u8) -> Result<u8, String> {
         let mut body = Writer::new();
-        body.cstring(name)
-            .u8(race)
-            .u8(class)
-            .u8(0)
-            .u8(0)
-            .u8(0)
-            .u8(0)
-            .u8(0)
-            .u8(0)
-            .u8(0);
+        // gender, skin, face, hair style, hair colour, facial hair, outfit; then Turtle's challenge mask
+        body.cstring(name).u8(race).u8(class).bytes(&[0; 7]).u32(0);
         self.send(op::CMSG_CHAR_CREATE, body.into_bytes())?;
         let packet = self.wait_for(op::SMSG_CHAR_CREATE, Duration::from_secs(30))?;
         packet
