@@ -46,6 +46,36 @@ impl DbInfo {
         })
     }
 
+    /** @brief Reads `user`/`password`/`host`/`port` from the `[client]` section of a MySQL option file. */
+    pub fn from_mycnf(path: &std::path::Path, database: &str) -> Option<Self> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let mut in_client = false;
+        let mut info = Self {
+            host: "127.0.0.1".into(),
+            port: 3306,
+            user: String::new(),
+            password: String::new(),
+            database: database.into(),
+        };
+        for line in text.lines().map(str::trim) {
+            if line.starts_with('[') {
+                in_client = line == "[client]";
+                continue;
+            }
+            let Some((k, v)) = line.split_once('=').filter(|_| in_client) else {
+                continue;
+            };
+            match k.trim() {
+                "user" => info.user = v.trim().into(),
+                "password" => info.password = v.trim().into(),
+                "host" => info.host = v.trim().into(),
+                "port" => info.port = v.trim().parse().ok()?,
+                _ => {}
+            }
+        }
+        (!info.user.is_empty()).then_some(info)
+    }
+
     /** @brief Opens a connection pool of up to `connections` connections. */
     pub fn pool(&self, connections: usize) -> Result<Pool, mysql::Error> {
         let constraints = PoolConstraints::new(1, connections.max(1)).expect("min <= max");
