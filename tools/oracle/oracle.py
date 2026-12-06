@@ -115,6 +115,7 @@ def configure(run_dir, args):
         "Deterministic.Enable": "0" if args.command == "serve" else "1", "Deterministic.Seed": str(args.seed),
         "Deterministic.MaxTicks": str(args.ticks), "Deterministic.TraceFile": f'"{run_dir / "trace.txt"}"',
         "Deterministic.TraceDetail": "1" if args.detail else "0",
+        "Deterministic.PacketDumpAccount": str(getattr(args, "dump", 0)),
     })
     write_config(LIVE_ETC / "aiplayerbot.conf", etc / "aiplayerbot.conf", {
         "AiPlayerbot.MinRandomBots": str(args.bots), "AiPlayerbot.MaxRandomBots": str(args.bots),
@@ -205,6 +206,7 @@ def main():
     r.add_argument("--ticks", type=int, default=600)
     r.add_argument("--seed", type=int, default=1)
     r.add_argument("--detail", action="store_true")
+    r.add_argument("--dump", type=int, default=0, help="account whose packets are dumped to trace.txt.packets")
     r.add_argument("--snapshot", default="base")
     r.add_argument("--timeout", type=int, default=3600)
     sv = sub.add_parser("serve")

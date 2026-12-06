@@ -729,6 +729,73 @@ index 8fac39a..3d64b0f 100644
          inline bool NextDelayedOperation(SqlOperation*& op) { return m_delayQueue->next(op); }
  
          inline void AddToSerialDelayQueue(int workerId, SqlOperation* op) { m_threadsBodies[workerId]->addSerialOperation(op); }
+diff --git a/src/shared/Database/DatabaseMysql.cpp b/src/shared/Database/DatabaseMysql.cpp
+index c68494c..07bc94b 100644
+--- a/src/shared/Database/DatabaseMysql.cpp
++++ b/src/shared/Database/DatabaseMysql.cpp
+@@ -28,6 +28,30 @@
+ #include "Platform/Define.h"
+ #include "DatabaseEnv.h"
+ #include "Timer.h"
++#include "Determinism.h"
++
++#include <mutex>
++#include <unordered_map>
++
++/** @brief In deterministic mode the database clock (NOW(), UNIX_TIMESTAMP()) follows the virtual clock. */
++static void SyncDatabaseClock(MYSQL* conn)
++{
++    if (!conn || !Determinism::Enabled())
++        return;
++    static std::mutex lock;
++    static std::unordered_map<MYSQL*, time_t> clocks;
++    time_t const now = Determinism::VirtualTime();
++    {
++        std::lock_guard<std::mutex> guard(lock);
++        time_t& last = clocks[conn];
++        if (last == now)
++            return;
++        last = now;
++    }
++    char sql[64];
++    snprintf(sql, sizeof(sql), "SET timestamp = %lld", (long long)now);
++    mysql_query(conn, sql);
++}
+ 
+ size_t DatabaseMysql::db_count = 0;
+ 
+@@ -212,6 +236,7 @@ bool MySQLConnection::_Query(const char *sql, MYSQL_RES **pResult, MYSQL_FIELD *
+ 
+     uint32 _s = WorldTimer::getMSTime();
+ 
++    SyncDatabaseClock(mMysql);
+     if (mysql_query(mMysql, sql))
+     {
+         uint32 lErrno = mysql_errno(mMysql);
+@@ -289,6 +314,7 @@ bool MySQLConnection::ExecuteMultiline(const char* sql)
+ 
+     uint32 _s = WorldTimer::getMSTime();
+ 
++    SyncDatabaseClock(mMysql);
+     if (mysql_query(mMysql, sql))
+     {
+         uint32 lErrno = mysql_errno(mMysql);
+@@ -341,6 +367,7 @@ bool MySQLConnection::Execute(const char* sql)
+ 
+     uint32 _s = WorldTimer::getMSTime();
+ 
++    SyncDatabaseClock(mMysql);
+     if (mysql_query(mMysql, sql))
+     {
+         uint32 lErrno = mysql_errno(mMysql);
+@@ -554,6 +581,7 @@ bool MySqlPreparedStatement::execute()
+     if(!isPrepared())
+         return false;
+ 
++    SyncDatabaseClock(m_stmt->mysql);
+     if(mysql_stmt_execute(m_stmt))
+     {
+         sLog.outError("SQL: cannot execute '%s'", m_szFmt.c_str());
 diff --git a/src/shared/Database/SqlOperations.cpp b/src/shared/Database/SqlOperations.cpp
 index 9909feb..ffdea0c 100644
 --- a/src/shared/Database/SqlOperations.cpp
