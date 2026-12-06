@@ -864,7 +864,7 @@ impl MapTree {
     }
 
     /** @brief World-space bounds of the loaded spawns that carry one (buildings, caves), sorted for stability. */
-    pub fn spawn_bounds(&self) -> Vec<((f32, f32, f32), (f32, f32, f32))> {
+    pub fn spawn_bounds(&self) -> Vec<(Point, Point)> {
         let mid = 0.5f32 * 64.0 * 533.333_3;
         let mut out: Vec<_> = self
             .values
@@ -962,6 +962,9 @@ mod tests {
         ));
     }
 }
+
+/** @brief A world-space point (x, y, z). */
+pub type Point = (f32, f32, f32);
 
 /** @brief One parity query: a sight line between two points and a height probe below the first. */
 #[derive(Clone, Copy, Debug)]
