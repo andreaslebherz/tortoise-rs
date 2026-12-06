@@ -5,10 +5,10 @@ src/realmd/PatchHandler*                          dropped  -                    
 src/realmd/*                                      parity   realmd-rs                 SRP6 KAT 200 vectors, auth-probe
 src/shared/Auth/BigNumber*                        parity   tw-auth::bignum           SRP6 KAT
 src/shared/Auth/Sha1*                             parity   tw-auth::srp6             SRP6 KAT
-src/shared/Auth/AuthCrypt*                        ported   tw-proto::crypt           roundtrip only
+src/shared/Auth/AuthCrypt*                        parity   tw-proto::crypt           2000 C++ vectors
 src/shared/Auth/ARC4*                             dropped  -                         later-expansion header cipher
 src/shared/Auth/HMACSHA1*                         dropped  -                         used by ARC4 key setup only
-src/shared/Auth/Hmac*                             dropped  -                         realmd TOTP, dropped with 2FA
+src/shared/Auth/Hmac*                             dropped  -                         realmd TOTP; AuthCrypt links it but 1.12 does not use the HMAC key
 src/shared/Auth/base32*                           dropped  -                         realmd TOTP, dropped with 2FA
 src/shared/Auth/md5*                              dropped  -                         patch download MD5
 src/shared/Config/*                               ported   tw-common::config

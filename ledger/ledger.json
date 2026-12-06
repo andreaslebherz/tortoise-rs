@@ -1201,7 +1201,7 @@
 },
 {
 "path": "src/game/DeterministicTrace.cpp",
-"lines": 139,
+"lines": 154,
 "milestone": "M6",
 "status": "todo",
 "rust": "",
@@ -3811,17 +3811,17 @@
 "path": "src/shared/Auth/AuthCrypt.cpp",
 "lines": 97,
 "milestone": "M1",
-"status": "ported",
+"status": "parity",
 "rust": "tw-proto::crypt",
-"note": "roundtrip only"
+"note": "2000 C++ vectors"
 },
 {
 "path": "src/shared/Auth/AuthCrypt.h",
 "lines": 75,
 "milestone": "M1",
-"status": "ported",
+"status": "parity",
 "rust": "tw-proto::crypt",
-"note": "roundtrip only"
+"note": "2000 C++ vectors"
 },
 {
 "path": "src/shared/Auth/BigNumber.cpp",
@@ -3861,7 +3861,7 @@
 "milestone": "M1",
 "status": "dropped",
 "rust": "-",
-"note": "realmd TOTP, dropped with 2FA"
+"note": "realmd TOTP; AuthCrypt links it but 1.12 does not use the HMAC key"
 },
 {
 "path": "src/shared/Auth/Hmac.h",
@@ -3869,7 +3869,7 @@
 "milestone": "M1",
 "status": "dropped",
 "rust": "-",
-"note": "realmd TOTP, dropped with 2FA"
+"note": "realmd TOTP; AuthCrypt links it but 1.12 does not use the HMAC key"
 },
 {
 "path": "src/shared/Auth/Sha1.cpp",
@@ -4057,7 +4057,7 @@
 },
 {
 "path": "src/shared/Database/DatabaseMysql.cpp",
-"lines": 591,
+"lines": 619,
 "milestone": "M3",
 "status": "todo",
 "rust": "",
@@ -4257,7 +4257,7 @@
 },
 {
 "path": "src/shared/Determinism.h",
-"lines": 86,
+"lines": 87,
 "milestone": "M4",
 "status": "todo",
 "rust": "",
@@ -4985,7 +4985,7 @@
 },
 {
 "path": "src/mangosd/Master.cpp",
-"lines": 639,
+"lines": 640,
 "milestone": "M4",
 "status": "todo",
 "rust": "",
@@ -9937,7 +9937,7 @@
 },
 {
 "path": "modules/TortoiseBots/ai/playerbot/TravelMgr.cpp",
-"lines": 3650,
+"lines": 3651,
 "milestone": "M8",
 "status": "todo",
 "rust": "",
