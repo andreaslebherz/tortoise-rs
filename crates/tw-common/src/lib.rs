@@ -3,5 +3,6 @@
  */
 
 pub mod config;
+pub mod rng;
 
 pub use config::Config;

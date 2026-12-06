@@ -53,3 +53,11 @@ Two bugs found by the harness on the way, both silent (no crash, just "everythin
 Coverage: random ground-level sight lines are mostly open (about 34 of 5,000 blocked per continent), so a
 second set aims the queries inside and around building bounds: about 2,800 of 5,000 blocked and 2,500
 model heights found per continent. All 20,000 queries match the C++ answers bit for bit.
+
+## The server's random numbers are not quite MT19937
+
+Porting `MTRand` (the per-thread generator behind `urand`, `irand`, `frand`) and checking it against 21,000
+draws from the C++ header showed a mismatch after three numbers. The vMaNGOS copy writes the twist as
+`uint32(-(int32)(loBit(s1) & 0x9908b0df))`: the minus is applied before the mask, so odd words are XORed
+with all ones instead of the Mersenne Twister constant. It is still a usable generator, just not MT19937.
+The Rust port keeps the quirk on purpose: compat-mode replays must draw exactly the numbers C++ draws.
