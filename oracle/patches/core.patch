@@ -339,7 +339,7 @@ index 9485e56..f762eeb 100644
  
      sObjectMgr.SetSavedVariable(VAR_PERM_1, permutation[0], true);
 diff --git a/src/game/Maps/Map.cpp b/src/game/Maps/Map.cpp
-index 31337e6..316156f 100644
+index 31337e6..2a6837b 100644
 --- a/src/game/Maps/Map.cpp
 +++ b/src/game/Maps/Map.cpp
 @@ -19,6 +19,7 @@
@@ -367,15 +367,18 @@ index 31337e6..316156f 100644
      for (m_activeNonPlayersIter = m_activeNonPlayers.begin(); m_activeNonPlayersIter != m_activeNonPlayers.end();)
      {
          // skip not in world
-@@ -799,7 +810,18 @@ inline void Map::UpdateCells(uint32 map_diff)
+@@ -799,7 +810,21 @@ inline void Map::UpdateCells(uint32 map_diff)
      else
          UpdateActiveCellsSynch(now, diff);
  
 -    if (IsContinent() && m_motionThreads->status() == ThreadPool::Status::READY && !unitsMvtUpdate.empty())
 +    if (Determinism::Enabled())
 +    {
-+        // Each unit draws from its own stream: the set is ordered by address, which changes between runs.
-+        for (Unit* unit : unitsMvtUpdate)
++        // The set is ordered by address, which changes between runs: visit in GUID order (spline ids are a
++        // running counter) and give each unit its own random stream.
++        std::vector<Unit*> ordered(unitsMvtUpdate.begin(), unitsMvtUpdate.end());
++        std::sort(ordered.begin(), ordered.end(), [](Unit const* a, Unit const* b) { return a->GetObjectGuid() < b->GetObjectGuid(); });
++        for (Unit* unit : ordered)
 +        {
 +            if (!unit->IsInWorld())
 +                continue;
@@ -387,7 +390,7 @@ index 31337e6..316156f 100644
      {
          for (auto it = unitsMvtUpdate.begin(); it != unitsMvtUpdate.end(); it++)
              m_motionThreads << [it,diff](){
-@@ -968,8 +990,11 @@ void Map::Update(uint32 t_diff)
+@@ -968,8 +993,11 @@ void Map::Update(uint32 t_diff)
      if (!Instanceable())
      {
          additionnalWaitTime = WorldTimer::getMSTime();
@@ -401,7 +404,7 @@ index 31337e6..316156f 100644
          {
              start = std::chrono::high_resolution_clock::now();
              UpdateSessionsMovementAndSpellsIfNeeded();
-@@ -2880,6 +2905,8 @@ void Map::SendObjectUpdates()
+@@ -2880,6 +2908,8 @@ void Map::SendObjectUpdates()
      t.reserve(i_objectsToClientUpdate.size()); //t will not contain end!
      for (auto it = i_objectsToClientUpdate.begin(); it != i_objectsToClientUpdate.end(); it++)
          t.push_back(it);
@@ -410,7 +413,7 @@ index 31337e6..316156f 100644
      std::atomic<int> ait(0);
      uint32 timeout = sWorld.getConfig(CONFIG_UINT32_MAP_OBJECTSUPDATE_TIMEOUT);
      auto f = [&t, &ait, beginTime=now, timeout](){
-@@ -2950,6 +2977,8 @@ void Map::UpdateVisibilityForRelocations()
+@@ -2950,6 +2980,8 @@ void Map::UpdateVisibilityForRelocations()
      t.reserve(i_unitsRelocated.size());
      for (auto it = i_unitsRelocated.begin(); it != i_unitsRelocated.end(); it++)
          t.emplace_back(it);

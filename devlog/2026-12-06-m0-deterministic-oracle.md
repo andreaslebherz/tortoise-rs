@@ -62,3 +62,17 @@ A 1,000-bot run of 1,200 ticks takes about 330 s wall time including a 33 s worl
 tick, five times slower than the 50 ms real tick. Everything runs on one thread, every database call is
 synchronous, and the trace writer hashes about 100k entities per tick. Fine for a test oracle; it is also
 a measure of how much work the parallel C++ server spreads over its threads.
+
+### Hunting races with load
+
+Some divergences only appeared when the machine was busy. Running the same 10-bot scenario with four
+spinning cores next to it turned "rare" into "one in four", which made them findable:
+
+1. **Channel chat** went through its own worker thread; under load a message landed a tick later and the
+   bots, which react to chat, did something else. Deterministic mode drains the queue on the world thread.
+2. **Spline ids**: every movement gets a number from a running per-thread counter. My own replay code
+   visited units with pending movement in the order of an `unordered_set<Unit*>`, i.e. by memory
+   address. ASLR is off, but under load other threads allocate at different moments and addresses shift.
+   Random draws were already independent of that order (per-unit reseed); the counter was not. Units are
+   now visited in GUID order. The spline-launch log in the packet dump showed it immediately: same 12,599
+   launches, same thread, same tick, different order.
