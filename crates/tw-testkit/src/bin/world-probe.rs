@@ -1,7 +1,7 @@
 /*!
  * @brief Headless player: logs in through realmd, authenticates on the world port, creates a character
  * if the account has none, enters the world and counts the packets the server sends.
- * `world-probe <realmd host:port> <world host:port> <user> <password> [seconds]`
+ * `world-probe <realmd host:port> <world host:port> <user> <password> [seconds] [capture file]`
  */
 
 use std::process::ExitCode;
@@ -16,6 +16,9 @@ fn run(args: &[String]) -> Result<(), String> {
     let session = login(&args[1], &args[3], &args[4])?;
     println!("realmd login ok as {}", session.login);
     let mut world = WorldSession::connect(&args[2], &session.login, &session.key)?;
+    if let Some(path) = args.get(6) {
+        world.capture_to(std::path::Path::new(path))?;
+    }
     println!("world auth ok");
     let mut characters = world.characters()?;
     if characters.is_empty() {

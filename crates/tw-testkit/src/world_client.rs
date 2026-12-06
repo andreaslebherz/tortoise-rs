@@ -33,6 +33,7 @@ pub struct Character {
 /** @brief An authenticated world connection. */
 pub struct WorldSession {
     framer: Framer<TcpStream>,
+    capture: Option<(std::fs::File, Instant)>,
 }
 
 /** @brief Wraps protocol errors as strings for test output. */
@@ -96,7 +97,10 @@ impl WorldSession {
             .send(&Packet::new(op::CMSG_AUTH_SESSION, body.into_bytes()))
             .map_err(err)?;
         framer.start_encryption(&key_bytes);
-        let mut session = Self { framer };
+        let mut session = Self {
+            framer,
+            capture: None,
+        };
         let response = session.wait_for(op::SMSG_AUTH_RESPONSE, Duration::from_secs(30))?;
         match response.body.first() {
             Some(&AUTH_OK) => Ok(session),
@@ -109,9 +113,20 @@ impl WorldSession {
         self.framer.send(&Packet::new(opcode, body)).map_err(err)
     }
 
-    /** @brief Next packet from the server. */
+    /** @brief Next packet from the server (also written to the capture file, if any). */
     pub fn recv(&mut self) -> Result<Packet, String> {
-        self.framer.recv().map_err(err)
+        let packet = self.framer.recv().map_err(err)?;
+        if let Some((file, start)) = &mut self.capture {
+            use std::io::Write;
+            let hex: String = packet.body.iter().map(|b| format!("{b:02x}")).collect();
+            let _ = writeln!(
+                file,
+                "{} {:04x} {hex}",
+                start.elapsed().as_millis(),
+                packet.opcode
+            );
+        }
+        Ok(packet)
     }
 
     /** @brief Reads until a packet with the opcode arrives; other packets are dropped. */
@@ -177,6 +192,12 @@ impl WorldSession {
         self.send(op::CMSG_PLAYER_LOGIN, body.into_bytes())?;
         self.wait_for(op::SMSG_LOGIN_VERIFY_WORLD, Duration::from_secs(60))
             .map(|_| ())
+    }
+
+    /** @brief Writes every packet received from now on to a file: "<ms> <opcode hex> <body hex>" per line. */
+    pub fn capture_to(&mut self, path: &std::path::Path) -> Result<(), String> {
+        self.capture = Some((std::fs::File::create(path).map_err(err)?, Instant::now()));
+        Ok(())
     }
 
     /** @brief Collects every packet for a while and counts them by opcode name. */
