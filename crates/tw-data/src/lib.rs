@@ -4,5 +4,6 @@
 
 pub mod dbc;
 pub mod dbc_formats;
+pub mod mmap;
 pub mod terrain;
 pub mod vmap;

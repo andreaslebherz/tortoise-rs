@@ -333,7 +333,8 @@ mod tests {
     /** @brief A real Eastern Kingdoms tile loads and gives plausible ground near Brill (skipped without data). */
     fn real_tile() {
         let dir = "/home/dandyman/tortoise-wow/server/data/maps";
-        // Brill, Tirisfal Glades: x 2253, y 260 -> grid x = 32 - 2253/533.3 = 27.8, grid y = 32 - 260/533.3 = 31.5
+        // Brill, Tirisfal Glades (x 2253, y 260): file 0002731; the file name orders the two grid indices
+        // the other way round from the world axes they are computed from.
         let Some(tile) = GridMap::open(Path::new(dir).join(tile_file(0, 31, 27))).expect("parse")
         else {
             return;

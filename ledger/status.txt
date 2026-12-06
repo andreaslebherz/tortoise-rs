@@ -27,6 +27,7 @@ src/game/vmap/MapTree*                            partial  tw-data::vmap        
 src/game/vmap/ModelInstance*                      partial  tw-data::vmap             LoS/height; area info pending
 src/game/vmap/WorldModel*                         partial  tw-data::vmap             LoS/height; liquids/area pending
 src/game/vmap/VMapManager2*                       partial  tw-data::vmap
+src/game/Maps/MoveMap*                            partial  tw-data::mmap             tiles load into vendored Detour
 src/game/Protocol/Opcodes*                        ported   tw-proto::opcodes         generated
 src/game/Eluna/*                                  dropped  -                         Lua engine, built off
 src/game/DiscordBot/*                             dropped  -

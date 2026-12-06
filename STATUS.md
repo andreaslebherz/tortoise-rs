@@ -12,7 +12,7 @@ Rules: never touch `~/tortoise-wow/server` or the live `tw_*` DBs; C++ changes o
 | M0b client recorder | not started | record inbound packets of real sessions with tick numbers, replay them into headless sessions |
 | M1 realmd-rs | code complete; 200 C++ SRP6 vectors match; auth-probe login/realm list/reconnect OK on `twrs_logon` | gate needs the real client: ask user to allow swapping live realmd for `realmd-rs -c server/etc/realmd.conf` for a test login |
 | M2 protocol | opcodes (826), header crypt, framing; `world-probe` passes against the C++ oracle: realmd-rs login, encrypted world auth (build 5875 on the world socket), Turtle char create (+challengeMask u32), enter world, 321 packets/27 kinds in 8 s | packet capture + typed packet round-trips need the M0b recorder |
-| M3 data | DBC (43 files), terrain (2805 tiles), vmaps (20k queries) all bit-identical to C++ | world DB loaders (SQLStorage), mmaps via Detour FFI |
+| M3 data | DBC (43 files), terrain (2805 tiles), vmaps (20k queries), header cipher: bit-identical to C++. mmaps: vendored vMaNGOS Detour (`detour-sys`, 64-bit poly refs), all 1434 continent tiles load, Brill path test. World-DB loaders moved to the system milestones (M5 creatures/spells, M6 items/quests), checked by replay parity there | mmap parity vs C++ PathFinder belongs to M5 (movement); M3 gate report |
 | M4 kernel | design draft `docs/kernel-design.md` | after M0-M3 gates |
 
 ## Git
