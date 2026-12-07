@@ -1,7 +1,6 @@
 /*!
  * @brief Creatures of the open world as M4 has them: standing at their spawn points, fields built on first
- * sight. Visibility tests every spawn of the map by distance; the cell grid of the kernel takes over once
- * creatures move.
+ * sight, found through each map's cell index.
  */
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -9,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tw_db::mysql::Pool;
 use tw_db::mysql::prelude::Queryable;
 use tw_kernel::fields::Fields;
+use tw_kernel::spatial::SpatialIndex;
 use tw_proto::update_fields::unit;
 use tw_world::creature::{CreatureData, SPAWN_FLAG_DISABLED};
 
@@ -28,8 +28,8 @@ struct Built {
 /** @brief Spawns by map and the creatures built from them. */
 pub struct Creatures {
     data: CreatureData,
-    /** @brief Map id -> indices into `data.spawns`. */
-    by_map: HashMap<u32, Vec<usize>>,
+    /** @brief Map id -> spawn indices (into `data.spawns`) by cell. */
+    by_map: HashMap<u32, SpatialIndex<usize>>,
     /** @brief Spawn index -> creature; `None` for a spawn that cannot be built. */
     built: HashMap<usize, Option<Built>>,
     /** @brief Spawn guid -> respawn time (unix seconds) from `creature_respawn`. */
@@ -46,11 +46,14 @@ impl Creatures {
         chars: &Pool,
         range: f32,
     ) -> Result<Self, String> {
-        let mut by_map: HashMap<u32, Vec<usize>> = HashMap::new();
+        let mut by_map: HashMap<u32, SpatialIndex<usize>> = HashMap::new();
         for (i, s) in data.spawns.iter().enumerate() {
             // Event-bound and unchosen pooled spawns do not exist at the moment.
             if s.spawn_flags & SPAWN_FLAG_DISABLED == 0 && !hidden.contains(&s.guid) {
-                by_map.entry(s.map).or_default().push(i);
+                by_map
+                    .entry(s.map)
+                    .or_default()
+                    .insert(i, s.pos[0], s.pos[1]);
             }
         }
         let respawn = chars
@@ -116,13 +119,10 @@ impl Creatures {
         let candidates: Vec<usize> = self
             .by_map
             .get(&map)
+            .map(|idx| idx.near(pos[0], pos[1], outer))
+            .unwrap_or_default()
             .into_iter()
-            .flatten()
-            .copied()
-            .filter(|&i| {
-                let p = self.data.spawns[i].pos;
-                (p[0] - pos[0]).powi(2) + (p[1] - pos[1]).powi(2) < outer * outer
-            })
+            .map(|(_, &i, _)| i)
             .collect();
         let mut out = BTreeMap::new();
         for i in candidates {

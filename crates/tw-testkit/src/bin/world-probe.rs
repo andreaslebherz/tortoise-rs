@@ -34,7 +34,11 @@ fn run(args: &[String]) -> Result<(), String> {
     let wanted = std::env::var("PROBE_CHAR").ok();
     let character = characters
         .iter()
-        .find(|c| wanted.as_ref().is_none_or(|w| c.name.eq_ignore_ascii_case(w)))
+        .find(|c| {
+            wanted
+                .as_ref()
+                .is_none_or(|w| c.name.eq_ignore_ascii_case(w))
+        })
         .ok_or("no such character")?
         .clone();
     println!(

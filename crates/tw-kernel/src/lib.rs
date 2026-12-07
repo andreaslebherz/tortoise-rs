@@ -5,3 +5,4 @@
 pub mod arena;
 pub mod cells;
 pub mod fields;
+pub mod spatial;
