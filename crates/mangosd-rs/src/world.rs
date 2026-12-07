@@ -326,6 +326,10 @@ impl World {
                     None => vec![chat::not_member(&key)],
                 }
             }
+            op::CMSG_GAMEOBJECT_QUERY => match Reader::new(&packet.body).u32() {
+                Ok(entry) => vec![self.gameobjects.query_response(entry)],
+                Err(_) => Vec::new(),
+            },
             op::CMSG_CREATURE_QUERY => match Reader::new(&packet.body).u32() {
                 Ok(entry) => vec![self.creatures.query_response(entry)],
                 Err(_) => Vec::new(),

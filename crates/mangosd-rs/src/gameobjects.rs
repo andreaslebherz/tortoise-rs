@@ -118,4 +118,9 @@ impl GameObjects {
             .as_ref()?;
         Some(GameObjectData::create_block(spawn, fields))
     }
+
+    /** @brief The answer to CMSG_GAMEOBJECT_QUERY. */
+    pub fn query_response(&self, entry: u32) -> tw_proto::Packet {
+        self.data.query_response(entry)
+    }
 }

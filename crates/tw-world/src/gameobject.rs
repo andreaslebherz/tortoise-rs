@@ -335,6 +335,30 @@ impl GameObjectData {
     }
 }
 
+impl GameObjectData {
+    /** @brief SMSG_GAMEOBJECT_QUERY_RESPONSE (`HandleGameObjectQueryOpcode`, no locales). */
+    pub fn query_response(&self, entry: u32) -> tw_proto::Packet {
+        use tw_proto::opcodes::SMSG_GAMEOBJECT_QUERY_RESPONSE;
+        let mut w = tw_proto::Writer::new();
+        let Some(t) = self.templates.get(&entry) else {
+            w.u32(entry | 0x8000_0000);
+            return tw_proto::Packet::new(SMSG_GAMEOBJECT_QUERY_RESPONSE, w.into_bytes());
+        };
+        w.u32(entry)
+            .u32(t.kind)
+            .u32(t.display_id)
+            .cstring(&t.name)
+            .u8(0)
+            .u8(0)
+            .u8(0)
+            .u8(0);
+        for d in t.data {
+            w.u32(d);
+        }
+        tw_proto::Packet::new(SMSG_GAMEOBJECT_QUERY_RESPONSE, w.into_bytes())
+    }
+}
+
 /**
  * @brief Rotation words 2 and 3 (`UpdateRotationFields`): the stored quaternion part, or, when both are 0,
  * sin and cos of half the orientation, computed in double as C++ does.
