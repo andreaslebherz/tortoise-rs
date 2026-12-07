@@ -66,10 +66,10 @@ index b4adda2..3f3a81f 100644
      AI/CreatureAI.cpp
 diff --git a/src/game/DeterministicTrace.cpp b/src/game/DeterministicTrace.cpp
 new file mode 100644
-index 0000000..84a595d
+index 0000000..8846ef1
 --- /dev/null
 +++ b/src/game/DeterministicTrace.cpp
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,204 @@
 +#include "DeterministicTrace.h"
 +#include "Determinism.h"
 +#include "WorldPacket.h"
@@ -249,6 +249,18 @@ index 0000000..84a595d
 +        std::fputc('\n', g_dump);
 +    }
 +
++    void OnCreateBlock(Object const* obj, uint32 targetAccountId)
++    {
++        if (!g_dump || targetAccountId != Determinism::GetSettings().dumpAccount)
++            return;
++        std::string line = "C " + std::to_string(Determinism::CurrentTick()) + " "
++            + std::to_string(obj->GetObjectGuid().GetRawValue());
++        for (uint16 i = 0; i < obj->GetValuesCount(); ++i)
++            if (uint32 v = obj->GetUInt32Value(i))
++                line += " " + std::to_string(i) + "=" + std::to_string(v);
++        Note("%s", line.c_str());
++    }
++
 +    void Close()
 +    {
 +        if (!g_file)
@@ -264,15 +276,16 @@ index 0000000..84a595d
 +}
 diff --git a/src/game/DeterministicTrace.h b/src/game/DeterministicTrace.h
 new file mode 100644
-index 0000000..a303b0b
+index 0000000..791d0f0
 --- /dev/null
 +++ b/src/game/DeterministicTrace.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,34 @@
 +#pragma once
 +
 +#include "Common.h"
 +
 +class WorldPacket;
++class Object;
 +
 +/**
 + * @brief Replay trace of a deterministic run: one map digest per map and tick, one packet digest per session
@@ -291,6 +304,12 @@ index 0000000..a303b0b
 +
 +    /** @brief Appends a free-form diagnostic line to the packet dump file (deterministic runs with a dump only). */
 +    void Note(char const* format, ...);
++
++    /**
++     * @brief Writes every field of an object as a create block for it is built for the dumped account:
++     * "C tick guid index=value..." (non-zero fields only). Deterministic runs with a dump only.
++     */
++    void OnCreateBlock(Object const* obj, uint32 targetAccountId);
 +
 +    /** @brief Flushes and closes the trace. */
 +    void Close();
@@ -668,18 +687,19 @@ index bdf872e..11abcff 100644
      if (m_respawnTime > time(nullptr))                         // not ready to respawn
      {
 diff --git a/src/game/Objects/Object.cpp b/src/game/Objects/Object.cpp
-index cb4b367..13c0d1c 100644
+index cb4b367..3100d77 100644
 --- a/src/game/Objects/Object.cpp
 +++ b/src/game/Objects/Object.cpp
-@@ -19,6 +19,7 @@
+@@ -19,6 +19,8 @@
   * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
   */
  
 +#include "Determinism.h"
++#include "DeterministicTrace.h"
  #include "Object.h"
  #include "SharedDefines.h"
  #include "WorldPacket.h"
-@@ -261,8 +262,25 @@ void Object::SendForcedObjectUpdate()
+@@ -261,8 +263,25 @@ void Object::SendForcedObjectUpdate()
      BuildUpdateData(update_players);
      RemoveFromClientUpdateList();
  
@@ -707,6 +727,16 @@ index cb4b367..13c0d1c 100644
  }
  
  void Object::BuildMovementUpdateBlock(UpdateData * data, uint8 flags) const
+@@ -309,6 +328,9 @@ void Object::BuildCreateUpdateBlockForPlayer(UpdateData *data, Player *target) c
+     updateMask.SetCount(m_valuesCount);
+     _SetCreateBits(&updateMask, target);
+     BuildValuesUpdate(updatetype, &buf, &updateMask, target);
++
++    if (Determinism::Enabled() && target->GetSession())
++        DeterministicTrace::OnCreateBlock(this, target->GetSession()->GetAccountId());
+ }
+ 
+ void Object::SendCreateUpdateToPlayer(Player* player)
 diff --git a/src/game/Objects/Object.h b/src/game/Objects/Object.h
 index b17551f..f817425 100644
 --- a/src/game/Objects/Object.h

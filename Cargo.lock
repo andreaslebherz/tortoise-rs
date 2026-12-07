@@ -918,6 +918,9 @@ dependencies = [
 [[package]]
 name = "tw-kernel"
 version = "0.1.0"
+dependencies = [
+ "tw-proto",
+]
 
 [[package]]
 name = "tw-proto"
@@ -933,6 +936,7 @@ dependencies = [
  "miniz_oxide",
  "num-bigint 0.5.1",
  "tw-auth",
+ "tw-kernel",
  "tw-proto",
 ]
 

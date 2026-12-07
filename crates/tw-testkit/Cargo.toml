@@ -12,4 +12,5 @@ workspace = true
 miniz_oxide = "0.9.1"
 num-bigint = "0.5.1"
 tw-auth = { path = "../tw-auth" }
+tw-kernel = { path = "../tw-kernel" }
 tw-proto = { path = "../tw-proto" }
