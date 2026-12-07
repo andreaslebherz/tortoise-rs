@@ -18,12 +18,26 @@ const GREY_DISTANCE: f32 = 1.0;
 const SIZE_MARGIN: f32 = 20.0;
 
 /** @brief A creature built from a spawn. */
-struct Built {
-    entry: u32,
-    fields: Fields,
+pub struct Built {
+    pub entry: u32,
+    pub fields: Fields,
     /** @brief Dead until its respawn time: not shown to the living. */
-    waiting: bool,
+    pub waiting: bool,
+    /** @brief In melee combat: the target and the swing timer. */
+    pub fight: Option<Fight>,
+    /** @brief Died at (unix seconds); the corpse stays until the decay time. */
+    pub died_at: Option<i64>,
 }
+
+/** @brief A creature's melee fight. */
+#[derive(Clone, Copy, Debug)]
+pub struct Fight {
+    pub target: u64,
+    pub swing_ms: i32,
+}
+
+/** @brief `CORPSE_DECAY_NORMAL` for creatures without loot: seconds a corpse stays. */
+pub const CORPSE_DECAY: i64 = 60;
 
 /** @brief Spawns by map and the creatures built from them. */
 pub struct Creatures {
@@ -92,7 +106,8 @@ impl Creatures {
                         let guid = tw_world::creature::CreatureData::full_guid(spawn);
                         tw_world::creature::apply_default_auras(&mut fields, game, guid, choice.level, &auras);
                     }
-                    Some(Built { entry: choice.entry, fields, waiting })
+                    fields.sync_mirror();
+                    Some(Built { entry: choice.entry, fields, waiting, fight: None, died_at: None })
                 });
                 if built.is_none() {
                     eprintln!(
@@ -170,6 +185,71 @@ impl Creatures {
     /** @brief The answer to CMSG_CREATURE_QUERY. */
     pub fn query_response(&self, entry: u32) -> tw_proto::Packet {
         self.data.query_response(entry)
+    }
+
+    /** @brief The spawn index of a built creature by full GUID. */
+    pub fn index_of(&self, guid: u64) -> Option<usize> {
+        self.built
+            .iter()
+            .filter(|(_, b)| b.is_some())
+            .map(|(&i, _)| i)
+            .find(|&i| CreatureData::full_guid(&self.data.spawns[i]) == guid)
+    }
+
+    /** @brief A built creature. */
+    pub fn unit(&self, index: usize) -> Option<&Built> {
+        self.built.get(&index)?.as_ref()
+    }
+
+    /** @brief A built creature, mutable. */
+    pub fn unit_mut(&mut self, index: usize) -> Option<&mut Built> {
+        self.built.get_mut(&index)?.as_mut()
+    }
+
+    /** @brief Spawn indices of built creatures that fight or lie dead (the combat pass visits them). */
+    pub fn active(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = self
+            .built
+            .iter()
+            .filter(|(_, b)| b.as_ref().is_some_and(|b| b.fight.is_some() || b.died_at.is_some()))
+            .map(|(&i, _)| i)
+            .collect();
+        v.sort_unstable();
+        v
+    }
+
+    /** @brief The spawn of an index. */
+    pub fn spawn(&self, index: usize) -> &tw_world::creature::CreatureSpawn {
+        &self.data.spawns[index]
+    }
+
+    /** @brief Static creature data. */
+    pub fn data(&self) -> &CreatureData {
+        &self.data
+    }
+
+    /** @brief After the corpse decays: hidden until the respawn time (spawntimesecs), then rebuilt. */
+    pub fn despawn(&mut self, index: usize, now: i64) {
+        let spawn = &self.data.spawns[index];
+        // C++ draws urand(min, max); the minimum keeps respawns predictable until the world RNG is wired.
+        let secs = i64::from(spawn.respawn_secs.0.max(1));
+        self.respawn.insert(spawn.guid, now + secs);
+        self.built.remove(&index);
+    }
+
+    /** @brief Spawns whose respawn time passed are released (rebuilt fresh on next sight). */
+    pub fn release_respawns(&mut self, now: i64) -> bool {
+        let due: Vec<u32> = self.respawn.iter().filter(|(_, t)| **t <= now).map(|(&g, _)| g).collect();
+        if due.is_empty() {
+            return false;
+        }
+        for g in &due {
+            self.respawn.remove(g);
+        }
+        // Cached "waiting" builds of these spawns are dropped so the next sight builds them alive.
+        let spawns = &self.data.spawns;
+        self.built.retain(|&i, b| !(b.as_ref().is_some_and(|b| b.waiting) && due.contains(&spawns[i].guid)));
+        true
     }
 
     /** @brief Visibility distance in yards. */

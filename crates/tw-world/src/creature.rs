@@ -124,6 +124,8 @@ pub struct CreatureSpawn {
     pub health_percent: f32,
     pub mana_percent: f32,
     pub spawn_flags: u32,
+    /** @brief spawntimesecsmin, spawntimesecsmax. */
+    pub respawn_secs: (u32, u32),
 }
 
 /** @brief One row of `creature_addon`; negative ids mean "use the template". */
@@ -176,6 +178,8 @@ pub struct CreatureData {
     addons: HashMap<u32, CreatureAddon>,
     /** @brief `auras` columns: per template entry and per spawn guid (addon), spell ids in order. */
     template_auras: HashMap<u32, Vec<u32>>,
+    /** @brief creature_template xp_multiplier per entry. */
+    pub xp_multiplier: HashMap<u32, f32>,
     addon_auras: HashMap<u32, Vec<u32>>,
     equipment: HashMap<u32, [u32; 3]>,
     items: HashMap<u32, ItemVisual>,
@@ -268,7 +272,8 @@ impl CreatureData {
         let spawns = c
             .query::<Row, _>(
                 "SELECT guid, id, id2, id3, id4, map, position_x, position_y, position_z, orientation, \
-                 health_percent, mana_percent, spawn_flags FROM creature ORDER BY guid",
+                 health_percent, mana_percent, spawn_flags, spawntimesecsmin, spawntimesecsmax FROM creature \
+                 ORDER BY guid",
             )
             .map_err(e)?
             .into_iter()
@@ -280,11 +285,17 @@ impl CreatureData {
                 health_percent: col(&mut r, 10),
                 mana_percent: col(&mut r, 11),
                 spawn_flags: col(&mut r, 12),
+                respawn_secs: (col(&mut r, 13), col(&mut r, 14)),
             })
             .collect();
         let parse_ids = |t: Option<String>| -> Vec<u32> {
             t.unwrap_or_default().split(' ').filter_map(|x| x.trim().parse().ok()).filter(|&x| x != 0).collect()
         };
+        let xp_multiplier: HashMap<u32, f32> = c
+            .query::<(u32, f32), _>("SELECT entry, xp_multiplier FROM creature_template")
+            .map_err(e)?
+            .into_iter()
+            .collect();
         let template_auras: HashMap<u32, Vec<u32>> = c
             .query::<(u32, Option<String>), _>("SELECT entry, auras FROM creature_template")
             .map_err(e)?
@@ -426,6 +437,7 @@ impl CreatureData {
             addons,
             template_auras,
             addon_auras,
+            xp_multiplier,
             equipment,
             items,
             displays,
@@ -444,6 +456,11 @@ impl CreatureData {
             return a;
         }
         self.template_auras.get(&entry).map_or(&[], Vec::as_slice)
+    }
+
+    /** @brief A template by entry. */
+    pub fn template(&self, entry: u32) -> Option<&CreatureTemplate> {
+        self.templates.get(&entry)
     }
 
     /** @brief The addon row of a spawn. */

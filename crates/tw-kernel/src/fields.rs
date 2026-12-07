@@ -200,6 +200,14 @@ impl Fields {
         self.mirror.copy_from_slice(&self.values);
     }
 
+    /** @brief Takes another field set's values as the mirror (what a client already has), so `changed`
+     * lists the differences to it. */
+    pub fn adopt_mirror(&mut self, old: &Fields) {
+        if old.values.len() == self.mirror.len() {
+            self.mirror.copy_from_slice(&old.values);
+        }
+    }
+
     /** @brief Fields changed since the mirror was synced. */
     pub fn changed(&self) -> impl Iterator<Item = u16> + '_ {
         (0..self.values.len())

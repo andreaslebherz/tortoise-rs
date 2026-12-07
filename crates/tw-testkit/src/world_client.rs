@@ -200,6 +200,21 @@ impl WorldSession {
         Ok(())
     }
 
+    /** @brief Collects every packet for a while. */
+    pub fn collect(&mut self, duration: Duration) -> Vec<Packet> {
+        let deadline = Instant::now() + duration;
+        let mut out = Vec::new();
+        let _ = self.framer.get_ref().set_read_timeout(Some(Duration::from_millis(200)));
+        while Instant::now() < deadline {
+            match self.recv() {
+                Ok(packet) => out.push(packet),
+                Err(e) if e.contains("timed out") || e.contains("would block") || e.contains("temporarily") => {}
+                Err(_) => break,
+            }
+        }
+        out
+    }
+
     /** @brief Collects every packet for a while and counts them by opcode name. */
     pub fn listen(&mut self, duration: Duration) -> BTreeMap<&'static str, u32> {
         let deadline = Instant::now() + duration;

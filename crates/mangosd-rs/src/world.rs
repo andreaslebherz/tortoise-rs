@@ -19,7 +19,7 @@ use tw_world::login;
 use tw_world::player::{self, PlayerData};
 use tw_world::queries;
 
-use crate::creatures::Creatures;
+use crate::creatures::{Creatures, Fight};
 use crate::gameobjects::GameObjects;
 use crate::net::{AUTH_OK, Event, Outlet};
 
@@ -27,6 +27,9 @@ use crate::net::{AUTH_OK, Event, Outlet};
 const LISTEN_RANGE_SAY: f32 = 40.0;
 const LISTEN_RANGE_YELL: f32 = 300.0;
 const LISTEN_RANGE_TEXTEMOTE: f32 = 40.0;
+
+#[path = "world_combat.rs"]
+mod combat;
 
 /** @brief Length of one world tick. */
 pub const TICK: Duration = Duration::from_millis(50);
@@ -57,6 +60,9 @@ struct InWorld {
     rewarded: BTreeSet<u32>,
     /** @brief Entered the world this tick: others get it as a new object (CREATE_OBJECT2). */
     new_object: bool,
+    /** @brief Stat state (weapons, skills, aura totals) for combat formulas. */
+    stats: tw_game::stats::PlayerStats,
+    combat: combat::PlayerCombat,
 }
 
 /** @brief One authenticated client. */
@@ -87,6 +93,8 @@ pub struct World {
     builtin_channels: Vec<BuiltinChannel>,
     game: tw_game::data::GameData,
     quests: std::collections::HashMap<u32, tw_game::quest_log::QuestInfo>,
+    /** @brief The world's random numbers (combat rolls). */
+    rng: tw_common::rng::MtRand,
     /** @brief Chat channels by name. */
     channels: BTreeMap<String, Channel>,
 }
@@ -123,6 +131,7 @@ impl World {
             factions: setup.factions,
             game: setup.game,
             quests: setup.quests,
+            rng: tw_common::rng::MtRand::from_seed(unix_now() as u32),
             builtin_channels: setup.builtin_channels,
             channels: BTreeMap::new(),
         }
@@ -221,6 +230,7 @@ impl World {
                 }
             }
         }
+        self.update_combat();
         self.update_visibility();
         let mut dead = Vec::new();
         for (account, session) in &mut self.sessions {
@@ -264,6 +274,12 @@ impl World {
                 self.name_query(guid).into_iter().collect()
             }
             op::CMSG_QUERY_TIME => vec![queries::query_time(unix_now())],
+            op::CMSG_ATTACKSWING if in_world => {
+                let guid = Reader::new(&packet.body).u64().unwrap_or(0);
+                self.attack_swing(account, guid)
+            }
+            op::CMSG_ATTACKSTOP if in_world => self.attack_stop_handler(account),
+            op::CMSG_REPOP_REQUEST if in_world => self.repop(account),
             op::CMSG_LOGOUT_REQUEST if in_world => {
                 // Solo server: always the instant logout C++ grants in inns and cities.
                 if let Some(s) = self.sessions.get_mut(&account)
@@ -429,7 +445,9 @@ impl World {
             let mut conn = self.chars.get_conn().map_err(err)?;
             tw_world::login_state::LoadedPlayer::load(&ld, &self.chars, &mut conn, low, unix_now())?
         };
-        let fields = loaded.fields.clone();
+        let mut fields = loaded.fields.clone();
+        // The create block carries everything; later changes go out as values updates.
+        fields.sync_mirror();
         let tutorials = login::load_tutorials(&self.chars, account).map_err(err)?;
         let rewarded = queries::rewarded_quests(&self.chars, low).map_err(err)?;
         let mut out: Vec<Packet> =
@@ -473,6 +491,8 @@ impl World {
             seen_from: None,
             rewarded,
             new_object: true,
+            stats: loaded.stats,
+            combat: combat::PlayerCombat::default(),
         });
         Ok(out)
     }

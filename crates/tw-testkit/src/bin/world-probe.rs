@@ -161,6 +161,11 @@ fn run(args: &[String]) -> Result<(), String> {
         body.extend_from_slice(&0u32.to_le_bytes()); // fall time
         world.send(op::MSG_MOVE_HEARTBEAT, body)?;
     }
+    // Optional fight (PROBE_FIGHT=1): walk next to the nearest creature without NPC flags and auto attack it,
+    // then report swings, kill XP and level ups.
+    if std::env::var_os("PROBE_FIGHT").is_some() {
+        return fight(&mut world, &character, seconds);
+    }
     println!("in world; listening {seconds} s");
     let histogram = world.listen(Duration::from_secs(seconds));
     let total: u32 = histogram.values().sum();
@@ -189,4 +194,96 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/** @brief A heartbeat at a position (movement flags 0). */
+fn heartbeat(pos: [f32; 4]) -> Vec<u8> {
+    let mut body = 0u32.to_le_bytes().to_vec();
+    body.extend_from_slice(&0u32.to_le_bytes());
+    for v in pos {
+        body.extend_from_slice(&v.to_le_bytes());
+    }
+    body.extend_from_slice(&0u32.to_le_bytes());
+    body
+}
+
+/** @brief The PROBE_FIGHT script. */
+fn fight(
+    world: &mut tw_testkit::world_client::WorldSession,
+    character: &tw_testkit::world_client::Character,
+    seconds: u64,
+) -> Result<(), String> {
+    use tw_proto::update_block::{Block, Payload};
+    use tw_proto::update_fields::unit;
+    let packets = world.collect(Duration::from_secs(3));
+    // creature guid -> (position, level, npc flags, health)
+    let mut creatures: Vec<(u64, [f32; 4], u32, u32, u32)> = Vec::new();
+    for p in &packets {
+        let Some(data) = tw_proto::update::update_payload(p) else { continue };
+        let Ok(payload) = Payload::read(&data) else { continue };
+        for b in payload.blocks {
+            if let Block::Create { guid, movement, values, .. } = b
+                && guid >> 48 == 0xF130
+                && let Some(living) = movement.living
+            {
+                let fields: std::collections::BTreeMap<usize, u32> = values.fields().collect();
+                let get = |i: u16| fields.get(&usize::from(i)).copied().unwrap_or(0);
+                creatures.push((guid, living.info.pos, get(unit::UNIT_FIELD_LEVEL), get(unit::UNIT_NPC_FLAGS), get(unit::UNIT_FIELD_HEALTH)));
+            }
+        }
+    }
+    let me = character.pos;
+    let d = |p: [f32; 4]| ((p[0] - me[0]).powi(2) + (p[1] - me[1]).powi(2)).sqrt();
+    let target = creatures
+        .iter()
+        .filter(|c| c.3 == 0 && c.4 > 0 && c.2 <= u32::from(character.level) + 2 && c.2 + 8 >= u32::from(character.level))
+        .min_by(|a, b| a.4.cmp(&b.4).then(d(a.1).total_cmp(&d(b.1))))
+        .ok_or("no creature to fight in view")?;
+    println!("fighting {:#x} (level {}, health {}) {:.1} yards away", target.0, target.2, target.4, d(target.1));
+    let pos = [target.1[0] + 1.5, target.1[1], target.1[2], std::f32::consts::PI];
+    world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(pos))?;
+    world.send(op::CMSG_SET_SELECTION, target.0.to_le_bytes().to_vec())?;
+    world.send(op::CMSG_ATTACKSWING, target.0.to_le_bytes().to_vec())?;
+    let packets = world.collect(Duration::from_secs(seconds));
+    let (mut mine, mut theirs, mut my_damage, mut their_damage) = (0, 0, 0u64, 0u64);
+    for p in &packets {
+        match p.opcode {
+            op::SMSG_ATTACKERSTATEUPDATE => {
+                let mut r = tw_proto::Reader::new(&p.body);
+                let hit = r.u32().unwrap_or(0);
+                let attacker = read_packed(&mut r);
+                let _victim = read_packed(&mut r);
+                let damage = r.u32().unwrap_or(0);
+                if attacker == character.guid {
+                    mine += 1;
+                    my_damage += u64::from(damage);
+                } else {
+                    theirs += 1;
+                    their_damage += u64::from(damage);
+                }
+                let _ = hit;
+            }
+            op::SMSG_LOG_XPGAIN => {
+                let mut r = tw_proto::Reader::new(&p.body);
+                let _victim = r.u64();
+                println!("XP gain {}", r.u32().unwrap_or(0));
+            }
+            op::SMSG_LEVELUP_INFO => println!("LEVEL UP to {}", tw_proto::Reader::new(&p.body).u32().unwrap_or(0)),
+            _ => {}
+        }
+    }
+    println!("my swings {mine} ({my_damage} damage), creature swings {theirs} ({their_damage} damage)");
+    Ok(())
+}
+
+/** @brief Reads a packed GUID. */
+fn read_packed(r: &mut tw_proto::Reader) -> u64 {
+    let mask = r.u8().unwrap_or(0);
+    let mut g = 0u64;
+    for i in 0..8 {
+        if mask & (1 << i) != 0 {
+            g |= u64::from(r.u8().unwrap_or(0)) << (i * 8);
+        }
+    }
+    g
 }

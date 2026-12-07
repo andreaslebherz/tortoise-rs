@@ -250,7 +250,7 @@ impl PlayerStats {
     }
 
     /** @brief `GetWeaponForAttack(att, nonbroken, useable)`. */
-    fn weapon(&self, fs: &dyn FieldStore, att: usize, nonbroken: bool, useable: bool) -> Option<EquippedItem> {
+    pub fn weapon(&self, fs: &dyn FieldStore, att: usize, nonbroken: bool, useable: bool) -> Option<EquippedItem> {
         let w = self.weapons[att]?;
         if w.class != 2 || (useable && !self.can_use_weapon(fs, att)) || (nonbroken && w.broken) {
             return None;
@@ -268,7 +268,7 @@ impl PlayerStats {
     }
 
     /** @brief `GetSkillValue`: value with permanent and temporary bonus, at least 0. */
-    fn skill_value(&self, skill: u32) -> u32 {
+    pub fn skill_value(&self, skill: u32) -> u32 {
         self.skills.get(&skill).map_or(0, |&(v, _, _)| {
             let bonus = self.skill_bonus_word(skill);
             let total = i32::from(v) + i32::from(bonus as u16 as i16) + i32::from((bonus >> 16) as u16 as i16);
@@ -987,13 +987,20 @@ impl PlayerStats {
         }
     }
 
+    /** @brief `Player::GetShieldBlockValue`. */
+    pub fn shield_block_value(&self, fs: &dyn FieldStore) -> u32 {
+        let v = (self.base_mods[SHIELD_BLOCK_VALUE][FLAT_MOD] + Self::stat(fs, 0) / 20.0 - 1.0)
+            * self.base_mods[SHIELD_BLOCK_VALUE][PCT_MOD];
+        v.max(0.0) as u32
+    }
+
     /** @brief `_ApplyAmmoBonuses`: average damage of compatible ammo. */
     pub fn set_ammo_dps(&mut self, dps: f32) {
         self.ammo_dps = dps;
     }
 
     /** @brief `TotalAuraModifier` of the stat-tracked auras of a type (applied ones). */
-    fn total_aura_modifier(&self, ty: u32) -> i32 {
+    pub fn total_aura_modifier(&self, ty: u32) -> i32 {
         // C++ sums every aura of the type in m_modAuras, applied or not.
         self.auras.iter().filter(|t| t.aura_type == ty && t.spell != 2836).map(|t| t.amount).sum()
     }
@@ -1278,7 +1285,7 @@ impl PlayerStats {
     }
 
     /** @brief `GetWeaponSkillValue` for a player. */
-    fn weapon_skill(&self, fs: &dyn FieldStore, att: usize) -> u32 {
+    pub fn weapon_skill(&self, fs: &dyn FieldStore, att: usize) -> u32 {
         let item = self.weapon(fs, att, true, true);
         if att != BASE_ATTACK && item.is_none() {
             return 0;
