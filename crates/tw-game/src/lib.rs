@@ -1,0 +1,7 @@
+/*!
+ * @brief Game systems ported from the C++ `src/game`: spells, auras, units, combat, creature AI (M5).
+ */
+
+#[allow(clippy::all)]
+pub mod defines;
+pub mod spell;

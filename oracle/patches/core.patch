@@ -52,15 +52,17 @@ index 7935b22..cd1d41a 100644
                  m_QueuedGroups[bracket_id][BG_QUEUE_NORMAL_ALLIANCE].begin() + minPlayersInQueue,
                  std::default_random_engine(seed));
 diff --git a/src/game/CMakeLists.txt b/src/game/CMakeLists.txt
-index b4adda2..3f3a81f 100644
+index b4adda2..f2f58f3 100644
 --- a/src/game/CMakeLists.txt
 +++ b/src/game/CMakeLists.txt
-@@ -56,6 +56,8 @@ set (game_SRCS
+@@ -56,6 +56,10 @@ set (game_SRCS
      Weather.cpp
      World.cpp
      WorldSession.cpp
 +    DeterministicTrace.cpp
 +    DeterministicTrace.h
++    OracleDump.cpp
++    OracleDump.h
      AI/AbilityTimer.cpp
      AI/AggressorAI.cpp
      AI/CreatureAI.cpp
@@ -784,8 +786,102 @@ index c19eede..c2eb660 100644
      for (const auto& itr : m_datas)
      {
          BuildPacket(&data, &itr, hasTransport);
+diff --git a/src/game/OracleDump.cpp b/src/game/OracleDump.cpp
+new file mode 100644
+index 0000000..170c808
+--- /dev/null
++++ b/src/game/OracleDump.cpp
+@@ -0,0 +1,69 @@
++#include "OracleDump.h"
++#include "Spells/SpellMgr.h"
++#include "Spells/SpellEntry.h"
++#include "Log.h"
++
++#include <cstdio>
++#include <cstring>
++
++namespace
++{
++    /** @brief Floats are written as their bit pattern so the comparison is exact. */
++    uint32 Bits(float f)
++    {
++        uint32 u;
++        std::memcpy(&u, &f, sizeof(u));
++        return u;
++    }
++
++    /** @brief One line per spell: every column the server keeps, the cached flags, then name and rank. */
++    void WriteSpells(std::string const& dir)
++    {
++        std::FILE* f = std::fopen((dir + "/spells.txt").c_str(), "w");
++        if (!f)
++            return;
++        for (uint32 id = 0; id < sSpellMgr.GetMaxSpellId(); ++id)
++        {
++            SpellEntry const* s = sSpellMgr.GetSpellEntry(id);
++            if (!s)
++                continue;
++            std::fprintf(f, "%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %x %u",
++                s->Id, s->School, s->Category, s->Dispel, s->Mechanic, s->Attributes, s->AttributesEx, s->AttributesEx2,
++                s->AttributesEx3, s->AttributesEx4, s->Stances, s->StancesNot, s->Targets, s->TargetCreatureType,
++                s->RequiresSpellFocus, s->CasterAuraState, s->TargetAuraState, s->CastingTimeIndex, s->RecoveryTime,
++                s->CategoryRecoveryTime, s->InterruptFlags, s->AuraInterruptFlags, s->ChannelInterruptFlags,
++                s->procFlags, s->procChance, s->procCharges, s->maxLevel, s->baseLevel, s->spellLevel, s->DurationIndex,
++                s->powerType, s->manaCost, s->manaCostPerlevel, s->manaPerSecond, s->manaPerSecondPerLevel, Bits(s->speed),
++                s->rangeIndex);
++            std::fprintf(f, " %u %u %u", s->StackAmount, s->Totem[0], s->Totem[1]);
++            for (int i = 0; i < 8; ++i)
++                std::fprintf(f, " %d %u", s->Reagent[i], s->ReagentCount[i]);
++            std::fprintf(f, " %d %d %d", s->EquippedItemClass, s->EquippedItemSubClassMask, s->EquippedItemInventoryTypeMask);
++            for (int i = 0; i < 3; ++i)
++                std::fprintf(f, " | %u %d %u %x %x %d %x %u %u %u %u %u %u %x %u %u %d %u %x %x",
++                    s->Effect[i], s->EffectDieSides[i], s->EffectBaseDice[i], Bits(s->EffectDicePerLevel[i]),
++                    Bits(s->EffectRealPointsPerLevel[i]), s->EffectBasePoints[i], Bits(s->EffectBonusCoefficient[i]),
++                    s->EffectMechanic[i], s->EffectImplicitTargetA[i], s->EffectImplicitTargetB[i], s->EffectRadiusIndex[i],
++                    s->EffectApplyAuraName[i], s->EffectAmplitude[i], Bits(s->EffectMultipleValue[i]), s->EffectChainTarget[i],
++                    s->EffectItemType[i], s->EffectMiscValue[i], s->EffectTriggerSpell[i], Bits(s->EffectPointsPerComboPoint[i]),
++                    Bits(s->DmgMultiplier[i]));
++            std::fprintf(f, " | %u %u %u %u %u %u %u %u %u %llx %u %u %u %u %x %d%d%d\t%s\t%s\n",
++                s->SpellVisual, s->SpellIconID, s->activeIconID, s->spellPriority, s->ManaCostPercentage,
++                s->StartRecoveryCategory, s->StartRecoveryTime, s->MinTargetLevel, s->MaxTargetLevel,
++                (unsigned long long)s->SpellFamilyFlags, s->SpellFamilyName, s->MaxAffectedTargets, s->DmgClass,
++                s->PreventionType, s->Custom, s->IsBinary(), s->IsDispel(), s->IsNonPeriodicDispel(),
++                s->SpellName[0].c_str(), s->Rank[0].c_str());
++            std::fprintf(f, "I %u %x\n", s->Id, s->Internal);
++        }
++        std::fclose(f);
++    }
++}
++
++namespace OracleDump
++{
++    void WriteAll(std::string const& dir)
++    {
++        WriteSpells(dir);
++        sLog.outInfo("OracleDump: tables written to %s", dir.c_str());
++    }
++}
+diff --git a/src/game/OracleDump.h b/src/game/OracleDump.h
+new file mode 100644
+index 0000000..36a35d4
+--- /dev/null
++++ b/src/game/OracleDump.h
+@@ -0,0 +1,13 @@
++#pragma once
++
++#include <string>
++
++/**
++ * @brief Canonical text dumps of loaded game tables for the tortoise-rs parity checks (L2). Written once
++ * after world load when the config key Deterministic.TableDump names a directory.
++ */
++namespace OracleDump
++{
++    /** @brief Writes every table dump into the directory. */
++    void WriteAll(std::string const& dir);
++}
 diff --git a/src/game/World.cpp b/src/game/World.cpp
-index 6fa31ff..70417ed 100644
+index 6fa31ff..8eda0b5 100644
 --- a/src/game/World.cpp
 +++ b/src/game/World.cpp
 @@ -23,6 +23,7 @@
@@ -796,7 +892,15 @@ index 6fa31ff..70417ed 100644
  #include "World.h"
  #include "Database/DatabaseEnv.h"
  #include "Config/Config.h"
-@@ -1934,6 +1935,13 @@ void LoadPlayerEggLoot();
+@@ -123,6 +124,7 @@ namespace HttpApi
+ 
+ #include <filesystem>
+ #include <fstream>
++#include "OracleDump.h"
+ #include <regex>
+ #include <unordered_map>
+ #include <string>
+@@ -1934,6 +1936,13 @@ void LoadPlayerEggLoot();
      /// Initialize the World
      void World::SetInitialWorldSettings()
      {
@@ -810,7 +914,19 @@ index 6fa31ff..70417ed 100644
          const bool enableHttpApi = sConfig.GetIntDefault("HttpApi.Enable", 1) != 0;
          if (enableHttpApi)
          {
-@@ -2456,10 +2464,17 @@ void LoadPlayerEggLoot();
+@@ -2432,6 +2441,11 @@ void LoadPlayerEggLoot();
+     sLog.outString("Loading spell group stack rules...");
+     sSpellMgr.LoadSpellGroupStackRules();
+ 
++    // tortoise-rs parity checks: canonical dumps of the loaded tables.
++    std::string const tableDump = sConfig.GetStringDefault("Deterministic.TableDump", "");
++    if (!tableDump.empty())
++        OracleDump::WriteAll(tableDump);
++
+     sLog.outInfo("Beginning inactive character deletion...");
+     CharacterDatabaseCleaner::DeleteInactiveCharacters();
+ 
+@@ -2456,10 +2470,17 @@ void LoadPlayerEggLoot();
                                                std::chrono::milliseconds(sWorld.getConfig(CONFIG_UINT32_PACKET_BCAST_FREQUENCY)));
  
      m_ChannelBroadcaster = std::make_unique<ChannelBroadcaster>();
@@ -832,7 +948,7 @@ index 6fa31ff..70417ed 100644
  
      DeleteOldPDumps();
  
-@@ -2599,6 +2614,8 @@ void TotalMoneyCallback(QueryResult* result, uint32 money)
+@@ -2599,6 +2620,8 @@ void TotalMoneyCallback(QueryResult* result, uint32 money)
  void World::Update(uint32 diff)
  {
      XScopeStatTimer ScopeStatTimer(sPerfMonitor.WorldTick);
@@ -841,7 +957,7 @@ index 6fa31ff..70417ed 100644
  
      ///- Update the different timers
      for (auto& timer : m_timers)
-@@ -2640,6 +2657,15 @@ void World::Update(uint32 diff)
+@@ -2640,6 +2663,15 @@ void World::Update(uint32 diff)
  
      /// <li> Handle session updates
      UpdateSessions(diff);
@@ -857,7 +973,7 @@ index 6fa31ff..70417ed 100644
      m_canProcessAsyncPackets = true;
  
      /// <li> Update uptime table
-@@ -2668,7 +2694,15 @@ void World::Update(uint32 diff)
+@@ -2668,7 +2700,15 @@ void World::Update(uint32 diff)
      }
      std::unique_lock<std::mutex> lock(m_asyncTaskQueueMutex);
      _asyncTasks.swap(_asyncTasksBusy);
@@ -874,7 +990,7 @@ index 6fa31ff..70417ed 100644
      _asyncTasks.clear();
      lock.unlock();
  
-@@ -2854,6 +2888,9 @@ void World::Update(uint32 diff)
+@@ -2854,6 +2894,9 @@ void World::Update(uint32 diff)
          }
      }
  

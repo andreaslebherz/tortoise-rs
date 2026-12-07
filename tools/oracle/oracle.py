@@ -116,6 +116,7 @@ def configure(run_dir, args):
         "Deterministic.MaxTicks": str(args.ticks), "Deterministic.TraceFile": f'"{run_dir / "trace.txt"}"',
         "Deterministic.TraceDetail": "1" if args.detail else "0",
         "Deterministic.PacketDumpAccount": str(getattr(args, "dump", 0)),
+        "Deterministic.TableDump": f'"{run_dir / "tables"}"' if getattr(args, "tables", False) else '""',
     })
     write_config(LIVE_ETC / "aiplayerbot.conf", etc / "aiplayerbot.conf", {
         "AiPlayerbot.MinRandomBots": str(args.bots), "AiPlayerbot.MaxRandomBots": str(args.bots),
@@ -133,6 +134,8 @@ def run(args):
     """@brief Restores the snapshot, configures and runs one deterministic server, then reports the trace."""
     run_dir = RUN_ROOT / args.name
     run_dir.mkdir(parents=True, exist_ok=True)
+    if getattr(args, "tables", False):
+        (run_dir / "tables").mkdir(exist_ok=True)
     restore(args.snapshot)
     configure(run_dir, args)
     start = time.time()
@@ -208,6 +211,7 @@ def main():
     r.add_argument("--detail", action="store_true")
     r.add_argument("--dump", type=int, default=0, help="account whose packets are dumped to trace.txt.packets")
     r.add_argument("--snapshot", default="base")
+    r.add_argument("--tables", action="store_true", help="write table dumps to <run>/tables after world load")
     r.add_argument("--timeout", type=int, default=3600)
     sv = sub.add_parser("serve")
     sv.add_argument("name")

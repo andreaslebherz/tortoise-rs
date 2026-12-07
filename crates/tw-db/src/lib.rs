@@ -4,7 +4,11 @@
  * Statements use bound parameters, so nothing needs escaping by hand (the C++ code escapes strings itself).
  */
 
+mod field;
+
 use std::fmt;
+
+pub use field::CRow;
 
 pub use mysql;
 use mysql::{OptsBuilder, Pool, PoolConstraints, PoolOpts};

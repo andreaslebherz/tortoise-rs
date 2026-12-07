@@ -917,6 +917,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tw-game"
+version = "0.1.0"
+dependencies = [
+ "tw-db",
+]
+
+[[package]]
 name = "tw-kernel"
 version = "0.1.0"
 dependencies = [
