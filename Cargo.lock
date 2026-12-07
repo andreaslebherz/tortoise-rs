@@ -490,6 +490,7 @@ version = "0.1.0"
 dependencies = [
  "tw-auth",
  "tw-common",
+ "tw-data",
  "tw-db",
  "tw-game",
  "tw-kernel",
