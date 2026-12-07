@@ -88,3 +88,12 @@ spinning cores next to it turned "rare" into "one in four", which made them find
 
 Lesson for the Rust kernel: never let a pointer, hash or thread decide an order that reaches the wire. Every
 one of these bugs was "iterate a container whose order is not part of the data".
+5. **The red herring**: the last "load-dependent" divergence was not about load at all. Two rare creatures
+   (Shleipnarr, Ursol'lok) sometimes spawned alive instead of dead. Their respawn times sit in the
+   database as real timestamps from the night the snapshot was taken. At startup the server keeps a respawn
+   time only if it is later than `World::m_gameTime` - which the singleton's constructor had filled with
+   the real clock, before the virtual clock existed. Every time the wall clock passed one of those
+   timestamps, runs before and after disagreed. The load test just happened to straddle those moments.
+   Found with a field dump of every entity at first sight (health 0 vs 3016) and a backtrace on every
+   respawn-time write for that GUID. Lesson: a static singleton built before `main` configures anything
+   is a time leak waiting to happen; in Rust there are no life-before-main singletons, the clock is passed in.

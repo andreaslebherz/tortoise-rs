@@ -716,7 +716,7 @@ index c19eede..c2eb660 100644
      {
          BuildPacket(&data, &itr, hasTransport);
 diff --git a/src/game/World.cpp b/src/game/World.cpp
-index 6fa31ff..ce8cc2a 100644
+index 6fa31ff..70417ed 100644
 --- a/src/game/World.cpp
 +++ b/src/game/World.cpp
 @@ -23,6 +23,7 @@
@@ -727,7 +727,21 @@ index 6fa31ff..ce8cc2a 100644
  #include "World.h"
  #include "Database/DatabaseEnv.h"
  #include "Config/Config.h"
-@@ -2456,10 +2457,17 @@ void LoadPlayerEggLoot();
+@@ -1934,6 +1935,13 @@ void LoadPlayerEggLoot();
+     /// Initialize the World
+     void World::SetInitialWorldSettings()
+     {
++        // The singleton was built before the virtual clock existed; respawn times loaded below are compared with it.
++        if (Determinism::Enabled())
++        {
++            m_gameTime = time(nullptr);
++            m_startTime = m_gameTime;
++            m_gameDay = (m_gameTime + m_timeZoneOffset) / DAY;
++        }
+         const bool enableHttpApi = sConfig.GetIntDefault("HttpApi.Enable", 1) != 0;
+         if (enableHttpApi)
+         {
+@@ -2456,10 +2464,17 @@ void LoadPlayerEggLoot();
                                                std::chrono::milliseconds(sWorld.getConfig(CONFIG_UINT32_PACKET_BCAST_FREQUENCY)));
  
      m_ChannelBroadcaster = std::make_unique<ChannelBroadcaster>();
@@ -749,7 +763,7 @@ index 6fa31ff..ce8cc2a 100644
  
      DeleteOldPDumps();
  
-@@ -2599,6 +2607,8 @@ void TotalMoneyCallback(QueryResult* result, uint32 money)
+@@ -2599,6 +2614,8 @@ void TotalMoneyCallback(QueryResult* result, uint32 money)
  void World::Update(uint32 diff)
  {
      XScopeStatTimer ScopeStatTimer(sPerfMonitor.WorldTick);
@@ -758,7 +772,7 @@ index 6fa31ff..ce8cc2a 100644
  
      ///- Update the different timers
      for (auto& timer : m_timers)
-@@ -2640,6 +2650,15 @@ void World::Update(uint32 diff)
+@@ -2640,6 +2657,15 @@ void World::Update(uint32 diff)
  
      /// <li> Handle session updates
      UpdateSessions(diff);
@@ -774,7 +788,7 @@ index 6fa31ff..ce8cc2a 100644
      m_canProcessAsyncPackets = true;
  
      /// <li> Update uptime table
-@@ -2668,7 +2687,15 @@ void World::Update(uint32 diff)
+@@ -2668,7 +2694,15 @@ void World::Update(uint32 diff)
      }
      std::unique_lock<std::mutex> lock(m_asyncTaskQueueMutex);
      _asyncTasks.swap(_asyncTasksBusy);
@@ -791,7 +805,7 @@ index 6fa31ff..ce8cc2a 100644
      _asyncTasks.clear();
      lock.unlock();
  
-@@ -2854,6 +2881,9 @@ void World::Update(uint32 diff)
+@@ -2854,6 +2888,9 @@ void World::Update(uint32 diff)
          }
      }
  
