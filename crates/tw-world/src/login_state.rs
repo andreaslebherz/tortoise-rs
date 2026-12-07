@@ -79,10 +79,16 @@ impl LoadedPlayer {
     pub fn load(d: &LoginData, chars: &Pool, c: &mut PooledConn, guid: u32, now: i64) -> Result<Self, String> {
         let e = |e: tw_db::mysql::Error| e.to_string();
         let row = load_row(chars, guid).map_err(e)?.ok_or("no such character")?;
-        let (extra, logout): (u32, i64) = c
-            .exec_first("SELECT extraBonusTalentCount, logout_time FROM characters WHERE guid = ?", (guid,))
+        let (extra, logout, rest_text, resting): (u32, i64, Option<String>, i32) = c
+            .exec_first(
+                "SELECT extraBonusTalentCount, logout_time, CAST(rest_bonus AS CHAR), is_logout_resting FROM characters \
+                 WHERE guid = ?",
+                (guid,),
+            )
             .map_err(e)?
             .ok_or("no such character")?;
+        // Field::GetFloat: atof of the text, then float.
+        let rest_bonus = rest_text.and_then(|t| t.trim().parse::<f64>().ok()).unwrap_or(0.0) as f32;
         let book_data = d.game.book();
         let mut fields = crate::player::build_fields(&row, d.player);
         let mut stats = PlayerStats::new(row.class, u32::from(row.level));
@@ -176,8 +182,20 @@ impl LoadedPlayer {
         drain(d, &book, &mut auras, &mut stats, &mut fields);
         // _LoadSpells .. _LoadQuestStatus learn in the current form; their casts follow in order.
         book.form = auras.form;
+        book.aura_state = auras.aura_state;
         let saved = SpellBook::saved_spells(c, guid)?;
         book.load_spells_phase(&book_data, &saved);
+        // Rest bonus: saved value plus offline rest (time since logout as the C++ uint32 difference).
+        {
+            let time_diff = (now - logout) as u32;
+            if time_diff > 0 {
+                let xp = d.player.xp_for_level(u32::from(row.level)) as f32;
+                // Rate.Rest.Offline.InTavernOrCity and .InWilderness are 1 (mangosd.conf).
+                let mut bonus = time_diff as f32 * (xp / 1_152_000.0);
+                bonus *= if resting > 0 { 1.0 } else { 1.0 / 4.0 };
+                set_rest_bonus(&mut fields, u32::from(row.level), rest_bonus + bonus);
+            }
+        }
         let quest_log = QuestLog::load(c, guid, d.quests)?;
         for &s in &quest_log.rewarded_spells {
             book.learn_quest_rewarded_spell(&book_data, s);
@@ -202,6 +220,38 @@ impl LoadedPlayer {
         crate::player::apply_inventory(&mut fields, &inventory);
         crate::player::apply_quest_log(&mut fields, &quest_log);
         apply_aura_fields(&mut fields, &auras);
+        {
+            use tw_proto::update_fields::unit::*;
+            fields.set(UNIT_FIELD_AURASTATE, auras.aura_state);
+            // LoadFromDB marks rage and mana users in UNIT_FIELD_BYTES_1 byte 1; the form is byte 2.
+            let power = fields.get(UNIT_FIELD_BYTES_0) >> 24;
+            let mut b1 = fields.get(UNIT_FIELD_BYTES_1);
+            if power == 1 || power == 0 {
+                b1 = (b1 & !0xFF00) | 0xEE00;
+            }
+            b1 = (b1 & !0x00FF_0000) | ((auras.form & 0xFF) << 16);
+            fields.set(UNIT_FIELD_BYTES_1, b1);
+            // InitStatsForLevel clears AFK, DND, GM, ghost and FFA PvP; the ghost aura sets ghost again.
+            // PvP desired becomes the unit PvP flag (UpdatePvP(true)).
+            if fields.get(PLAYER_FLAGS) & 0x200 != 0 {
+                let uf = fields.get(UNIT_FIELD_FLAGS);
+                fields.set(UNIT_FIELD_FLAGS, uf | 0x1000);
+            }
+            let mut pf = fields.get(PLAYER_FLAGS) & !(0x2 | 0x4 | 0x8 | 0x10 | 0x80 | 0x200);
+            if !auras.alive {
+                pf |= 0x10;
+            }
+            fields.set(PLAYER_FLAGS, pf);
+        }
+        // Active title (character_titles); earned-title awards on login belong to the title system (M6).
+        {
+            let titles: Vec<(u8, u8)> =
+                c.exec("SELECT title, active FROM character_titles WHERE guid = ?", (guid,)).map_err(e)?;
+            let active = titles.iter().filter(|t| t.1 != 0).map(|t| t.0).next_back().unwrap_or(0);
+            use tw_proto::update_fields::unit::PLAYER_BYTES_3;
+            let b3 = fields.get(PLAYER_BYTES_3);
+            fields.set(PLAYER_BYTES_3, (b3 & !0x00FF_0000) | (u32::from(active) << 16));
+        }
         // SetCanModifyStats(true); UpdateAllStats(); then the saved health and powers (capped).
         stats.update_all_stats(&mut Fs(&mut fields), &d.game.spells);
         {
@@ -479,6 +529,26 @@ fn apply_item_auras(
             }
         }
     }
+}
+
+/** @brief `Player::SetRestBonus` (max level 60, no exhaustion challenge). */
+fn set_rest_bonus(f: &mut Fields, level: u32, new: f32) {
+    use tw_proto::update_fields::unit::*;
+    let mut v = if level >= 60 { 0.0 } else { new };
+    if v < 0.0 {
+        v = 0.0;
+    }
+    let max = f.get(PLAYER_NEXT_LEVEL_XP) as f32 * 1.5 / 2.0;
+    if v > max {
+        v = max;
+    }
+    let b2 = f.get(PLAYER_BYTES_2);
+    if v > 10.0 {
+        f.set(PLAYER_BYTES_2, (b2 & 0x00FF_FFFF) | (1 << 24));
+    } else if v <= 1.0 {
+        f.set(PLAYER_BYTES_2, (b2 & 0x00FF_FFFF) | (2 << 24));
+    }
+    f.set(PLAYER_REST_STATE_EXPERIENCE, v as u32);
 }
 
 /** @brief Aura update fields: spell per slot, flags, levels, applications. */

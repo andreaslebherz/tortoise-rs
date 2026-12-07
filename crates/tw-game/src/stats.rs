@@ -769,6 +769,34 @@ impl PlayerStats {
                     keep_applied = !apply;
                 }
             }
+            SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK => {
+                let v = amount as f32;
+                let cur = fs.get_f32(f::UNIT_MOD_CAST_SPEED);
+                let factor = if v > 0.0 {
+                    if apply { 100.0 / (100.0 + v) } else { (100.0 + v) / 100.0 }
+                } else if apply {
+                    (100.0 - v) / 100.0
+                } else {
+                    100.0 / (100.0 - v)
+                };
+                fs.set_f32(f::UNIT_MOD_CAST_SPEED, cur * factor);
+            }
+            SPELL_AURA_MOD_POWER_COST_SCHOOL_PCT => {
+                for school in 0..7u16 {
+                    if misc & (1 << school) != 0 {
+                        apply_signed_float(fs, f::UNIT_FIELD_POWER_COST_MULTIPLIER + school, amount as f32 / 100.0, apply);
+                    }
+                }
+            }
+            SPELL_AURA_MOD_POWER_COST_SCHOOL => {
+                for school in 0..7u16 {
+                    if misc & (1 << school) != 0 {
+                        let idx = f::UNIT_FIELD_POWER_COST_MODIFIER + school;
+                        let cur = fs.get(idx) as i32;
+                        fs.set(idx, cur.wrapping_add(if apply { amount } else { -amount }) as u32);
+                    }
+                }
+            }
             SPELL_AURA_MOD_SHAPESHIFT => {
                 self.form = if apply { misc as u32 } else { 0 };
             }
@@ -1287,7 +1315,7 @@ impl PlayerStats {
 
     fn update_block(&self, fs: &mut dyn FieldStore) {
         let mut value = 0.0f32;
-        if self.can_block && self.offhand_item.is_some_and(|i| i.class == 4 && (i.subclass == 6 || i.subclass == 5) && !i.broken) {
+        if self.can_block {
             value = 5.0;
             value += self.defense() as f32 * 0.04;
             value += self.total_aura_modifier(SPELL_AURA_MOD_BLOCK_PERCENT) as f32;

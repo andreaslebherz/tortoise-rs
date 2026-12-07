@@ -114,6 +114,8 @@ pub struct SpellBook {
     pub free_primary_professions: u32,
     /** @brief Spells cast on the player while learning (for the aura system), in cast order. */
     pub casts: Vec<AuraOp>,
+    /** @brief Aura states while learning (passives with a caster aura state need it). */
+    pub aura_state: u32,
     /** @brief Shapeshift form while learning (form passives are cast in their form only). */
     pub form: u32,
     /** @brief How many of `casts` happened while loading skills (before saved auras are loaded). */
@@ -161,6 +163,7 @@ impl SpellBook {
             free_primary_professions: 0,
             casts: Vec::new(),
             skill_casts: 0,
+            aura_state: 0,
             form: 0,
         }
     }
@@ -398,7 +401,7 @@ impl SpellBook {
             return false;
         }
         let need = s.stances == 0 || (self.form == 0 && s.attributes_ex2 & SPELL_ATTR_EX2_NOT_NEED_SHAPESHIFT != 0);
-        need && s.caster_aura_state == 0
+        need && (s.caster_aura_state == 0 || self.aura_state & (1 << (s.caster_aura_state - 1)) != 0)
     }
 
     /** @brief `CastSpell(this, id, true)` at learn time: records the cast and runs the effects that change

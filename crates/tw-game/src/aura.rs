@@ -120,8 +120,10 @@ pub struct UnitAuras {
     /** @brief Self casts whose hit C++ delays to a later tick (`m_delayed`: spells with a speed hit after
      * `SpellsCCDelay` even on self): (spell, cast item). */
     pub delayed: Vec<(u32, u64)>,
-    /** @brief Current shapeshift form (UNIT_FIELD_BYTES_2 byte 3). */
+    /** @brief Current shapeshift form (UNIT_FIELD_BYTES_1 byte 2). */
     pub form: u32,
+    /** @brief UNIT_FIELD_AURASTATE: bit (state - 1) per active aura state. */
+    pub aura_state: u32,
     /** @brief The owner's known spells (players), for spells cast at form apply. */
     pub known_spells: Vec<u32>,
     /** @brief Druids return to mana when a form ends. */
@@ -173,6 +175,7 @@ impl UnitAuras {
             can_block: false,
             can_dual_wield: false,
             form: 0,
+            aura_state: 0,
             class_is_druid: false,
             known_spells: Vec::new(),
             next_serial: 0,
@@ -429,6 +432,40 @@ impl UnitAuras {
         }
     }
 
+    /** @brief `Unit::ModifyAuraState`: setting a state casts the owner's passives that need it, clearing it
+     * removes auras that needed it (all but Berserking). */
+    pub fn modify_aura_state(&mut self, data: &AuraData, state: u32, apply: bool) {
+        let bit = 1u32 << (state - 1);
+        if apply {
+            if self.aura_state & bit == 0 {
+                self.aura_state |= bit;
+                if self.is_player {
+                    let known = self.known_spells.clone();
+                    for id in known {
+                        if data.spells.get(id).is_some_and(|s| s.is_passive() && s.caster_aura_state == state) {
+                            self.cast_self(data, id, 0);
+                        }
+                    }
+                }
+            }
+        } else if self.aura_state & bit != 0 {
+            self.aura_state &= !bit;
+            if state != 3 {
+                loop {
+                    let victim = self
+                        .holders
+                        .iter()
+                        .find(|h| data.spells.get(h.spell).is_some_and(|s| s.caster_aura_state == state))
+                        .map(|h| h.serial);
+                    match victim {
+                        Some(v) => self.remove_holder(data, v),
+                        None => break,
+                    }
+                }
+            }
+        }
+    }
+
     /** @brief `HandleAuraModShapeshift` + `HandleShapeshiftBoosts` (the parts that change auras, form and
      * power type). */
     fn shapeshift(&mut self, data: &AuraData, serial: u64, form: u32, apply: bool) {
@@ -468,6 +505,7 @@ impl UnitAuras {
                 _ => {}
             }
             self.form = form;
+            self.modify_aura_state(data, 16, true);
             if s1 != 0 {
                 self.add_aura(data, s1);
             }
@@ -496,6 +534,7 @@ impl UnitAuras {
                 self.power_type = POWER_MANA;
             }
             self.form = 0;
+            self.modify_aura_state(data, 16, false);
             if s1 != 0 {
                 self.remove_spell(data, s1);
             }
@@ -697,6 +736,12 @@ impl UnitAuras {
             let (li, lb) = (slot / 4, (slot % 4) * 8);
             self.field_levels[li] = (self.field_levels[li] & !(0xFF << lb)) | (level << lb);
             self.update_application(idx);
+        }
+        // Seals set the judgement aura state.
+        if s.spell_family_name == crate::defines::family::SPELLFAMILY_PALADIN
+            && s.spell_family_flags & ((1u64 << CF_PALADIN_SEAL_OF_THE_CRUSADER) | (1u64 << CF_PALADIN_SEAL_OF_COMMAND) | (1u64 << CF_PALADIN_SEALS)) != 0
+        {
+            self.modify_aura_state(data, 5, true);
         }
     }
 
