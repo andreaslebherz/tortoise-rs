@@ -49,3 +49,11 @@ rules.
 - A per-map entity store (arena + fields + movement) that builds create and values blocks itself.
 - Visibility: who sees what, in GUID order.
 - The full login sequence once spells (M5) and items (M6) can fill the player's own object.
+
+## Later that day: the real client
+
+The 1.12 client on Windows, realmlist pointed at `realmd-rs`, logged in as RSTEST, picked the realm "Tortoise RS" and
+entered the world as Hexstrike, served entirely by the two Rust binaries. The world is empty (no creatures, no other
+players yet), but the character stands in it. The first packets the client sends that have no handler yet are the
+to-do list for the next steps: active mover, chat, channel join, zone update, item queries, mail time, raid info,
+battleground status, GM ticket.

@@ -7,6 +7,7 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
+use tw_proto::opcodes as op;
 use tw_testkit::auth_client::login;
 use tw_testkit::world_client::{CHAR_CREATE_SUCCESS, WorldSession};
 
@@ -44,6 +45,19 @@ fn run(args: &[String]) -> Result<(), String> {
         character.zone
     );
     world.enter_world(character.guid)?;
+    // What the 1.12 client asks right after entering, in its order, so captures of both servers compare.
+    let guid = character.guid.to_le_bytes().to_vec();
+    for (opcode, body) in [
+        (op::CMSG_SET_ACTIVE_MOVER, guid),
+        (op::CMSG_REQUEST_RAID_INFO, Vec::new()),
+        (op::CMSG_GMTICKET_GETTICKET, Vec::new()),
+        (op::MSG_QUERY_NEXT_MAIL_TIME, Vec::new()),
+        (op::CMSG_BATTLEFIELD_STATUS, Vec::new()),
+        (op::CMSG_MEETINGSTONE_INFO, Vec::new()),
+        (op::CMSG_ZONEUPDATE, character.zone.to_le_bytes().to_vec()),
+    ] {
+        world.send(opcode, body)?;
+    }
     println!("in world; listening {seconds} s");
     let histogram = world.listen(Duration::from_secs(seconds));
     let total: u32 = histogram.values().sum();

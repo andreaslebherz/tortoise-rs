@@ -16,6 +16,7 @@ use tw_proto::{Packet, Reader, Writer};
 use tw_world::char_enum::{self, WorldEnumData};
 use tw_world::login;
 use tw_world::player::{self, PlayerData};
+use tw_world::queries;
 
 use crate::net::{AUTH_OK, Event, Outlet};
 
@@ -32,6 +33,8 @@ struct InWorld {
     #[allow(dead_code)] // read by visibility and saving, which come next
     fields: Fields,
     movement: MovementInfo,
+    /** @brief Zone the client last reported (CMSG_ZONEUPDATE); saved with the position. */
+    zone: u32,
 }
 
 /** @brief One authenticated client. */
@@ -41,6 +44,8 @@ struct Session {
     inbox: Vec<Packet>,
     outbox: Vec<Packet>,
     player: Option<InWorld>,
+    /** @brief Account tutorial flags, loaded at login, written when one changes. */
+    tutorials: [u32; 8],
 }
 
 /** @brief World state and the data the handlers need. */
@@ -104,6 +109,7 @@ impl World {
                     // A second login replaces the first, as in C++ (the old socket is closed).
                     if let Some(old) = self.sessions.remove(&account) {
                         close(&old.outlet);
+                        self.save(&old);
                     }
                     let mut ok = Writer::new();
                     // AUTH_OK, billing time remaining, billing plan flags, billing time rested
@@ -116,6 +122,7 @@ impl World {
                             inbox: Vec::new(),
                             outbox: vec![Packet::new(op::SMSG_AUTH_RESPONSE, ok.into_bytes())],
                             player: None,
+                            tutorials: [0; 8],
                         },
                     );
                 }
@@ -141,7 +148,8 @@ impl World {
                         .get(&account)
                         .is_some_and(|s| s.connection == connection)
                     {
-                        self.sessions.remove(&account);
+                        let old = self.sessions.remove(&account).expect("session");
+                        self.save(&old);
                     }
                 }
                 Err(TryRecvError::Empty) => return true,
@@ -175,7 +183,8 @@ impl World {
             }
         }
         for account in dead {
-            self.sessions.remove(&account);
+            let old = self.sessions.remove(&account).expect("session");
+            self.save(&old);
         }
     }
 
@@ -204,18 +213,62 @@ impl World {
                 let guid = Reader::new(&packet.body).u64().unwrap_or(0);
                 self.name_query(guid).into_iter().collect()
             }
-            op::CMSG_QUERY_TIME => {
-                let mut w = Writer::new();
-                w.u32(unix_now() as u32);
-                vec![Packet::new(op::SMSG_QUERY_TIME_RESPONSE, w.into_bytes())]
-            }
+            op::CMSG_QUERY_TIME => vec![queries::query_time(unix_now())],
             op::CMSG_LOGOUT_REQUEST if in_world => {
                 // Solo server: always the instant logout C++ grants in inns and cities.
-                if let Some(s) = self.sessions.get_mut(&account) {
-                    s.player = None;
+                if let Some(s) = self.sessions.get_mut(&account)
+                    && let Some(p) = s.player.take()
+                {
+                    self.save_player(&p);
                 }
                 login::instant_logout().into()
             }
+            op::CMSG_ZONEUPDATE if in_world => {
+                // C++ ignores the value and looks the zone up from the map; until maps exist, trust the client.
+                if let Ok(zone) = Reader::new(&packet.body).u32()
+                    && let Some(p) = self.player_mut(account)
+                {
+                    p.zone = zone;
+                }
+                Vec::new()
+            }
+            op::CMSG_TUTORIAL_FLAG => {
+                if let Ok(flag) = Reader::new(&packet.body).u32()
+                    && let Some(s) = self.sessions.get_mut(&account)
+                    && queries::set_tutorial_flag(&mut s.tutorials, flag)
+                    && let Err(e) = queries::save_tutorials(&self.chars, account, &s.tutorials)
+                {
+                    eprintln!("mangosd-rs: tutorials of account {account}: {e}");
+                }
+                Vec::new()
+            }
+            op::CMSG_TUTORIAL_CLEAR | op::CMSG_TUTORIAL_RESET => {
+                let word = if packet.opcode == op::CMSG_TUTORIAL_CLEAR { u32::MAX } else { 0 };
+                if let Some(s) = self.sessions.get_mut(&account) {
+                    s.tutorials = [word; 8];
+                    if let Err(e) = queries::save_tutorials(&self.chars, account, &s.tutorials) {
+                        eprintln!("mangosd-rs: tutorials of account {account}: {e}");
+                    }
+                }
+                Vec::new()
+            }
+            op::CMSG_REQUEST_RAID_INFO if in_world => vec![queries::raid_instance_info()],
+            op::CMSG_GMTICKET_GETTICKET if in_world => queries::gm_ticket_none(unix_now()).into(),
+            op::MSG_QUERY_NEXT_MAIL_TIME if in_world => {
+                let guid = self.player_mut(account).map_or(0, |p| p.guid as u32);
+                let unread = queries::has_unread_mail(&self.chars, guid, unix_now())
+                    .unwrap_or_else(|e| {
+                        eprintln!("mangosd-rs: mail of {guid}: {e}");
+                        false
+                    });
+                vec![queries::next_mail_time(unread)]
+            }
+            op::CMSG_MEETINGSTONE_INFO if in_world => vec![queries::meetingstone_none()],
+            // No battleground and no queue: C++ sends nothing.
+            op::CMSG_BATTLEFIELD_STATUS
+            // One mover per client until vehicles of any kind (mind control) exist; time skips matter to anticheat only.
+            | op::CMSG_SET_ACTIVE_MOVER
+            | op::CMSG_MOVE_TIME_SKIPPED => Vec::new(),
             opcode if in_world && is_movement(opcode) => {
                 if let Ok(info) = MovementInfo::read(&mut Reader::new(&packet.body))
                     && let Some(p) = self
@@ -252,12 +305,13 @@ impl World {
             .map_err(err)?
             .ok_or("no character row")?;
         let fields = player::build_fields(&player_row, &self.player_data);
+        let tutorials = login::load_tutorials(&self.chars, account).map_err(err)?;
         let mut out = vec![login::verify_world(&row), login::account_data_times()];
         out.extend(login::motd(&self.motd));
         out.extend([
             login::rest_start(),
             login::bind_point(&row),
-            login::tutorial_flags(&login::load_tutorials(&self.chars, account).map_err(err)?),
+            login::tutorial_flags(&tutorials),
             login::initial_spells(&login::load_spells(&self.chars, low).map_err(err)?),
             login::action_buttons(&login::load_actions(&self.chars, low).map_err(err)?),
             login::time_speed(unix_now()),
@@ -265,7 +319,9 @@ impl World {
         let pos = [row.pos[0], row.pos[1], row.pos[2], row.orientation];
         let ms = self.started.elapsed().as_millis() as u32;
         out.push(player::self_create_packet(guid, &fields, pos, ms));
+        let zone = owned.zone;
         let session = self.sessions.get_mut(&account).ok_or("session gone")?;
+        session.tutorials = tutorials;
         session.player = Some(InWorld {
             guid,
             name: owned.name,
@@ -278,8 +334,30 @@ impl World {
                 pos,
                 ..MovementInfo::default()
             },
+            zone,
         });
         Ok(out)
+    }
+
+    /** @brief The character an account plays, if any. */
+    fn player_mut(&mut self, account: u32) -> Option<&mut InWorld> {
+        self.sessions
+            .get_mut(&account)
+            .and_then(|s| s.player.as_mut())
+    }
+
+    /** @brief Saves what a closing session leaves behind. */
+    fn save(&self, session: &Session) {
+        if let Some(p) = &session.player {
+            self.save_player(p);
+        }
+    }
+
+    /** @brief Saves a character leaving the world (position only in M4). */
+    fn save_player(&self, p: &InWorld) {
+        if let Err(e) = queries::save_position(&self.chars, p.guid as u32, p.movement.pos, p.zone) {
+            eprintln!("mangosd-rs: saving {}: {e}", p.name);
+        }
     }
 
     /** @brief Name of a player: from the world if online, else from the character database. */

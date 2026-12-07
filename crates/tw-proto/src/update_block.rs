@@ -476,7 +476,7 @@ mod tests {
                                 pos: [1.0, 2.0, 3.0, 0.5],
                                 ..MovementInfo::default()
                             },
-                            speeds: [2.5, 7.0, 4.5, 4.722, 2.5, 3.14],
+                            speeds: [2.5, 7.0, 4.5, 4.722, 2.5, 3.0],
                             spline: Some(SplineCreate {
                                 flags: spline_flag::FINAL_TARGET | 0x100,
                                 facing: Facing::Target(42),

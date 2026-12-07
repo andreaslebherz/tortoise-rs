@@ -7,3 +7,4 @@ pub mod addons;
 pub mod char_enum;
 pub mod login;
 pub mod player;
+pub mod queries;
