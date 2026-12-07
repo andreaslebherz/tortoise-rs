@@ -4,20 +4,21 @@
  * (kernel phase 1 "input", see docs/kernel-design.md). Arrival order between accounts never matters.
  */
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use tw_db::mysql::{Pool, params};
 use tw_kernel::fields::Fields;
 use tw_proto::opcodes as op;
-use tw_proto::update::MovementInfo;
+use tw_proto::update::{MovementInfo, UpdateData};
 use tw_proto::{Packet, Reader, Writer};
 use tw_world::char_enum::{self, WorldEnumData};
 use tw_world::login;
 use tw_world::player::{self, PlayerData};
 use tw_world::queries;
 
+use crate::creatures::Creatures;
 use crate::net::{AUTH_OK, Event, Outlet};
 
 /** @brief Length of one world tick. */
@@ -30,11 +31,17 @@ struct InWorld {
     race: u8,
     gender: u8,
     class: u8,
-    #[allow(dead_code)] // read by visibility and saving, which come next
     fields: Fields,
     movement: MovementInfo,
     /** @brief Zone the client last reported (CMSG_ZONEUPDATE); saved with the position. */
     zone: u32,
+    map: u32,
+    /** @brief Objects the client has been sent create blocks for. */
+    visible: BTreeSet<u64>,
+    /** @brief Where visibility was last computed; None forces the next update. */
+    seen_from: Option<[f32; 3]>,
+    /** @brief Quests turned in: some creatures only show after one (`phase_quest_id`). */
+    rewarded: BTreeSet<u32>,
 }
 
 /** @brief One authenticated client. */
@@ -57,7 +64,8 @@ pub struct World {
     started: Instant,
     sessions: BTreeMap<u32, Session>,
     /** @brief Opcodes without a handler yet, reported once each. */
-    unhandled: std::collections::BTreeSet<u16>,
+    unhandled: BTreeSet<u16>,
+    creatures: Creatures,
 }
 
 impl World {
@@ -67,6 +75,7 @@ impl World {
         enum_data: WorldEnumData,
         player_data: PlayerData,
         motd: String,
+        creatures: Creatures,
     ) -> Self {
         Self {
             chars,
@@ -76,6 +85,7 @@ impl World {
             started: Instant::now(),
             sessions: BTreeMap::new(),
             unhandled: Default::default(),
+            creatures,
         }
     }
 
@@ -172,6 +182,7 @@ impl World {
                 }
             }
         }
+        self.update_visibility();
         let mut dead = Vec::new();
         for (account, session) in &mut self.sessions {
             if session.outbox.is_empty() {
@@ -306,6 +317,7 @@ impl World {
             .ok_or("no character row")?;
         let fields = player::build_fields(&player_row, &self.player_data);
         let tutorials = login::load_tutorials(&self.chars, account).map_err(err)?;
+        let rewarded = queries::rewarded_quests(&self.chars, low).map_err(err)?;
         let mut out = vec![login::verify_world(&row), login::account_data_times()];
         out.extend(login::motd(&self.motd));
         out.extend([
@@ -335,8 +347,60 @@ impl World {
                 ..MovementInfo::default()
             },
             zone,
+            map: row.map,
+            visible: BTreeSet::new(),
+            seen_from: None,
+            rewarded,
         });
         Ok(out)
+    }
+
+    /**
+     * @brief Sends each player who moved far enough the creatures that came into range and drops those
+     * that left it, in GUID order (`Map::UpdateObjectVisibility` for standing creatures).
+     */
+    fn update_visibility(&mut self) {
+        /** @brief Distance a player moves before its view is recomputed (C++ uses a similar threshold). */
+        const REFRESH: f32 = 10.0;
+        let now = unix_now();
+        let ms = self.started.elapsed().as_millis() as u32;
+        for session in self.sessions.values_mut() {
+            let Some(p) = session.player.as_mut() else {
+                continue;
+            };
+            let pos = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
+            if let Some(from) = p.seen_from {
+                let d: f32 = (0..3).map(|i| (pos[i] - from[i]).powi(2)).sum();
+                if d < REFRESH * REFRESH {
+                    continue;
+                }
+            }
+            p.seen_from = Some(pos);
+            let bounding = f32::from_bits(
+                p.fields
+                    .get(tw_proto::update_fields::unit::UNIT_FIELD_BOUNDINGRADIUS),
+            );
+            let near = self
+                .creatures
+                .view(p.map, pos, bounding, &p.visible, &p.rewarded, now);
+            let mut data = UpdateData::default();
+            for guid in p.visible.iter().filter(|g| !near.contains_key(g)) {
+                data.add_out_of_range(*guid);
+            }
+            p.visible.retain(|g| near.contains_key(g));
+            for (guid, index) in near {
+                if p.visible.contains(&guid) {
+                    continue;
+                }
+                if let Some(block) = self.creatures.create_block(index, ms) {
+                    data.add_block(block);
+                    p.visible.insert(guid);
+                }
+            }
+            if !data.is_empty() {
+                session.outbox.push(data.packet(false));
+            }
+        }
     }
 
     /** @brief The character an account plays, if any. */

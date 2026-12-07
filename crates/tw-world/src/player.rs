@@ -270,11 +270,11 @@ pub fn build_fields(row: &PlayerRow, data: &PlayerData) -> Fields {
 }
 
 /** @brief Default movement speeds of a player: walk, run, run back, swim, swim back, turn rate. */
-pub const PLAYER_SPEEDS: [f32; 6] = [2.5, 7.0, 4.5, 4.722_222, 2.5, std::f32::consts::PI];
+pub const PLAYER_SPEEDS: [f32; 6] = crate::creature::BASE_MOVE_SPEED;
 
 /**
- * @brief The update packet that puts a player into its own client's world: CREATE_OBJECT2 (players are new
- * objects when added to a map) with LIVING | HAS_POSITION | ALL | SELF, as `Map::Add` sends it.
+ * @brief The update packet that puts a player into its own client's world: CREATE_OBJECT with
+ * LIVING | HAS_POSITION | ALL | SELF, as the C++ login capture shows it.
  */
 pub fn self_create_packet(
     guid: u64,
@@ -286,7 +286,7 @@ pub fn self_create_packet(
     use tw_proto::update::{MovementInfo, UpdateData, flag, kind};
     use tw_proto::update_block::{Block, Living, MovementBlock};
     let block = Block::Create {
-        kind: kind::CREATE_OBJECT2,
+        kind: kind::CREATE_OBJECT,
         guid,
         type_id: type_id::PLAYER,
         movement: MovementBlock {

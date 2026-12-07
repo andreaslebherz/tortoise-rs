@@ -66,6 +66,21 @@ pub fn has_unread_mail(
     Ok(n.unwrap_or(0) > 0)
 }
 
+/** @brief Quests a character has turned in. */
+pub fn rewarded_quests(
+    chars: &Pool,
+    guid: u32,
+) -> Result<std::collections::BTreeSet<u32>, tw_db::mysql::Error> {
+    Ok(chars
+        .get_conn()?
+        .exec(
+            "SELECT quest FROM character_queststatus WHERE guid = :guid AND rewarded = 1",
+            params! { "guid" => guid },
+        )?
+        .into_iter()
+        .collect())
+}
+
 /** @brief Sets one tutorial bit (`HandleTutorialFlagOpcode`); false for an out-of-range flag. */
 pub fn set_tutorial_flag(flags: &mut [u32; 8], flag: u32) -> bool {
     let word = (flag / 32) as usize;

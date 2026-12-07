@@ -4,6 +4,7 @@
  * player, name queries, movement and logout, against the same databases as the C++ mangosd.
  */
 
+mod creatures;
 mod net;
 mod world;
 
@@ -47,6 +48,14 @@ fn main() {
     let player_data = PlayerData::load(&dbc_dir, &world_db)
         .unwrap_or_else(|e| fail(format!("cannot load player data: {e}")));
     let motd = config.string("Motd", "Welcome to the Tortoise RS realm.");
+    let creature_data = tw_world::creature::CreatureData::load(&dbc_dir, &world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load creatures: {e}")));
+    let creatures = creatures::Creatures::new(
+        creature_data,
+        &chars,
+        config.value("Visibility.Distance.Continents", 100.0f32),
+    )
+    .unwrap_or_else(|e| fail(format!("cannot index creatures: {e}")));
 
     let bind = format!(
         "{}:{}",
@@ -59,5 +68,5 @@ fn main() {
 
     let (events_tx, events_rx) = mpsc::channel();
     std::thread::spawn(move || net::listen(listener, login, events_tx));
-    world::World::new(chars, enum_data, player_data, motd).run(&events_rx);
+    world::World::new(chars, enum_data, player_data, motd, creatures).run(&events_rx);
 }

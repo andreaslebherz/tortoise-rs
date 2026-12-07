@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 miniz_oxide = "0.9.1"
+tw-common = { path = "../tw-common" }
 tw-data = { path = "../tw-data" }
 tw-db = { path = "../tw-db" }
 tw-kernel = { path = "../tw-kernel" }
