@@ -58,6 +58,16 @@ fn run(args: &[String]) -> Result<(), String> {
     ] {
         world.send(opcode, body)?;
     }
+    // Optional item queries, e.g. PROBE_ITEMS=25,999999.
+    for entry in std::env::var("PROBE_ITEMS")
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|e| e.parse::<u32>().ok())
+    {
+        let mut body = entry.to_le_bytes().to_vec();
+        body.extend_from_slice(&0u64.to_le_bytes());
+        world.send(op::CMSG_ITEM_QUERY_SINGLE, body)?;
+    }
     // Optional game object name queries, e.g. PROBE_OBJECTS=180712,999999.
     for entry in std::env::var("PROBE_OBJECTS")
         .unwrap_or_default()

@@ -94,6 +94,8 @@ fn main() {
         config.value("Visibility.Distance.Continents", 100.0f32),
     )
     .unwrap_or_else(|e| fail(format!("cannot index game objects: {e}")));
+    let items = tw_world::item::ItemData::load(&world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load items: {e}")));
     let builtin_channels = load_channels(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load chat channels: {e}")));
 
@@ -108,14 +110,15 @@ fn main() {
 
     let (events_tx, events_rx) = mpsc::channel();
     std::thread::spawn(move || net::listen(listener, login, events_tx));
-    world::World::new(
+    world::World::new(world::Setup {
         chars,
         enum_data,
         player_data,
         motd,
         creatures,
         gameobjects,
+        items,
         builtin_channels,
-    )
+    })
     .run(&events_rx);
 }

@@ -82,33 +82,39 @@ pub struct World {
     unhandled: BTreeSet<u16>,
     creatures: Creatures,
     gameobjects: GameObjects,
+    items: tw_world::item::ItemData,
     builtin_channels: Vec<BuiltinChannel>,
     /** @brief Chat channels by name. */
     channels: BTreeMap<String, Channel>,
 }
 
+/** @brief Everything the world loads at startup. */
+pub struct Setup {
+    pub chars: Pool,
+    pub enum_data: WorldEnumData,
+    pub player_data: PlayerData,
+    pub motd: String,
+    pub creatures: Creatures,
+    pub gameobjects: GameObjects,
+    pub items: tw_world::item::ItemData,
+    pub builtin_channels: Vec<BuiltinChannel>,
+}
+
 impl World {
-    /** @brief World with the character database and the static data for the character list. */
-    pub fn new(
-        chars: Pool,
-        enum_data: WorldEnumData,
-        player_data: PlayerData,
-        motd: String,
-        creatures: Creatures,
-        gameobjects: GameObjects,
-        builtin_channels: Vec<BuiltinChannel>,
-    ) -> Self {
+    /** @brief A world with no sessions yet. */
+    pub fn new(setup: Setup) -> Self {
         Self {
-            chars,
-            enum_data,
-            player_data,
-            motd,
+            chars: setup.chars,
+            enum_data: setup.enum_data,
+            player_data: setup.player_data,
+            motd: setup.motd,
             started: Instant::now(),
             sessions: BTreeMap::new(),
             unhandled: Default::default(),
-            creatures,
-            gameobjects,
-            builtin_channels,
+            creatures: setup.creatures,
+            gameobjects: setup.gameobjects,
+            items: setup.items,
+            builtin_channels: setup.builtin_channels,
             channels: BTreeMap::new(),
         }
     }
@@ -326,6 +332,10 @@ impl World {
                     None => vec![chat::not_member(&key)],
                 }
             }
+            op::CMSG_ITEM_QUERY_SINGLE => match Reader::new(&packet.body).u32() {
+                Ok(entry) => vec![self.items.query_response(entry)],
+                Err(_) => Vec::new(),
+            },
             op::CMSG_GAMEOBJECT_QUERY => match Reader::new(&packet.body).u32() {
                 Ok(entry) => vec![self.gameobjects.query_response(entry)],
                 Err(_) => Vec::new(),
