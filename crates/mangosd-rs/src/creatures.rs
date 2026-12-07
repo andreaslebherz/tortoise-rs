@@ -76,7 +76,7 @@ impl Creatures {
     }
 
     /** @brief Builds a spawn's creature once; later calls return the cached one. */
-    fn build(&mut self, index: usize, now: i64) -> Option<&Built> {
+    fn build(&mut self, index: usize, now: i64, game: &tw_game::data::GameData) -> Option<&Built> {
         let data = &self.data;
         let respawn = &self.respawn;
         self.built
@@ -85,11 +85,14 @@ impl Creatures {
                 let spawn = &data.spawns[index];
                 let waiting = respawn.get(&spawn.guid).is_some_and(|&t| t > now);
                 let built = data.choose(spawn).and_then(|choice| {
-                    Some(Built {
-                        entry: choice.entry,
-                        fields: data.build_fields(spawn, choice, waiting)?,
-                        waiting,
-                    })
+                    let mut fields = data.build_fields(spawn, choice, waiting)?;
+                    if !waiting {
+                        // LoadCreatureAddon: the addon's (or template's) auras.
+                        let auras = data.default_auras(spawn.guid, choice.entry).to_vec();
+                        let guid = tw_world::creature::CreatureData::full_guid(spawn);
+                        tw_world::creature::apply_default_auras(&mut fields, game, guid, choice.level, &auras);
+                    }
+                    Some(Built { entry: choice.entry, fields, waiting })
                 });
                 if built.is_none() {
                     eprintln!(
@@ -106,6 +109,7 @@ impl Creatures {
      * @brief The creatures a living player at `pos` sees (`isWithinVisibilityDistanceOf`: 2D distance
      * within range plus both bounding radii, one grey yard more for those already visible), by full GUID.
      */
+    #[allow(clippy::too_many_arguments)]
     pub fn view(
         &mut self,
         map: u32,
@@ -114,6 +118,7 @@ impl Creatures {
         visible: &BTreeSet<u64>,
         rewarded: &BTreeSet<u32>,
         now: i64,
+        game: &tw_game::data::GameData,
     ) -> BTreeMap<u64, usize> {
         let outer = self.range + GREY_DISTANCE + bounding + SIZE_MARGIN;
         let candidates: Vec<usize> = self
@@ -127,7 +132,7 @@ impl Creatures {
         let mut out = BTreeMap::new();
         for i in candidates {
             let range = self.range;
-            let Some(b) = self.build(i, now) else {
+            let Some(b) = self.build(i, now, game) else {
                 continue;
             };
             let (entry, waiting) = (b.entry, b.waiting);

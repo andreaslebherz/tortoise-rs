@@ -114,6 +114,7 @@ fn main() {
         .expect("db");
     let data =
         CreatureData::load(&home.join("tortoise-wow/server/data/dbc"), &world).expect("data");
+    let game = tw_game::data::GameData::load(&home.join("tortoise-wow/server/data/dbc"), &world).expect("game data");
     let spawns: HashMap<u32, usize> = data
         .spawns
         .iter()
@@ -139,10 +140,20 @@ fn main() {
             display: get(unit::UNIT_FIELD_NATIVEDISPLAYID),
         };
         let dead = get(unit::UNIT_FIELD_HEALTH) == 0;
-        let Some(fields) = data.build_fields(spawn, choice, dead) else {
+        let Some(mut fields) = data.build_fields(spawn, choice, dead) else {
             unknown += 1;
             continue;
         };
+        if !dead {
+            let auras = data.default_auras(spawn.guid, choice.entry).to_vec();
+            tw_world::creature::apply_default_auras(
+                &mut fields,
+                &game,
+                tw_world::creature::CreatureData::full_guid(spawn),
+                choice.level,
+                &auras,
+            );
+        }
         let ours: BTreeMap<u16, u32> = (0..unit::UNIT_END)
             .map(|k| (k, fields.get(k)))
             .filter(|(_, v)| *v != 0)

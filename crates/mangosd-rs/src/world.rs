@@ -506,7 +506,7 @@ impl World {
             // Creatures and game objects in one GUID-ordered set (game objects, 0xF110, come first).
             let mut near: BTreeMap<u64, Spawned> = self
                 .creatures
-                .view(p.map, pos, bounding, &p.visible, &p.rewarded, now)
+                .view(p.map, pos, bounding, &p.visible, &p.rewarded, now, &self.game)
                 .into_iter()
                 .map(|(g, i)| (g, Spawned::Creature(i)))
                 .collect();

@@ -144,13 +144,9 @@ impl EquippedItem {
                 return false;
             }
         }
-        if s.equipped_item_inventory_type_mask != 0
+        !(s.equipped_item_inventory_type_mask != 0
             && s.targets & TARGET_FLAG_ITEM != 0
-            && s.equipped_item_inventory_type_mask & (1 << self.inventory_type) == 0
-        {
-            return false;
-        }
-        true
+            && s.equipped_item_inventory_type_mask & (1 << self.inventory_type) == 0)
     }
 }
 
@@ -363,8 +359,8 @@ impl PlayerStats {
         for i in 0..5 {
             self.create_stats[i] = stats[i] as f32;
         }
-        for i in 0..5 {
-            set_stat_i32(fs, f::UNIT_FIELD_STAT0 + i as u16, stats[i] as i32);
+        for (i, &v) in stats.iter().enumerate() {
+            set_stat_i32(fs, f::UNIT_FIELD_STAT0 + i as u16, v as i32);
         }
         fs.set(f::UNIT_FIELD_BASE_HEALTH, base_health);
         fs.set(f::UNIT_FIELD_BASE_MANA, base_mana);
@@ -1356,15 +1352,11 @@ impl PlayerStats {
                             done += t.amount;
                         }
                     }
-                    SPELL_AURA_MOD_SPELL_DAMAGE_OF_INTELLECT_PERCENT => {
-                        if t.misc & mask != 0 {
-                            done += (Self::stat(fs, 3) * t.amount as f32 / 100.0) as i32;
-                        }
+                    SPELL_AURA_MOD_SPELL_DAMAGE_OF_INTELLECT_PERCENT if t.misc & mask != 0 => {
+                        done += (Self::stat(fs, 3) * t.amount as f32 / 100.0) as i32;
                     }
-                    SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT => {
-                        if t.misc & mask != 0 {
-                            done += (Self::stat(fs, 4) * t.amount as f32 / 100.0) as i32;
-                        }
+                    SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT if t.misc & mask != 0 => {
+                        done += (Self::stat(fs, 4) * t.amount as f32 / 100.0) as i32;
                     }
                     _ => {}
                 }

@@ -174,6 +174,9 @@ pub struct CreatureData {
     pub templates: HashMap<u32, CreatureTemplate>,
     pub spawns: Vec<CreatureSpawn>,
     addons: HashMap<u32, CreatureAddon>,
+    /** @brief `auras` columns: per template entry and per spawn guid (addon), spell ids in order. */
+    template_auras: HashMap<u32, Vec<u32>>,
+    addon_auras: HashMap<u32, Vec<u32>>,
     equipment: HashMap<u32, [u32; 3]>,
     items: HashMap<u32, ItemVisual>,
     displays: HashMap<u32, DisplayModel>,
@@ -278,6 +281,23 @@ impl CreatureData {
                 mana_percent: col(&mut r, 11),
                 spawn_flags: col(&mut r, 12),
             })
+            .collect();
+        let parse_ids = |t: Option<String>| -> Vec<u32> {
+            t.unwrap_or_default().split(' ').filter_map(|x| x.trim().parse().ok()).filter(|&x| x != 0).collect()
+        };
+        let template_auras: HashMap<u32, Vec<u32>> = c
+            .query::<(u32, Option<String>), _>("SELECT entry, auras FROM creature_template")
+            .map_err(e)?
+            .into_iter()
+            .map(|(k, a)| (k, parse_ids(a)))
+            .filter(|(_, v)| !v.is_empty())
+            .collect();
+        let addon_auras: HashMap<u32, Vec<u32>> = c
+            .query::<(u32, Option<String>), _>("SELECT guid, auras FROM creature_addon")
+            .map_err(e)?
+            .into_iter()
+            .map(|(k, a)| (k, parse_ids(a)))
+            .filter(|(_, v)| !v.is_empty())
             .collect();
         let addons = c
             .query::<Row, _>(
@@ -404,6 +424,8 @@ impl CreatureData {
             templates,
             spawns,
             addons,
+            template_auras,
+            addon_auras,
             equipment,
             items,
             displays,
@@ -414,6 +436,14 @@ impl CreatureData {
     /** @brief The full GUID of a spawn: the first id of its list, whatever id was chosen. */
     pub fn full_guid(spawn: &CreatureSpawn) -> u64 {
         HIGHGUID_UNIT << 48 | u64::from(spawn.ids[0]) << 24 | u64::from(spawn.guid)
+    }
+
+    /** @brief `LoadCreatureAddon` aura list: the addon's auras, else the template's. */
+    pub fn default_auras(&self, guid: u32, entry: u32) -> &[u32] {
+        if let Some(a) = self.addon_auras.get(&guid) {
+            return a;
+        }
+        self.template_auras.get(&entry).map_or(&[], Vec::as_slice)
     }
 
     /** @brief The addon row of a spawn. */
@@ -773,4 +803,60 @@ impl CreatureData {
             .u8(t.racial_leader);
         tw_proto::Packet::new(SMSG_CREATURE_QUERY_RESPONSE, w.into_bytes())
     }
+}
+
+/**
+ * @brief `LoadDefaultAuras`: casts each listed aura on the spawn (skipping ones it already has) and writes
+ * the aura fields, aura state, shapeshift byte and a stance's power type.
+ */
+pub fn apply_default_auras(
+    fields: &mut Fields,
+    game: &tw_game::data::GameData,
+    guid: u64,
+    level: u32,
+    auras: &[u32],
+) -> tw_game::aura::UnitAuras {
+    use unit::*;
+    let ad = tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+    let mut ua = tw_game::aura::UnitAuras::new(guid, level, false);
+    ua.power_type = fields.get(UNIT_FIELD_BYTES_0) >> 24;
+    let before = ua.power_type;
+    for &spell in auras {
+        if game.spells.get(spell).is_none() || ua.holders.iter().any(|h| h.spell == spell) {
+            continue;
+        }
+        ua.cast_self(&ad, spell, 0);
+    }
+    for (i, &v) in ua.field_aura.iter().enumerate() {
+        fields.set(UNIT_FIELD_AURA + i as u16, v);
+    }
+    for (i, &v) in ua.field_flags.iter().enumerate() {
+        fields.set(UNIT_FIELD_AURAFLAGS + i as u16, v);
+    }
+    for (i, &v) in ua.field_levels.iter().enumerate() {
+        fields.set(UNIT_FIELD_AURALEVELS + i as u16, v);
+    }
+    for (i, &v) in ua.field_applications.iter().enumerate() {
+        fields.set(UNIT_FIELD_AURAAPPLICATIONS + i as u16, v);
+    }
+    fields.set(UNIT_FIELD_AURASTATE, ua.aura_state);
+    let b1 = fields.get(UNIT_FIELD_BYTES_1);
+    fields.set(UNIT_FIELD_BYTES_1, (b1 & !0x00FF_0000) | ((ua.form & 0xFF) << 16));
+    if ua.power_type != before {
+        // SetPowerType: rage and energy start empty with their fixed maximum.
+        let b0 = fields.get(UNIT_FIELD_BYTES_0);
+        fields.set(UNIT_FIELD_BYTES_0, (b0 & 0x00FF_FFFF) | (ua.power_type << 24));
+        match ua.power_type {
+            1 => {
+                fields.set(UNIT_FIELD_MAXPOWER1 + 1, 1000);
+                fields.set(UNIT_FIELD_POWER1 + 1, 0);
+            }
+            3 => {
+                fields.set(UNIT_FIELD_MAXPOWER1 + 3, 100);
+                fields.set(UNIT_FIELD_POWER1 + 3, 0);
+            }
+            _ => {}
+        }
+    }
+    ua
 }

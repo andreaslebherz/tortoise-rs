@@ -98,7 +98,8 @@ impl GameData {
                 (sets.u32(r, 0), e)
             })
             .collect();
-        let rows: Vec<(u8, u8, u32, u32, u32, u32, u32, u32)> = c
+        type LevelRow = (u8, u8, u32, u32, u32, u32, u32, u32);
+        let rows: Vec<LevelRow> = c
             .query("SELECT race, class, level, str, agi, sta, inte, spi FROM player_levelstats")
             .map_err(|e| e.to_string())?;
         let level_stats = rows.into_iter().map(|(r, c, l, a, b, d, e, g)| ((r, c, l), [a, b, d, e, g])).collect();
