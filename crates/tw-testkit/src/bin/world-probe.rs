@@ -118,6 +118,22 @@ fn run(args: &[String]) -> Result<(), String> {
             world.send(opcode, body)?;
         }
     }
+    // Optional step (PROBE_MOVE=1): one heartbeat a yard east, for movement relay tests.
+    if std::env::var_os("PROBE_MOVE").is_some() {
+        std::thread::sleep(Duration::from_millis(1500));
+        let mut body = 0u32.to_le_bytes().to_vec(); // movement flags
+        body.extend_from_slice(&0u32.to_le_bytes()); // client time
+        for v in [
+            character.pos[0] + 1.0,
+            character.pos[1],
+            character.pos[2],
+            0.0,
+        ] {
+            body.extend_from_slice(&v.to_le_bytes());
+        }
+        body.extend_from_slice(&0u32.to_le_bytes()); // fall time
+        world.send(op::MSG_MOVE_HEARTBEAT, body)?;
+    }
     println!("in world; listening {seconds} s");
     let histogram = world.listen(Duration::from_secs(seconds));
     let total: u32 = histogram.values().sum();

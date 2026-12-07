@@ -28,6 +28,7 @@ pub struct Character {
     pub level: u8,
     pub zone: u32,
     pub map: u32,
+    pub pos: [f32; 3],
 }
 
 /** @brief An authenticated world connection. */
@@ -150,7 +151,12 @@ impl WorldSession {
             let level = r.u8().map_err(err)?;
             let zone = r.u32().map_err(err)?;
             let map = r.u32().map_err(err)?;
-            r.bytes(12 + 4 + 4 + 1 + 12 + 20 * 5).map_err(err)?; // position, guild, flags, first login, pet, equipment
+            let pos = [
+                r.f32().map_err(err)?,
+                r.f32().map_err(err)?,
+                r.f32().map_err(err)?,
+            ];
+            r.bytes(4 + 4 + 1 + 12 + 20 * 5).map_err(err)?; // guild, flags, first login, pet, equipment
             out.push(Character {
                 guid,
                 name,
@@ -159,6 +165,7 @@ impl WorldSession {
                 level,
                 zone,
                 map,
+                pos,
             });
         }
         Ok(out)

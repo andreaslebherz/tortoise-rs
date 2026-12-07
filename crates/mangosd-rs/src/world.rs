@@ -48,6 +48,8 @@ struct InWorld {
     seen_from: Option<[f32; 3]>,
     /** @brief Quests turned in: some creatures only show after one (`phase_quest_id`). */
     rewarded: BTreeSet<u32>,
+    /** @brief Entered the world this tick: others get it as a new object (CREATE_OBJECT2). */
+    new_object: bool,
 }
 
 /** @brief One authenticated client. */
@@ -336,13 +338,28 @@ impl World {
             | op::CMSG_SET_ACTIVE_MOVER
             | op::CMSG_MOVE_TIME_SKIPPED => Vec::new(),
             opcode if in_world && is_movement(opcode) => {
-                if let Ok(info) = MovementInfo::read(&mut Reader::new(&packet.body))
-                    && let Some(p) = self
-                        .sessions
-                        .get_mut(&account)
-                        .and_then(|s| s.player.as_mut())
+                let ms = self.started.elapsed().as_millis() as u32;
+                if let Ok(mut info) = MovementInfo::read(&mut Reader::new(&packet.body))
+                    && let Some(p) = self.player_mut(account)
                 {
+                    // C++ stamps a movement with the server time it arrived (`UpdateTime`) and relays that.
+                    info.time = ms;
                     p.movement = info;
+                    let guid = p.guid;
+                    let mut w = Writer::new();
+                    w.packed_guid(guid);
+                    info.write(&mut w);
+                    let relay = Packet::new(opcode, w.into_bytes());
+                    let watchers: Vec<u32> = self
+                        .sessions
+                        .iter()
+                        .filter(|(a, s)| {
+                            **a != account
+                                && s.player.as_ref().is_some_and(|q| q.visible.contains(&guid))
+                        })
+                        .map(|(a, _)| *a)
+                        .collect();
+                    self.deliver(watchers.into_iter().map(|a| (a, relay.clone())).collect());
                 }
                 Vec::new()
             }
@@ -406,6 +423,7 @@ impl World {
             visible: BTreeSet::new(),
             seen_from: None,
             rewarded,
+            new_object: true,
         });
         Ok(out)
     }
@@ -415,6 +433,7 @@ impl World {
      * that left it, in GUID order (`Map::UpdateObjectVisibility` for standing creatures).
      */
     fn update_visibility(&mut self) {
+        self.update_player_visibility();
         /** @brief Distance a player moves before its view is recomputed (C++ uses a similar threshold). */
         const REFRESH: f32 = 10.0;
         let now = unix_now();
@@ -439,10 +458,17 @@ impl World {
                 .creatures
                 .view(p.map, pos, bounding, &p.visible, &p.rewarded, now);
             let mut data = UpdateData::default();
-            for guid in p.visible.iter().filter(|g| !near.contains_key(g)) {
+            // Players (high GUID 0) are handled by the player pass.
+            let is_creature = |g: &u64| *g >> 48 != 0;
+            for guid in p
+                .visible
+                .iter()
+                .filter(|g| is_creature(g) && !near.contains_key(g))
+            {
                 data.add_out_of_range(*guid);
             }
-            p.visible.retain(|g| near.contains_key(g));
+            p.visible
+                .retain(|g| !is_creature(g) || near.contains_key(g));
             for (guid, index) in near {
                 if p.visible.contains(&guid) {
                     continue;
@@ -540,6 +566,93 @@ impl World {
             if let Some(s) = self.sessions.get_mut(&a) {
                 s.outbox.push(packet);
             }
+        }
+    }
+
+    /**
+     * @brief Players seeing players: every pair, every tick, with the same distance rule as creatures. Few
+     * players are online, so the pairs are cheap; logins and logouts need no extra bookkeeping this way.
+     */
+    fn update_player_visibility(&mut self) {
+        /** @brief `Visibility.Distance.Grey.Unit`. */
+        const GREY: f32 = 1.0;
+        use tw_proto::update_fields::unit::UNIT_FIELD_BOUNDINGRADIUS;
+        let range = self.creatures.range();
+        let players: Vec<(u32, u64, u32, [f32; 3], f32)> = self
+            .sessions
+            .iter()
+            .filter_map(|(&a, s)| {
+                let p = s.player.as_ref()?;
+                let pos = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
+                Some((
+                    a,
+                    p.guid,
+                    p.map,
+                    pos,
+                    f32::from_bits(p.fields.get(UNIT_FIELD_BOUNDINGRADIUS)),
+                ))
+            })
+            .collect();
+        let online: BTreeSet<u64> = players.iter().map(|p| p.1).collect();
+        for &(account, guid, map, pos, bounding) in &players {
+            let Some(me) = self.sessions.get(&account).and_then(|s| s.player.as_ref()) else {
+                continue;
+            };
+            let mut data = UpdateData::default();
+            let mut gone = Vec::new();
+            let mut new = Vec::new();
+            for &other in me.visible.iter().filter(|g| *g >> 48 == 0) {
+                if !online.contains(&other) {
+                    gone.push(other);
+                }
+            }
+            for &(_, other, omap, opos, obound) in &players {
+                if other == guid {
+                    continue;
+                }
+                let seen = me.visible.contains(&other);
+                let max = range + if seen { GREY } else { 0.0 } + bounding + obound;
+                let d2 = (opos[0] - pos[0]).powi(2) + (opos[1] - pos[1]).powi(2);
+                let near = omap == map && d2 < max * max;
+                if near && !seen {
+                    new.push(other);
+                } else if !near && seen {
+                    gone.push(other);
+                }
+            }
+            for g in &gone {
+                data.add_out_of_range(*g);
+            }
+            for &other in &new {
+                if let Some(q) = self
+                    .sessions
+                    .values()
+                    .filter_map(|s| s.player.as_ref())
+                    .find(|q| q.guid == other)
+                {
+                    data.add_block(player::create_block(
+                        other,
+                        &q.fields,
+                        &q.movement,
+                        false,
+                        q.new_object,
+                    ));
+                }
+            }
+            if let Some(s) = self.sessions.get_mut(&account) {
+                if let Some(me) = s.player.as_mut() {
+                    for g in &gone {
+                        me.visible.remove(g);
+                    }
+                    me.visible.extend(new.iter().copied());
+                }
+                if !data.is_empty() {
+                    s.outbox.push(data.packet(false));
+                }
+            }
+        }
+        for p in self.sessions.values_mut().filter_map(|s| s.player.as_mut()) {
+            p.new_object = false;
         }
     }
 

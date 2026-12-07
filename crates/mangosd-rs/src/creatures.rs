@@ -160,4 +160,9 @@ impl Creatures {
     pub fn query_response(&self, entry: u32) -> tw_proto::Packet {
         self.data.query_response(entry)
     }
+
+    /** @brief Visibility distance in yards. */
+    pub fn range(&self) -> f32 {
+        self.range
+    }
 }

@@ -273,30 +273,33 @@ pub fn build_fields(row: &PlayerRow, data: &PlayerData) -> Fields {
 pub const PLAYER_SPEEDS: [f32; 6] = crate::creature::BASE_MOVE_SPEED;
 
 /**
- * @brief The update packet that puts a player into its own client's world: CREATE_OBJECT with
- * LIVING | HAS_POSITION | ALL | SELF, as the C++ login capture shows it.
+ * @brief A player's create block: for its own client (SELF flag, all fields) or for another player's
+ * (only the fields others see). `new_object`: sent while the player is being added to its map
+ * (`Map::Add` sets `m_isNewObject` around that first visibility update), which makes it CREATE_OBJECT2.
  */
-pub fn self_create_packet(
+pub fn create_block(
     guid: u64,
     fields: &Fields,
-    pos: [f32; 4],
-    ms_time: u32,
-) -> tw_proto::Packet {
+    movement: &tw_proto::update::MovementInfo,
+    is_self: bool,
+    new_object: bool,
+) -> Vec<u8> {
     use tw_kernel::fields::{NoRewrite, Viewer};
-    use tw_proto::update::{MovementInfo, UpdateData, flag, kind};
+    use tw_proto::update::{flag, kind};
     use tw_proto::update_block::{Block, Living, MovementBlock};
+    let self_flag = if is_self { flag::SELF } else { 0 };
     let block = Block::Create {
-        kind: kind::CREATE_OBJECT,
+        kind: if new_object {
+            kind::CREATE_OBJECT2
+        } else {
+            kind::CREATE_OBJECT
+        },
         guid,
         type_id: type_id::PLAYER,
         movement: MovementBlock {
-            flags: flag::LIVING | flag::HAS_POSITION | flag::ALL | flag::SELF,
+            flags: flag::LIVING | flag::HAS_POSITION | flag::ALL | self_flag,
             living: Some(Living {
-                info: MovementInfo {
-                    time: ms_time,
-                    pos,
-                    ..MovementInfo::default()
-                },
+                info: *movement,
                 speeds: PLAYER_SPEEDS,
                 spline: None,
             }),
@@ -308,7 +311,7 @@ pub fn self_create_packet(
         },
         values: fields.create_values(
             Viewer {
-                is_self: true,
+                is_self,
                 game_master: false,
             },
             false,
@@ -317,7 +320,23 @@ pub fn self_create_packet(
     };
     let mut w = tw_proto::Writer::new();
     block.write(&mut w);
+    w.into_bytes()
+}
+
+/** @brief The update packet that puts a player into its own client's world. */
+pub fn self_create_packet(
+    guid: u64,
+    fields: &Fields,
+    pos: [f32; 4],
+    ms_time: u32,
+) -> tw_proto::Packet {
+    use tw_proto::update::{MovementInfo, UpdateData};
+    let movement = MovementInfo {
+        time: ms_time,
+        pos,
+        ..MovementInfo::default()
+    };
     let mut data = UpdateData::default();
-    data.add_block(w.into_bytes());
+    data.add_block(create_block(guid, fields, &movement, true, false));
     data.packet(false)
 }
