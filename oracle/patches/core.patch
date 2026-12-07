@@ -66,10 +66,10 @@ index b4adda2..3f3a81f 100644
      AI/CreatureAI.cpp
 diff --git a/src/game/DeterministicTrace.cpp b/src/game/DeterministicTrace.cpp
 new file mode 100644
-index 0000000..243063e
+index 0000000..84a595d
 --- /dev/null
 +++ b/src/game/DeterministicTrace.cpp
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,192 @@
 +#include "DeterministicTrace.h"
 +#include "Determinism.h"
 +#include "WorldPacket.h"
@@ -84,6 +84,7 @@ index 0000000..243063e
 +#include <cinttypes>
 +#include <cstdlib>
 +#include <string>
++#include <unordered_set>
 +#include <cstdarg>
 +#include <cmath>
 +#include <cstdio>
@@ -136,9 +137,10 @@ index 0000000..243063e
 +namespace DeterministicTrace
 +{
 +    /** @brief Writes position and every non-zero update field of the watched entity to the packet dump. */
-+    void WriteWatch(WorldObject const* obj)
++    void WriteWatch(WorldObject const* obj, bool withGuid = false)
 +    {
-+        std::string line = "W " + std::to_string(Determinism::CurrentTick()) + " " + std::to_string(Quantize(obj->GetPositionX()))
++        std::string line = "W " + std::to_string(Determinism::CurrentTick()) + " "
++            + (withGuid ? std::to_string(obj->GetObjectGuid().GetRawValue()) + " " : std::string()) + std::to_string(Quantize(obj->GetPositionX()))
 +            + " " + std::to_string(Quantize(obj->GetPositionY())) + " " + std::to_string(Quantize(obj->GetPositionZ()))
 +            + " " + std::to_string(Quantize(obj->GetOrientation()));
 +        for (uint16 i = 0; i < obj->GetValuesCount(); ++i)
@@ -195,6 +197,8 @@ index 0000000..243063e
 +            // Keyed by guid: a pet may sit in more than one store, and the digest must not depend on store order.
 +            std::map<uint64, uint64> entities;
 +            static uint64 const watchGuid = std::getenv("ORACLE_WATCH_GUID") ? std::strtoull(std::getenv("ORACLE_WATCH_GUID"), nullptr, 16) : 0;
++            static bool const watchNew = std::getenv("ORACLE_WATCH_NEW") != nullptr;
++            static std::unordered_set<uint64> seen;
 +            auto add = [&entities](WorldObject const* obj)
 +            {
 +                if (obj && obj->IsInWorld())
@@ -202,6 +206,8 @@ index 0000000..243063e
 +                    entities[obj->GetObjectGuid().GetRawValue()] = HashEntity(obj);
 +                    if (watchGuid && obj->GetObjectGuid().GetRawValue() == watchGuid)
 +                        WriteWatch(obj);
++                    else if (watchNew && seen.insert(obj->GetObjectGuid().GetRawValue()).second)
++                        WriteWatch(obj, true);
 +                }
 +            };
 +            for (auto const& ref : map->GetPlayers())
@@ -1058,10 +1064,10 @@ index 9909feb..ffdea0c 100644
      MaNGOS::IQueryCallback* callback = NULL;
 diff --git a/src/shared/Determinism.cpp b/src/shared/Determinism.cpp
 new file mode 100644
-index 0000000..7f2d37b
+index 0000000..ac3af03
 --- /dev/null
 +++ b/src/shared/Determinism.cpp
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,120 @@
 +#include "Determinism.h"
 +#include "Util.h"
 +
@@ -1075,6 +1081,7 @@ index 0000000..7f2d37b
 +    std::atomic<uint64> g_tick{0};
 +    std::atomic<uint32> g_virtualMs{0};
 +    thread_local uint64 t_seedState = 0;
++    thread_local bool t_isTickThread = false;
 +}
 +
 +namespace Determinism
@@ -1103,8 +1110,11 @@ index 0000000..7f2d37b
 +
 +    uint64 CurrentTick() { return g_tick.load(std::memory_order_relaxed); }
 +
++    bool IsTickThread() { return t_isTickThread; }
++
 +    void BeginTick()
 +    {
++        t_isTickThread = true;
 +        g_tick.fetch_add(1);
 +        g_virtualMs.fetch_add(g_settings.tickMs);
 +    }
@@ -1180,10 +1190,10 @@ index 0000000..7f2d37b
 +#endif
 diff --git a/src/shared/Determinism.h b/src/shared/Determinism.h
 new file mode 100644
-index 0000000..d3962fc
+index 0000000..e2b5a5a
 --- /dev/null
 +++ b/src/shared/Determinism.h
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,90 @@
 +#pragma once
 +
 +#include "Common.h"
@@ -1224,6 +1234,9 @@ index 0000000..d3962fc
 +
 +    /** @brief Number of the current world tick; 0 until the first tick starts. */
 +    uint64 CurrentTick();
++
++    /** @brief True on the thread that runs the tick loop (set by BeginTick). */
++    bool IsTickThread();
 +
 +    /** @brief Starts the next tick: advances the tick counter and the virtual clock by one step. */
 +    void BeginTick();
@@ -1272,18 +1285,45 @@ index 0000000..d3962fc
 +/** @brief Seeds the calling thread's Mersenne Twister (defined in Util.cpp, next to the generator). */
 +void SeedThreadRandom(uint64 seed);
 diff --git a/src/shared/Util.cpp b/src/shared/Util.cpp
-index 30157b9..bea810f 100644
+index 30157b9..5a15050 100644
 --- a/src/shared/Util.cpp
 +++ b/src/shared/Util.cpp
-@@ -41,10 +41,17 @@
+@@ -41,10 +41,44 @@
  #include <iomanip>
  #include <sstream>
  #include "AllocatorWithCategory.h"
 +#include "Determinism.h"
++#include <execinfo.h>
++#include <thread>
++#include <cstdio>
++#include <cstdlib>
  
  typedef ACE_TSS<MTRand> MTRandTSS;
  static MTRandTSS mtRand;
  
++/** @brief Diagnostic: reports random draws made off the world thread in deterministic runs (ORACLE_RAND_WATCH). */
++static void CheckDrawThread()
++{
++    static bool const watch = std::getenv("ORACLE_RAND_WATCH") != nullptr;
++    if (!watch || !Determinism::Enabled() || Determinism::IsTickThread())
++        return;
++    static thread_local uint64 lastTick = ~0ULL;
++    uint64 const tick = Determinism::CurrentTick();
++    if (tick == lastTick)
++        return;
++    lastTick = tick;
++    void* frames[10];
++    int n = backtrace(frames, 10);
++    std::string line = "OFFTHREAD_RAND " + std::to_string(tick) + " " + std::to_string(std::hash<std::thread::id>()(std::this_thread::get_id()) & 0xffffff);
++    char buf[32];
++    for (int i = 1; i < n; ++i)
++    {
++        std::snprintf(buf, sizeof(buf), " %p", frames[i]);
++        line += buf;
++    }
++    std::fprintf(stderr, "%s\n", line.c_str());
++}
++
 +void SeedThreadRandom(uint64 seed)
 +{
 +    uint32 key[2] = { uint32(seed), uint32(seed >> 32) };
@@ -1293,7 +1333,7 @@ index 30157b9..bea810f 100644
  IPerfMonitor* gPerfMonitorInterface = nullptr;
  
  Tokenizer::Tokenizer(const std::string &src, const char sep, uint32 vectorReserve)
-@@ -108,6 +115,9 @@ uint32 WorldTimer::getMSTime()
+@@ -108,6 +142,9 @@ uint32 WorldTimer::getMSTime()
  
  uint32 WorldTimer::getMSTime_internal(bool /*savetime*/ /*= false*/)
  {
@@ -1303,3 +1343,53 @@ index 30157b9..bea810f 100644
      //get current time
      const ACE_Time_Value currTime = ACE_OS::gettimeofday();
      //calculate time diff between two world ticks
+@@ -124,41 +161,49 @@ uint32 WorldTimer::getMSTime_internal(bool /*savetime*/ /*= false*/)
+ //////////////////////////////////////////////////////////////////////////
+ int32 irand (int32 min, int32 max)
+ {
++    CheckDrawThread();
+     return int32 (mtRand->randInt (max - min)) + min;
+ }
+ 
+ uint32 urand (uint32 min, uint32 max)
+ {
++    CheckDrawThread();
+     return mtRand->randInt (max - min) + min;
+ }
+ 
+ float frand (float min, float max)
+ {
++    CheckDrawThread();
+     return mtRand->randExc (max - min) + min;
+ }
+ 
+ int32 rand32 ()
+ {
++    CheckDrawThread();
+     return mtRand->randInt ();
+ }
+ 
+ double rand_norm(void)
+ {
++    CheckDrawThread();
+     return mtRand->randExc ();
+ }
+ 
+ float rand_norm_f(void)
+ {
++    CheckDrawThread();
+     return (float)mtRand->randExc ();
+ }
+ 
+ double rand_chance (void)
+ {
++    CheckDrawThread();
+     return mtRand->randExc (100.0);
+ }
+ 
+ float rand_chance_f(void)
+ {
++    CheckDrawThread();
+     return (float)mtRand->randExc (100.0);
+ }
+ 
