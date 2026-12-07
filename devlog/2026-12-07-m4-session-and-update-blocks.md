@@ -108,3 +108,26 @@ Findings:
 - **The C++ oracle keeps running.** `oracle.py serve` leaves the server up until `oracle.py stop`; three later serves
   could not bind the port, and their probes quietly talked to the first process. Comparisons stayed valid (same
   database), but chat state from one run leaked into the next. Stop before serve.
+
+## Late: reputations, the cell index, one scenario end to end
+
+- **Reputation list.** SMSG_INITIALIZE_FACTIONS is identical for all nine test characters (four races, several
+  classes). The packet announces 64 entries and then writes 69: Turtle added factions and widened the loop, not the
+  count.
+- **Cells.** Creatures and game objects now sit in a per-map cell index in `tw-kernel` (arena plus 33-yard cells,
+  queries visit cells row by row). Doors and other objects seen from farther away live on a separate list, as C++
+  keeps them "active". Same visible sets as the full scan.
+- **Character creation moved to M6.** `Player::Create` needs base stats, default spells and skills, and the inventory
+  logic that equips starting items. None of that exists before M5 and M6.
+
+One scenario through both servers (Hexstrike logs in, runs the chat script, takes one step):
+
+| | C++ | Rust | identical |
+|---|---:|---:|---:|
+| packets | 148 | 33 | 23 |
+
+The ten Rust packets that differ: two carry the wall clock, three are chat (honor rank, dispatch order), INITIAL_SPELLS
+and the update objects need the spell and stat systems, and two are a test artifact: C++ saves a character a few
+seconds after its client drops, which landed after the test had reset the position. The 115 packets only C++ sends
+belong to M5 and M6: 67 spell modifiers, proficiencies, pet spells, auras, creature motion, friend lists, world
+states, weather.
