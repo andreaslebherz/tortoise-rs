@@ -30,6 +30,7 @@ pub struct MoveMap {
     map: u32,
     mesh: NavMesh,
     tiles: usize,
+    loaded: std::collections::HashSet<(u32, u32)>,
 }
 
 impl MoveMap {
@@ -48,6 +49,7 @@ impl MoveMap {
             map,
             mesh,
             tiles: 0,
+            loaded: std::collections::HashSet::new(),
         }))
     }
 
@@ -88,6 +90,23 @@ impl MoveMap {
             }
         }
         Ok(self.tiles)
+    }
+
+    /** @brief A query over the mesh with the node pool of `MMapManager` (2048). */
+    pub fn query(&self) -> Option<NavQuery<'_>> {
+        NavQuery::new(&self.mesh, 2048)
+    }
+
+    /** @brief Loads tile (x, y) unless it is loaded; `Ok(false)` when absent on disk. */
+    pub fn ensure_tile(&mut self, x: u32, y: u32) -> Result<bool, String> {
+        if self.loaded.contains(&(x, y)) {
+            return Ok(true);
+        }
+        let ok = self.load_tile(x, y)?;
+        if ok {
+            self.loaded.insert((x, y));
+        }
+        Ok(ok)
     }
 
     /** @brief Corner points of a walkable path between two world points, or `None` when there is none. */
