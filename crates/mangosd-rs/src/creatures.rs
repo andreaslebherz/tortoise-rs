@@ -155,4 +155,9 @@ impl Creatures {
                 .create_block(&self.data.spawns[index], b.entry, &b.fields, ms_time),
         )
     }
+
+    /** @brief The answer to CMSG_CREATURE_QUERY. */
+    pub fn query_response(&self, entry: u32) -> tw_proto::Packet {
+        self.data.query_response(entry)
+    }
 }

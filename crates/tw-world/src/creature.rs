@@ -106,6 +106,12 @@ pub struct CreatureTemplate {
     pub flags_extra: u32,
     /** @brief Quest a player must have turned in to see the creature (0: none). */
     pub phase_quest_id: u32,
+    pub subname: String,
+    pub type_flags: u32,
+    pub beast_family: u32,
+    pub pet_spell_list_id: u32,
+    pub civilian: u8,
+    pub racial_leader: u8,
 }
 
 /** @brief One row of `creature`. */
@@ -191,7 +197,8 @@ impl CreatureData {
                  speed_walk, speed_run, scale, `rank`, dmg_min, dmg_max, attack_power, dmg_multiplier, \
                  base_attack_time, ranged_attack_time, unit_class, unit_flags, dynamic_flags, ranged_dmg_min, \
                  ranged_dmg_max, ranged_attack_power, type, holy_res, fire_res, nature_res, frost_res, \
-                 shadow_res, arcane_res, inhabit_type, equipment_id, flags_extra, phase_quest_id FROM creature_template",
+                 shadow_res, arcane_res, inhabit_type, equipment_id, flags_extra, phase_quest_id, subname, type_flags, beast_family, \
+                 pet_spell_list_id, civilian, racial_leader FROM creature_template",
             )
             .map_err(e)?;
         let mut templates: HashMap<u32, CreatureTemplate> = rows
@@ -245,6 +252,12 @@ impl CreatureData {
                     equipment_id: col(&mut r, 40),
                     flags_extra: col(&mut r, 41),
                     phase_quest_id: col(&mut r, 42),
+                    subname: col(&mut r, 43),
+                    type_flags: col(&mut r, 44),
+                    beast_family: col(&mut r, 45),
+                    pet_spell_list_id: col(&mut r, 46),
+                    civilian: col(&mut r, 47),
+                    racial_leader: col(&mut r, 48),
                 };
                 (t.entry, t)
             })
@@ -733,5 +746,31 @@ impl CreatureData {
             && npc_flags & UNIT_NPC_FLAG_SPIRIT_SERVICE == 0
             && spawn.spawn_flags & SPAWN_FLAG_NOT_VISIBLE == 0
             && !waiting
+    }
+
+    /** @brief SMSG_CREATURE_QUERY_RESPONSE (`HandleCreatureQueryOpcode`, no locales). */
+    pub fn query_response(&self, entry: u32) -> tw_proto::Packet {
+        use tw_proto::opcodes::SMSG_CREATURE_QUERY_RESPONSE;
+        let mut w = tw_proto::Writer::new();
+        let Some(t) = self.templates.get(&entry) else {
+            w.u32(entry | 0x8000_0000);
+            return tw_proto::Packet::new(SMSG_CREATURE_QUERY_RESPONSE, w.into_bytes());
+        };
+        w.u32(entry)
+            .cstring(&t.name)
+            .u8(0)
+            .u8(0)
+            .u8(0)
+            .cstring(&t.subname);
+        w.u32(t.type_flags)
+            .u32(t.creature_type)
+            .u32(t.beast_family)
+            .u32(t.rank)
+            .u32(0)
+            .u32(t.pet_spell_list_id)
+            .u32(t.display_ids[0])
+            .u8(t.civilian)
+            .u8(t.racial_leader);
+        tw_proto::Packet::new(SMSG_CREATURE_QUERY_RESPONSE, w.into_bytes())
     }
 }

@@ -263,6 +263,10 @@ impl World {
                 }
                 Vec::new()
             }
+            op::CMSG_CREATURE_QUERY => match Reader::new(&packet.body).u32() {
+                Ok(entry) => vec![self.creatures.query_response(entry)],
+                Err(_) => Vec::new(),
+            },
             op::CMSG_REQUEST_RAID_INFO if in_world => vec![queries::raid_instance_info()],
             op::CMSG_GMTICKET_GETTICKET if in_world => queries::gm_ticket_none(unix_now()).into(),
             op::MSG_QUERY_NEXT_MAIL_TIME if in_world => {
