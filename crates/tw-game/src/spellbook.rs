@@ -58,6 +58,15 @@ pub enum SkillRange {
     Rank,
 }
 
+/** @brief An aura change the spell book causes, replayed by the aura system in order. */
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuraOp {
+    /** @brief `CastSpell(this, id, true)`. */
+    Cast(u32),
+    /** @brief `RemoveAurasDueToSpell(id)` (from `RemoveSpell`). */
+    Remove(u32),
+}
+
 /** @brief `PlayerSpell`. */
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerSpell {
@@ -104,7 +113,9 @@ pub struct SpellBook {
     /** @brief PLAYER_CHARACTER_POINTS2 (free primary professions). */
     pub free_primary_professions: u32,
     /** @brief Spells cast on the player while learning (for the aura system), in cast order. */
-    pub casts: Vec<u32>,
+    pub casts: Vec<AuraOp>,
+    /** @brief Shapeshift form while learning (form passives are cast in their form only). */
+    pub form: u32,
     /** @brief How many of `casts` happened while loading skills (before saved auras are loaded). */
     pub skill_casts: usize,
 }
@@ -150,6 +161,7 @@ impl SpellBook {
             free_primary_professions: 0,
             casts: Vec::new(),
             skill_casts: 0,
+            form: 0,
         }
     }
 
@@ -377,13 +389,15 @@ impl SpellBook {
         }
     }
 
-    /** @brief `IsNeedCastPassiveLikeSpellAtLearn` for a player without shapeshift form or aura states. */
-    fn need_cast_at_learn(s: &SpellEntry) -> bool {
+    /** @brief `IsNeedCastPassiveLikeSpellAtLearn` in the current form, aura states clear (loading). */
+    fn need_cast_at_learn(&self, s: &SpellEntry) -> bool {
+        if crate::aura::need_cast_at_form_apply(s, self.form) {
+            return true;
+        }
         if s.attributes & SPELL_ATTR_PASSIVE == 0 {
             return false;
         }
-        let need = s.stances == 0 || s.attributes_ex2 & SPELL_ATTR_EX2_NOT_NEED_SHAPESHIFT != 0;
-        // Aura states are all clear while loading.
+        let need = s.stances == 0 || (self.form == 0 && s.attributes_ex2 & SPELL_ATTR_EX2_NOT_NEED_SHAPESHIFT != 0);
         need && s.caster_aura_state == 0
     }
 
@@ -391,7 +405,7 @@ impl SpellBook {
      * the spell book (learn spell, skill step). */
     fn cast_on_self(&mut self, data: &BookData, id: u32) {
         let Some(s) = data.spells.get(id) else { return };
-        self.casts.push(id);
+        self.casts.push(AuraOp::Cast(id));
         for i in 0..MAX_EFFECT_INDEX {
             match s.effect[i] {
                 SPELL_EFFECT_LEARN_SPELL => self.learn_spell(data, s.effect_trigger_spell[i], false),
@@ -459,7 +473,7 @@ impl SpellBook {
                     sp.state = PLAYERSPELL_CHANGED;
                 }
                 self.spells.insert(id, sp);
-                if active && Self::need_cast_at_learn(info) {
+                if active && self.need_cast_at_learn(info) {
                     self.cast_on_self(data, id);
                 }
                 return active;
@@ -558,7 +572,7 @@ impl SpellBook {
         }
 
         // Talents with a learn effect, and passives: cast now.
-        if (talent_pos.is_some() && info.has_effect(SPELL_EFFECT_LEARN_SPELL)) || Self::need_cast_at_learn(info) {
+        if (talent_pos.is_some() && info.has_effect(SPELL_EFFECT_LEARN_SPELL)) || self.need_cast_at_learn(info) {
             self.cast_on_self(data, id);
         } else if info.has_effect(SPELL_EFFECT_SKILL_STEP) {
             self.cast_on_self(data, id);
@@ -632,7 +646,8 @@ impl SpellBook {
             cur.state = PLAYERSPELL_REMOVED;
             self.spells.insert(id, cur);
         }
-        // Auras and pet auras of the spell go with the aura system.
+        // RemoveAurasDueToSpell; pet auras go with the pet system.
+        self.casts.push(AuraOp::Remove(id));
         if talent_pos.is_some() {
             let cost = data.maps.talent_cost(id);
             self.used_talent_count = self.used_talent_count.saturating_sub(cost);
@@ -670,6 +685,14 @@ impl SpellBook {
         }
     }
 
+    /** @brief Known spells (not removed), ascending: what `HandleShapeshiftBoosts` walks. */
+    pub fn known_spells(&self) -> Vec<u32> {
+        let mut v: Vec<u32> =
+            self.spells.iter().filter(|(_, s)| s.state != PLAYERSPELL_REMOVED).map(|(&id, _)| id).collect();
+        v.sort_unstable();
+        v
+    }
+
     /** @brief `UpdateFreeTalentPoints(false)`: level - 9 plus bonus, minus used (talent rate 1). */
     fn update_free_talent_points(&mut self) {
         if self.level < 10 {
@@ -697,6 +720,19 @@ impl SpellBook {
     ) {
         self.free_primary_professions = MAX_PRIMARY_TRADE_SKILL;
         // InitStatsForLevel -> UpdateSkillsForLevel runs before any skill is loaded.
+        self.load_skills_phase(data, skills, forgotten, skill_order);
+        self.load_spells_phase(data, spells);
+    }
+
+    /** @brief First half of the load: `_LoadSkills` and `_LoadForgottenSkills` (before saved auras). */
+    pub fn load_skills_phase(
+        &mut self,
+        data: &BookData,
+        skills: &[(u16, u16, u16)],
+        forgotten: &[(u16, u16)],
+        skill_order: impl Fn(&[u32]) -> Vec<u32>,
+    ) {
+        self.free_primary_professions = MAX_PRIMARY_TRADE_SKILL;
         self.load_skills(data, skills, skill_order);
         self.skill_casts = self.casts.len();
         for &(skill, value) in forgotten {
@@ -704,6 +740,11 @@ impl SpellBook {
                 self.forgotten_skills.insert(u32::from(skill), value);
             }
         }
+    }
+
+    /** @brief Second half: `_LoadSpells`, `InitTalentForLevel`, `LearnDefaultSpells` (after saved auras, in
+     * `self.form`). */
+    pub fn load_spells_phase(&mut self, data: &BookData, spells: &[(u32, bool, bool)]) {
         for &(id, active, disabled) in spells {
             self.add_spell(data, id, active, false, false, disabled);
         }
@@ -775,6 +816,35 @@ impl SpellBook {
         book.extra_bonus_talent_count = extra_bonus_talents;
         // libstdc++ unordered_map order of the loaded skills matched ascending order for all 300 test logins.
         book.load(data, &skills, &forgotten, &spells, |ids| ids.to_vec());
+        Ok(book)
+    }
+
+    /** @brief The character's saved spells (`character_spell`), in query order. */
+    pub fn saved_spells(c: &mut tw_db::mysql::PooledConn, guid: u32) -> Result<Vec<(u32, bool, bool)>, String> {
+        use tw_db::mysql::prelude::Queryable;
+        c.exec("SELECT spell, active, disabled FROM character_spell WHERE guid = ?", (guid,)).map_err(|e| e.to_string())
+    }
+
+    /** @brief The first load phase from the database (skills, forgotten skills). */
+    #[allow(clippy::too_many_arguments)]
+    pub fn load_skills_from_db(
+        data: &BookData,
+        c: &mut tw_db::mysql::PooledConn,
+        guid: u32,
+        race: u8,
+        class: u8,
+        level: u32,
+        extra_bonus_talents: u32,
+    ) -> Result<Self, String> {
+        use tw_db::mysql::prelude::Queryable;
+        let e = |e: tw_db::mysql::Error| e.to_string();
+        let skills: Vec<(u16, u16, u16)> =
+            c.exec("SELECT skill, value, max FROM character_skills WHERE guid = ?", (guid,)).map_err(e)?;
+        let forgotten: Vec<(u16, u16)> =
+            c.exec("SELECT skill, value FROM character_forgotten_skills WHERE guid = ?", (guid,)).map_err(e)?;
+        let mut book = SpellBook::new(race, class, level);
+        book.extra_bonus_talent_count = extra_bonus_talents;
+        book.load_skills_phase(data, &skills, &forgotten, |ids| ids.to_vec());
         Ok(book)
     }
 

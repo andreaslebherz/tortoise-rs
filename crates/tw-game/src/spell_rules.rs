@@ -257,7 +257,7 @@ impl SpellRules {
                 }
             }
             SPELLFAMILY_WARRIOR => {
-                if s.spell_family_flags & 0x0000_8000_0100_00 != 0 {
+                if s.spell_family_flags & 0x0080_0001_0000 != 0 {
                     return S::PositiveShout;
                 }
             }

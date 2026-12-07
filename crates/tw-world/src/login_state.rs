@@ -47,11 +47,7 @@ impl LoadedPlayer {
             .ok_or("no such character")?;
         let book_data = d.game.book();
         let mut book =
-            SpellBook::load_from_db(&book_data, c, guid, row.race, row.class, u32::from(row.level), extra)?;
-        let quest_log = QuestLog::load(c, guid, d.quests)?;
-        for &s in &quest_log.rewarded_spells {
-            book.learn_quest_rewarded_spell(&book_data, s);
-        }
+            SpellBook::load_skills_from_db(&book_data, c, guid, row.race, row.class, u32::from(row.level), extra)?;
         let inventory = Inventory::load(c, guid, d.items, (now - logout) as u32)?;
 
         let ad = AuraData { spells: &d.game.spells, maps: &d.game.maps, rules: &d.game.rules };
@@ -62,9 +58,9 @@ impl LoadedPlayer {
             4 => tw_game::defines::powers::POWER_ENERGY,
             _ => tw_game::defines::powers::POWER_MANA,
         };
-        for &s in &book.casts[..book.skill_casts] {
-            auras.cast_self(&ad, s, 0);
-        }
+        auras.class_is_druid = row.class == 11;
+        auras.known_spells = book.known_spells();
+        replay(&ad, &mut auras, &book.casts[..book.skill_casts]);
         // _LoadAuras clears every aura field first; holders keep their slots.
         auras.field_aura = [0; tw_game::aura::MAX_AURAS];
         auras.field_flags = [0; 6];
@@ -101,7 +97,20 @@ impl LoadedPlayer {
             )
             .map_err(e)?;
         for ((caster, item, spell, stack, charges, b0, b1, b2, p0, p1, p2, maxd), (remain, mask)) in rows {
-            auras.load_saved(&ad, spell, caster, item, stack, charges, [b0, b1, b2], [p0, p1, p2], maxd, remain, mask);
+            auras.load_saved(
+                &ad,
+                spell,
+                caster,
+                item,
+                stack,
+                charges,
+                [b0, b1, b2],
+                [p0, p1, p2],
+                maxd,
+                remain,
+                mask,
+                (now - logout) as u32,
+            );
         }
         // Ghost flag comes back with the ghost aura; the player counts as dead from here on.
         auras.alive = !auras.holders.iter().any(|h| {
@@ -114,9 +123,16 @@ impl LoadedPlayer {
         {
             auras.cast_self(&ad, PASSIVE_BATTLE_STANCE, 0);
         }
-        for &s in &book.casts[book.skill_casts..] {
-            auras.cast_self(&ad, s, 0);
+        // _LoadSpells .. _LoadQuestStatus learn in the current form; their casts follow in order.
+        book.form = auras.form;
+        let saved = SpellBook::saved_spells(c, guid)?;
+        book.load_spells_phase(&book_data, &saved);
+        let quest_log = QuestLog::load(c, guid, d.quests)?;
+        for &s in &quest_log.rewarded_spells {
+            book.learn_quest_rewarded_spell(&book_data, s);
         }
+        auras.known_spells = book.known_spells();
+        replay(&ad, &mut auras, &book.casts[book.skill_casts..]);
         apply_item_auras(d, &ad, &book, &inventory, &mut auras);
         if !auras.alive {
             auras.remove_all_on_death(&ad);
@@ -147,6 +163,16 @@ impl LoadedPlayer {
                 l
             })
             .collect()
+    }
+}
+
+/** @brief Replays spell book aura changes in order. */
+fn replay(ad: &AuraData, auras: &mut UnitAuras, ops: &[tw_game::spellbook::AuraOp]) {
+    for op in ops {
+        match *op {
+            tw_game::spellbook::AuraOp::Cast(s) => auras.cast_self(ad, s, 0),
+            tw_game::spellbook::AuraOp::Remove(s) => auras.remove_spell(ad, s),
+        }
     }
 }
 

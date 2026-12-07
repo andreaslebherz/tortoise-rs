@@ -118,6 +118,12 @@ pub struct UnitAuras {
     /** @brief Self casts whose hit C++ delays to a later tick (`m_delayed`: spells with a speed hit after
      * `SpellsCCDelay` even on self): (spell, cast item). */
     pub delayed: Vec<(u32, u64)>,
+    /** @brief Current shapeshift form (UNIT_FIELD_BYTES_2 byte 3). */
+    pub form: u32,
+    /** @brief The owner's known spells (players), for spells cast at form apply. */
+    pub known_spells: Vec<u32>,
+    /** @brief Druids return to mana when a form ends. */
+    pub class_is_druid: bool,
     /** @brief False for a ghost (a GHOST aura loaded); explicit-target casts then fail CheckCast. */
     pub alive: bool,
     /** @brief The unit's power type (UNIT_FIELD_BYTES_0 byte 3); regen auras pick their tick from it. */
@@ -157,6 +163,9 @@ impl UnitAuras {
             delayed: Vec::new(),
             power_type: 0,
             alive: true,
+            form: 0,
+            class_is_druid: false,
+            known_spells: Vec::new(),
             next_serial: 0,
         }
     }
@@ -362,6 +371,10 @@ impl UnitAuras {
             if mask & (1 << i) == 0 || !is_effect_applies_aura(s.effect[i]) || s.effect_apply_aura_name[i] == 0 {
                 continue;
             }
+            // EffectApplyAreaAura has no loading exception for dead targets.
+            if !self.alive && (crate::spell::is_area_aura_effect(s.effect[i]) || s.effect[i] == SPELL_EFFECT_APPLY_AURA_PET) {
+                continue;
+            }
             let mut a = self.new_aura(data, s, i, h.stack, Some(s.simple_value(i)));
             // AreaAura constructor: owner and enemy area auras do nothing on their own caster.
             if matches!(
@@ -374,6 +387,112 @@ impl UnitAuras {
         }
         if !h.is_empty() {
             self.add_holder(data, h);
+        }
+    }
+
+    /** @brief `Unit::AddAura(spellId, 0, self)`: a holder with every aura effect, no cast checks. */
+    pub fn add_aura(&mut self, data: &AuraData, spell: u32) {
+        let Some(s) = data.spells.get(spell) else { return };
+        let mut h = self.new_holder(data, s, self.guid, 0, true);
+        for i in 0..MAX_EFFECT_INDEX {
+            let e = s.effect[i];
+            if !(crate::spell::is_area_aura_effect(e) || e == SPELL_EFFECT_APPLY_AURA) || s.effect_apply_aura_name[i] == 0 {
+                continue;
+            }
+            let mut a = self.new_aura(data, s, i, h.stack, None);
+            if matches!(e, SPELL_EFFECT_APPLY_AREA_AURA_OWNER | SPELL_EFFECT_APPLY_AREA_AURA_ENEMY) {
+                a.aura_type = SPELL_AURA_NONE;
+            }
+            h.auras[i] = Some(a);
+        }
+        if !h.is_empty() {
+            self.add_holder(data, h);
+        }
+    }
+
+    /** @brief `HandleAuraModShapeshift` + `HandleShapeshiftBoosts` (the parts that change auras, form and
+     * power type). */
+    fn shapeshift(&mut self, data: &AuraData, serial: u64, form: u32, apply: bool) {
+        use crate::defines::powers::*;
+        let (s1, s2) = match form {
+            1 => (3025, 0),
+            2 => (5420, 0),
+            3 => (5419, 0),
+            4 => (5421, 0),
+            5 => (1178, 21178),
+            8 => (9635, 21178),
+            0x11 => (21156, 0),
+            0x12 => (7376, 0),
+            0x13 => (7381, 0),
+            0x1F => (24905, 0),
+            9 => (45707, 45706),
+            0x20 => (27792, 27795),
+            0x10 | 6 | 7 | 0x1C => {
+                if self.known_spells.binary_search(&45553).is_ok() { (45553, 0) } else { (0, 0) }
+            }
+            _ => (0, 0),
+        };
+        if apply {
+            // RemoveSpellsCausingAura(SPELL_AURA_MOD_SHAPESHIFT, this holder)
+            let others: Vec<u64> = self
+                .holders
+                .iter()
+                .filter(|h| h.serial != serial && h.auras.iter().flatten().any(|a| a.aura_type == SPELL_AURA_MOD_SHAPESHIFT))
+                .map(|h| h.serial)
+                .collect();
+            for o in others {
+                self.remove_holder(data, o);
+            }
+            match form {
+                1 => self.power_type = POWER_ENERGY,
+                5 | 8 | 0x11 | 0x12 | 0x13 => self.power_type = POWER_RAGE,
+                _ => {}
+            }
+            self.form = form;
+            if s1 != 0 {
+                self.add_aura(data, s1);
+            }
+            if s2 != 0 {
+                self.add_aura(data, s2);
+            }
+            if self.is_player {
+                let known = self.known_spells.clone();
+                for id in known {
+                    if id == s1 || id == s2 {
+                        continue;
+                    }
+                    let Some(sp) = data.spells.get(id) else { continue };
+                    if need_cast_at_form_apply(sp, form) {
+                        self.cast_self(data, id, 0);
+                    }
+                }
+                if self.known_spells.binary_search(&17007).is_ok()
+                    && data.spells.get(24932).is_some_and(|sp| form > 0 && sp.stances & (1 << (form - 1)) != 0)
+                {
+                    self.cast_self(data, 24932, 0);
+                }
+            }
+        } else {
+            if self.is_player && self.class_is_druid {
+                self.power_type = POWER_MANA;
+            }
+            self.form = 0;
+            if s1 != 0 {
+                self.remove_spell(data, s1);
+            }
+            if s2 != 0 {
+                self.remove_spell(data, s2);
+            }
+            loop {
+                let guid = self.guid;
+                let victim = self.holders.iter().find(|h| {
+                    h.caster == guid && data.spells.get(h.spell).is_some_and(removed_on_shape_lost)
+                });
+                match victim.map(|h| h.serial) {
+                    Some(v) => self.remove_holder(data, v),
+                    None => break,
+                }
+            }
         }
     }
 
@@ -392,8 +511,20 @@ impl UnitAuras {
         max_duration: i32,
         remain: i32,
         eff_mask: u32,
+        offline_secs: u32,
     ) {
         let Some(s) = data.spells.get(spell) else { return };
+        let mut remain = remain;
+        // Auras that expire offline lose the time since logout (C++ uint32 difference).
+        if remain != -1 && s.attributes_ex4 & crate::defines::attr_ex4::SPELL_ATTR_EX4_AURA_EXPIRES_OFFLINE != 0 {
+            if offline_secs > (i32::MAX as u32) / 1000 {
+                return;
+            }
+            if remain <= (offline_secs as i32) * 1000 {
+                return;
+            }
+            remain -= offline_secs as i32 * 1000;
+        }
         if s.proc_charges == 0 {
             charges = 0;
         }
@@ -656,6 +787,10 @@ impl UnitAuras {
                         self.reapply_affected_passives(data, spell, i);
                     }
                 }
+                SPELL_AURA_MOD_SHAPESHIFT => {
+                    self.events.push(AuraEvent { apply, spell, aura: a.clone(), cast_item: item });
+                    self.shapeshift(data, serial, a.misc as u32, apply);
+                }
                 _ => {
                     // Handlers that set a default tick (HandleAuraModTotalManaPercentRegen, HandleModRegen,
                     // HandleModPowerRegen).
@@ -905,6 +1040,22 @@ fn is_no_stack_spell_due_to_spell(data: &AuraData, a: &SpellEntry, b: &SpellEntr
         }
     }
     !dummy_only
+}
+
+/** @brief `SpellEntry::IsNeedCastSpellAtFormApply`. */
+pub fn need_cast_at_form_apply(s: &SpellEntry, form: u32) -> bool {
+    if s.attributes & (SPELL_ATTR_PASSIVE | SPELL_ATTR_HIDDEN_CLIENTSIDE) == 0 || form == 0 {
+        return false;
+    }
+    (s.stances & (1 << (form - 1)) != 0 || (s.id == 24864 && form == 1))
+        && s.attributes_ex2 & crate::defines::attr_ex2::SPELL_ATTR_EX2_NOT_NEED_SHAPESHIFT == 0
+}
+
+/** @brief `SpellEntry::IsRemovedOnShapeLostSpell`. */
+fn removed_on_shape_lost(s: &SpellEntry) -> bool {
+    (s.stances != 0 || s.id == 24864)
+        && s.attributes_ex2 & crate::defines::attr_ex2::SPELL_ATTR_EX2_NOT_NEED_SHAPESHIFT == 0
+        && s.attributes & SPELL_ATTR_NOT_SHAPESHIFT == 0
 }
 
 /** @brief `Spells::IsExplicitlySelectedUnitTarget`. */
