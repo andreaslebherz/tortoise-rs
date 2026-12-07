@@ -20,6 +20,7 @@ use tw_world::player::{self, PlayerData};
 use tw_world::queries;
 
 use crate::creatures::Creatures;
+use crate::gameobjects::GameObjects;
 use crate::net::{AUTH_OK, Event, Outlet};
 
 /** @brief `ListenRange.Say`, `ListenRange.Yell`, `ListenRange.TextEmote` of this server (yards). */
@@ -29,6 +30,12 @@ const LISTEN_RANGE_TEXTEMOTE: f32 = 40.0;
 
 /** @brief Length of one world tick. */
 pub const TICK: Duration = Duration::from_millis(50);
+
+/** @brief A spawn that came into view: index into its kind's spawn list. */
+enum Spawned {
+    Creature(usize),
+    GameObject(usize),
+}
 
 /** @brief The character a session plays. */
 struct InWorld {
@@ -74,6 +81,7 @@ pub struct World {
     /** @brief Opcodes without a handler yet, reported once each. */
     unhandled: BTreeSet<u16>,
     creatures: Creatures,
+    gameobjects: GameObjects,
     builtin_channels: Vec<BuiltinChannel>,
     /** @brief Chat channels by name. */
     channels: BTreeMap<String, Channel>,
@@ -87,6 +95,7 @@ impl World {
         player_data: PlayerData,
         motd: String,
         creatures: Creatures,
+        gameobjects: GameObjects,
         builtin_channels: Vec<BuiltinChannel>,
     ) -> Self {
         Self {
@@ -98,6 +107,7 @@ impl World {
             sessions: BTreeMap::new(),
             unhandled: Default::default(),
             creatures,
+            gameobjects,
             builtin_channels,
             channels: BTreeMap::new(),
         }
@@ -454,26 +464,39 @@ impl World {
                 p.fields
                     .get(tw_proto::update_fields::unit::UNIT_FIELD_BOUNDINGRADIUS),
             );
-            let near = self
+            // Creatures and game objects in one GUID-ordered set (game objects, 0xF110, come first).
+            let mut near: BTreeMap<u64, Spawned> = self
                 .creatures
-                .view(p.map, pos, bounding, &p.visible, &p.rewarded, now);
+                .view(p.map, pos, bounding, &p.visible, &p.rewarded, now)
+                .into_iter()
+                .map(|(g, i)| (g, Spawned::Creature(i)))
+                .collect();
+            near.extend(
+                self.gameobjects
+                    .view(p.map, pos, bounding, &p.visible, &p.rewarded, now)
+                    .into_iter()
+                    .map(|(g, i)| (g, Spawned::GameObject(i))),
+            );
             let mut data = UpdateData::default();
             // Players (high GUID 0) are handled by the player pass.
-            let is_creature = |g: &u64| *g >> 48 != 0;
+            let is_spawned = |g: &u64| *g >> 48 != 0;
             for guid in p
                 .visible
                 .iter()
-                .filter(|g| is_creature(g) && !near.contains_key(g))
+                .filter(|g| is_spawned(g) && !near.contains_key(g))
             {
                 data.add_out_of_range(*guid);
             }
-            p.visible
-                .retain(|g| !is_creature(g) || near.contains_key(g));
-            for (guid, index) in near {
+            p.visible.retain(|g| !is_spawned(g) || near.contains_key(g));
+            for (guid, what) in near {
                 if p.visible.contains(&guid) {
                     continue;
                 }
-                if let Some(block) = self.creatures.create_block(index, ms) {
+                let block = match what {
+                    Spawned::Creature(i) => self.creatures.create_block(i, ms),
+                    Spawned::GameObject(i) => self.gameobjects.create_block(i),
+                };
+                if let Some(block) = block {
                     data.add_block(block);
                     p.visible.insert(guid);
                 }

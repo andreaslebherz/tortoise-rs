@@ -39,11 +39,17 @@ pub struct Creatures {
 }
 
 impl Creatures {
-    /** @brief Indexes the spawns by map and reads pending respawn times of the open world. */
-    pub fn new(data: CreatureData, chars: &Pool, range: f32) -> Result<Self, String> {
+    /** @brief Indexes the existing spawns by map and reads pending respawn times of the open world. */
+    pub fn new(
+        data: CreatureData,
+        hidden: &std::collections::HashSet<u32>,
+        chars: &Pool,
+        range: f32,
+    ) -> Result<Self, String> {
         let mut by_map: HashMap<u32, Vec<usize>> = HashMap::new();
         for (i, s) in data.spawns.iter().enumerate() {
-            if s.spawn_flags & SPAWN_FLAG_DISABLED == 0 {
+            // Event-bound and unchosen pooled spawns do not exist at the moment.
+            if s.spawn_flags & SPAWN_FLAG_DISABLED == 0 && !hidden.contains(&s.guid) {
                 by_map.entry(s.map).or_default().push(i);
             }
         }

@@ -7,6 +7,8 @@ pub mod addons;
 pub mod char_enum;
 pub mod chat;
 pub mod creature;
+pub mod gameobject;
 pub mod login;
 pub mod player;
 pub mod queries;
+pub mod spawning;

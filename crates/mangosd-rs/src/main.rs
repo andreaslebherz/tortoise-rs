@@ -5,6 +5,7 @@
  */
 
 mod creatures;
+mod gameobjects;
 mod net;
 mod world;
 
@@ -64,14 +65,35 @@ fn main() {
     let player_data = PlayerData::load(&dbc_dir, &world_db)
         .unwrap_or_else(|e| fail(format!("cannot load player data: {e}")));
     let motd = config.string("Motd", "Welcome to the Tortoise RS realm.");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    // `Progression.ContentPhase` is the phase index C++ compares event phases with.
+    let hidden = tw_world::spawning::hidden_spawns(
+        &world_db,
+        now,
+        config.value("Progression.ContentPhase", 3u32),
+        0,
+    )
+    .unwrap_or_else(|e| fail(format!("cannot resolve events and pools: {e}")));
     let creature_data = tw_world::creature::CreatureData::load(&dbc_dir, &world_db)
         .unwrap_or_else(|e| fail(format!("cannot load creatures: {e}")));
     let creatures = creatures::Creatures::new(
         creature_data,
+        &hidden.creatures,
         &chars,
         config.value("Visibility.Distance.Continents", 100.0f32),
     )
     .unwrap_or_else(|e| fail(format!("cannot index creatures: {e}")));
+    let gameobject_data = tw_world::gameobject::GameObjectData::load(&world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load game objects: {e}")));
+    let gameobjects = gameobjects::GameObjects::new(
+        gameobject_data,
+        &hidden.gameobjects,
+        &chars,
+        config.value("Visibility.Distance.Continents", 100.0f32),
+    )
+    .unwrap_or_else(|e| fail(format!("cannot index game objects: {e}")));
     let builtin_channels = load_channels(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load chat channels: {e}")));
 
@@ -92,6 +114,7 @@ fn main() {
         player_data,
         motd,
         creatures,
+        gameobjects,
         builtin_channels,
     )
     .run(&events_rx);
