@@ -753,6 +753,26 @@ index b17551f..f817425 100644
  struct FactionTemplateEntry;
  struct FactionEntry;
  
+diff --git a/src/game/Objects/Player.cpp b/src/game/Objects/Player.cpp
+index afe4212..97174db 100644
+--- a/src/game/Objects/Player.cpp
++++ b/src/game/Objects/Player.cpp
+@@ -25,6 +25,7 @@
+ #include <ctime>
+ 
+ #include "Player.h"
++#include "OracleDump.h"
+ #include "Language.h"
+ #include "Database/DatabaseEnv.h"
+ #include "Log.h"
+@@ -17260,6 +17261,7 @@ bool Player::LoadFromDB(ObjectGuid guid, SqlQueryHolder *holder)
+     AwardTitle(fields[59].GetBool() ? GetRace() : -GetRace());
+     SetByteValue(PLAYER_BYTES_3, 2, GetActiveTitle()); // set active title on logon   
+ 
++    OracleDump::OnPlayerLoaded(this);
+     return true;
+ }
+ 
 diff --git a/src/game/Objects/UpdateData.cpp b/src/game/Objects/UpdateData.cpp
 index c19eede..c2eb660 100644
 --- a/src/game/Objects/UpdateData.cpp
@@ -788,26 +808,70 @@ index c19eede..c2eb660 100644
          BuildPacket(&data, &itr, hasTransport);
 diff --git a/src/game/OracleDump.cpp b/src/game/OracleDump.cpp
 new file mode 100644
-index 0000000..170c808
+index 0000000..ede61e5
 --- /dev/null
 +++ b/src/game/OracleDump.cpp
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,146 @@
 +#include "OracleDump.h"
 +#include "Spells/SpellMgr.h"
 +#include "Spells/SpellEntry.h"
 +#include "Log.h"
++#include "Objects/Player.h"
++#include "Database/DBCStores.h"
++
++#include <algorithm>
++#include <mutex>
++#include <vector>
 +
 +#include <cstdio>
 +#include <cstring>
 +
 +namespace
 +{
++    std::string g_dir;
++    std::mutex g_playerLock;
++
 +    /** @brief Floats are written as their bit pattern so the comparison is exact. */
 +    uint32 Bits(float f)
 +    {
 +        uint32 u;
 +        std::memcpy(&u, &f, sizeof(u));
 +        return u;
++    }
++
++    /** @brief Spell chains, learn maps, skill abilities, skill race/class info and talent positions, per id. */
++    void WriteSpellMaps(std::string const& dir)
++    {
++        std::FILE* f = std::fopen((dir + "/spellmaps.txt").c_str(), "w");
++        if (!f)
++            return;
++        for (uint32 id = 0; id < sSpellMgr.GetMaxSpellId(); ++id)
++        {
++            if (SpellChainNode const* n = sSpellMgr.GetSpellChainNode(id))
++                std::fprintf(f, "chain %u %u %u %u %u\n", id, n->prev, n->first, unsigned(n->rank), n->req);
++            if (SpellLearnSkillNode const* n = sSpellMgr.GetSpellLearnSkill(id))
++                std::fprintf(f, "lskill %u %u %u %u %u\n", id, unsigned(n->skill), unsigned(n->step), unsigned(n->value), unsigned(n->maxvalue));
++            auto ls = sSpellMgr.GetSpellLearnSpellMapBounds(id);
++            for (auto i = ls.first; i != ls.second; ++i)
++                std::fprintf(f, "lspell %u %u %d %d\n", id, i->second.spell, int(i->second.active), int(i->second.autoLearned));
++            auto ab = sSpellMgr.GetSkillLineAbilityMapBoundsBySpellId(id);
++            for (auto i = ab.first; i != ab.second; ++i)
++            {
++                SkillLineAbilityEntry const* a = i->second;
++                std::fprintf(f, "ability %u %u %u %u %u %u %u %u %u %u %u\n", id, a->id, a->skillId, a->racemask, a->classmask,
++                    a->req_skill_value, a->forward_spellid, a->learnOnGetSkill, a->max_value, a->min_value, a->reqtrainpoints);
++            }
++            if (TalentSpellPos const* p = GetTalentSpellPos(id))
++                std::fprintf(f, "talent %u %u %u\n", id, unsigned(p->talent_id), unsigned(p->rank));
++        }
++        for (uint32 skill = 0; skill < 1024; ++skill)
++        {
++            auto rc = sSpellMgr.GetSkillRaceClassInfoMapBounds(skill);
++            for (auto i = rc.first; i != rc.second; ++i)
++                std::fprintf(f, "rcinfo %u %u %u %u %u %u\n", skill, i->second.raceMask, i->second.classMask, i->second.flags,
++                    i->second.reqLevel, i->second.skillTierId);
++        }
++        std::fclose(f);
 +    }
 +
 +    /** @brief One line per spell: every column the server keeps, the cached flags, then name and rank. */
@@ -857,16 +921,49 @@ index 0000000..170c808
 +{
 +    void WriteAll(std::string const& dir)
 +    {
++        g_dir = dir;
++        std::FILE* f = std::fopen((dir + "/players.txt").c_str(), "w");
++        if (f)
++            std::fclose(f);
 +        WriteSpells(dir);
++        WriteSpellMaps(dir);
 +        sLog.outInfo("OracleDump: tables written to %s", dir.c_str());
++    }
++}
++
++namespace OracleDump
++{
++    void OnPlayerLoaded(Player const* player)
++    {
++        if (g_dir.empty())
++            return;
++        std::vector<std::pair<uint32, PlayerSpell>> spells(player->GetSpellMap().begin(), player->GetSpellMap().end());
++        std::sort(spells.begin(), spells.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
++        std::string out = "P " + std::to_string(player->GetGUIDLow()) + " " + std::to_string(player->GetRace()) + " "
++            + std::to_string(player->GetClass()) + " " + std::to_string(player->GetLevel()) + "\n";
++        for (auto const& s : spells)
++            out += "S " + std::to_string(s.first) + " " + std::to_string(int(s.second.state)) + " "
++                + std::to_string(int(s.second.active)) + " " + std::to_string(int(s.second.dependent)) + " "
++                + std::to_string(int(s.second.disabled)) + "\n";
++        out += "F";
++        for (uint16 i = 0; i < player->GetValuesCount(); ++i)
++            if (uint32 v = player->GetUInt32Value(i))
++                out += " " + std::to_string(i) + "=" + std::to_string(v);
++        out += "\n";
++        std::lock_guard<std::mutex> lock(g_playerLock);
++        if (std::FILE* f = std::fopen((g_dir + "/players.txt").c_str(), "a"))
++        {
++            std::fputs(out.c_str(), f);
++            std::fclose(f);
++        }
 +    }
 +}
 diff --git a/src/game/OracleDump.h b/src/game/OracleDump.h
 new file mode 100644
-index 0000000..36a35d4
+index 0000000..6efcf48
 --- /dev/null
 +++ b/src/game/OracleDump.h
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,19 @@
 +#pragma once
 +
 +#include <string>
@@ -879,6 +976,12 @@ index 0000000..36a35d4
 +{
 +    /** @brief Writes every table dump into the directory. */
 +    void WriteAll(std::string const& dir);
++
++    /**
++     * @brief Appends a loaded player to players.txt (dump directory set only): "P guid race class level",
++     * "S id state active dependent disabled" per spellbook entry (sorted by id), "F index=value" non-zero fields.
++     */
++    void OnPlayerLoaded(class Player const* player);
 +}
 diff --git a/src/game/World.cpp b/src/game/World.cpp
 index 6fa31ff..8eda0b5 100644

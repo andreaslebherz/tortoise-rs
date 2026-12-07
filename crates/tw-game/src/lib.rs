@@ -5,3 +5,5 @@
 #[allow(clippy::all)]
 pub mod defines;
 pub mod spell;
+pub mod spell_maps;
+pub mod spellbook;

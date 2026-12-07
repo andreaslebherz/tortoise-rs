@@ -9,6 +9,7 @@ Subcommands:
                                       leave the trace in oracle/run/<name>/trace.txt
   serve <name> --bots N [--no-restore] start mangosd in normal (wall-clock) mode in the background on port 8190
   stop <name>                         stop a server started with serve
+  restore [snapshot]                  restore the twrs_* copies to a snapshot (default base)
 
 Only the twrs_* copies are touched; the live tw_* databases and ~/tortoise-wow/server are never written.
 """
@@ -221,9 +222,13 @@ def main():
     sv.add_argument("--no-restore", action="store_true")
     sv.add_argument("--timeout", type=int, default=600)
     sv.set_defaults(ticks=0, detail=False)
+    rs = sub.add_parser("restore", help="restore a snapshot into the twrs_* copies (state a run started from)")
+    rs.add_argument("name", nargs="?", default="base")
     st = sub.add_parser("stop")
     st.add_argument("name")
     args = parser.parse_args()
+    if args.command == "restore":
+        return restore(args.name)
     if args.command == "snapshot":
         snapshot(args.name)
         return 0

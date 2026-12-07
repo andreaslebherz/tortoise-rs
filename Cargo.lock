@@ -920,6 +920,7 @@ dependencies = [
 name = "tw-game"
 version = "0.1.0"
 dependencies = [
+ "tw-data",
  "tw-db",
 ]
 
