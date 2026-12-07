@@ -712,6 +712,43 @@ impl SpellBook {
         }
     }
 
+    /** @brief `LearnQuestRewardedSpells(quest)`: casts the quest's reward spell if it teaches an unknown spell
+     * (not a second profession specialization). */
+    pub fn learn_quest_rewarded_spell(&mut self, data: &BookData, spell: u32) {
+        let Some(info) = data.spells.get(spell) else { return };
+        let found = (0..MAX_EFFECT_INDEX)
+            .any(|i| info.effect[i] == SPELL_EFFECT_LEARN_SPELL && !self.has_spell(info.effect_trigger_spell[i]));
+        if !found {
+            return;
+        }
+        let learned = info.effect_trigger_spell[0];
+        if data.maps.rank(learned) > 1 && !self.has_spell(learned) {
+            let first = data.maps.first_in_chain(learned);
+            if !self.has_spell(first) {
+                return;
+            }
+            let Some(l) = data.spells.get(learned) else { return };
+            if l.effect[0] == SPELL_EFFECT_TRADE_SKILL && l.effect[1] == 0 {
+                for (&other, ps) in &self.spells {
+                    if ps.state == PLAYERSPELL_REMOVED || other == learned {
+                        continue;
+                    }
+                    let Some(o) = data.spells.get(other) else { return };
+                    if o.effect[0] != SPELL_EFFECT_TRADE_SKILL || o.effect[1] != 0 {
+                        continue;
+                    }
+                    if data.maps.first_in_chain(other) != first {
+                        continue;
+                    }
+                    if !data.maps.is_high_rank_of(learned, other) {
+                        return;
+                    }
+                }
+            }
+        }
+        self.cast_on_self(data, spell);
+    }
+
     /** @brief Loads a character's book from the character database (rows in the C++ query order). */
     pub fn load_from_db(
         data: &BookData,

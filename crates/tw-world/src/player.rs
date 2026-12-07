@@ -282,6 +282,48 @@ pub fn apply_book(f: &mut Fields, book: &tw_game::spellbook::SpellBook) {
     f.set(PLAYER_CHARACTER_POINTS2, book.free_primary_professions);
 }
 
+/** @brief Item slot fields: GUIDs of the player's own slots, visible equipment, buyback prices and times. */
+pub fn apply_inventory(f: &mut Fields, inv: &tw_game::inventory::Inventory) {
+    use tw_game::inventory::*;
+    use unit::*;
+    const VISIBLE_STRIDE: u16 = 12;
+    for slot in 0..KEYRING_SLOT_END {
+        let Some(item) = inv.at(slot) else { continue };
+        let field = if (BUYBACK_SLOT_START..BUYBACK_SLOT_END).contains(&slot) {
+            PLAYER_FIELD_VENDORBUYBACK_SLOT_1 + 2 * u16::from(slot - BUYBACK_SLOT_START)
+        } else {
+            PLAYER_FIELD_INV_SLOT_HEAD + 2 * u16::from(slot)
+        };
+        f.set(field, item.guid);
+        f.set(field + 1, ITEM_GUID_HIGH);
+        if slot < EQUIPMENT_SLOT_END {
+            let base = PLAYER_VISIBLE_ITEM_1_CREATOR + VISIBLE_STRIDE * u16::from(slot);
+            f.set(base, item.creator);
+            f.set(base + 1, 0);
+            f.set(base + 2, item.visible_entry());
+            f.set(base + 3, item.enchantment_id(0));
+            f.set(base + 4, item.enchantment_id(1));
+            let props = PLAYER_VISIBLE_ITEM_1_PROPERTIES + VISIBLE_STRIDE * u16::from(slot);
+            f.set(props, item.random_property_id as u16 as u32);
+            f.set(props + 1, 0);
+        }
+    }
+    for i in 0..12u16 {
+        f.set(PLAYER_FIELD_BUYBACK_PRICE_1 + i, inv.buyback_price[i as usize]);
+        f.set(PLAYER_FIELD_BUYBACK_TIMESTAMP_1 + i, inv.buyback_time[i as usize]);
+    }
+}
+
+/** @brief Quest log slots: quest id, counters and state, timer. */
+pub fn apply_quest_log(f: &mut Fields, log: &tw_game::quest_log::QuestLog) {
+    for (i, &(id, state, time)) in log.slots.iter().enumerate() {
+        let base = unit::PLAYER_QUEST_LOG_1_1 + 3 * i as u16;
+        f.set(base, id);
+        f.set(base + 1, state);
+        f.set(base + 2, time);
+    }
+}
+
 /** @brief Default movement speeds of a player: walk, run, run back, swim, swim back, turn rate. */
 pub const PLAYER_SPEEDS: [f32; 6] = crate::creature::BASE_MOVE_SPEED;
 

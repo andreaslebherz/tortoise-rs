@@ -344,3 +344,25 @@ impl ItemData {
         Packet::new(SMSG_ITEM_QUERY_SINGLE_RESPONSE, w.into_bytes())
     }
 }
+
+impl tw_game::inventory::ItemProtos for ItemData {
+    fn exists(&self, entry: u32) -> bool {
+        self.templates.contains_key(&entry)
+    }
+    fn max_durability(&self, entry: u32) -> u32 {
+        self.templates.get(&entry).map_or(0, |t| t.max_durability)
+    }
+    fn container_slots(&self, entry: u32) -> u32 {
+        self.templates.get(&entry).map_or(0, |t| t.container_slots)
+    }
+    fn sell_price(&self, entry: u32) -> u32 {
+        self.templates.get(&entry).map_or(0, |t| t.sell_price)
+    }
+    fn flags(&self, entry: u32) -> u32 {
+        self.templates.get(&entry).map_or(0, |t| t.flags)
+    }
+    fn is_bag(&self, entry: u32) -> bool {
+        // INVTYPE_BAG (quivers included).
+        self.templates.get(&entry).is_some_and(|t| t.inventory_type == 18)
+    }
+}

@@ -458,6 +458,24 @@ impl SpellMaps {
         self.chains.get(&spell).map_or(0, |n| n.rank)
     }
 
+    /** @brief `IsHighRankOfSpell`: `a` is a later rank in the same chain as `b`. */
+    pub fn is_high_rank_of(&self, a: u32, b: u32) -> bool {
+        let rank_b = self.rank(b);
+        let Some(mut node) = self.chains.get(&a).copied() else { return false };
+        if rank_b == 0 || node.rank <= rank_b {
+            return false;
+        }
+        loop {
+            if node.prev == b {
+                return true;
+            }
+            match self.chains.get(&node.prev) {
+                Some(n) => node = *n,
+                None => return false,
+            }
+        }
+    }
+
     /** @brief Skill line abilities of a spell, in C++ multimap order. */
     pub fn abilities_of_spell(&self, spell: u32) -> impl Iterator<Item = &SkillLineAbility> {
         self.abilities_by_spell.get(&spell).into_iter().flatten().map(|&i| &self.abilities[i])

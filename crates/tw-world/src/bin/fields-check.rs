@@ -4,7 +4,8 @@
  * the run's snapshot with `oracle.py restore`). Prints per field group how many players match, and the
  * fields that differ most often.
  *
- * Usage: fields-check <tables dir> [guid]   (with a guid: every differing field of that player)
+ * Usage: fields-check <tables dir> [guid | group name]
+ *   guid: every differing field of that player; group: the first players that differ in that group
  */
 
 use std::collections::{BTreeMap, HashMap};
@@ -56,6 +57,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let tables = PathBuf::from(&args[1]);
     let only: Option<u32> = args.get(2).and_then(|g| g.parse().ok());
+    let watch: Option<&str> = args.get(2).filter(|g| g.parse::<u32>().is_err()).map(String::as_str);
+    let mut watched = Vec::new();
     let home = PathBuf::from(std::env::var("HOME").unwrap());
     let dbc = home.join("tortoise-wow/server/data/dbc");
     let cnf = home.join(".config/tortoise-rs/my.cnf");
@@ -64,6 +67,8 @@ fn main() {
     let game = GameData::load(&dbc, &world).expect("game data");
     let pdata = PlayerData::load(&dbc, &world).expect("player data");
     let book_data = game.book();
+    let items = tw_world::item::ItemData::load(&world).expect("items");
+    let quests = tw_game::quest_log::load_quests(&world).expect("quests");
 
     let text = std::fs::read_to_string(tables.join("players.txt")).expect("players.txt");
     let mut players: Vec<(u32, HashMap<u32, u32>)> = Vec::new();
@@ -92,15 +97,22 @@ fn main() {
         }
         total += 1;
         let row = load_row(&chars, *guid).unwrap().unwrap();
-        let extra: u32 = cc
-            .exec_first("SELECT extraBonusTalentCount FROM characters WHERE guid = ?", (guid,))
+        let (extra, logout): (u32, i64) = cc
+            .exec_first("SELECT extraBonusTalentCount, logout_time FROM characters WHERE guid = ?", (guid,))
             .unwrap()
             .unwrap();
-        let book =
+        let mut book =
             SpellBook::load_from_db(&book_data, &mut cc, *guid, row.race, row.class, u32::from(row.level), extra)
                 .unwrap();
+        let log = tw_game::quest_log::QuestLog::load(&mut cc, *guid, &quests).unwrap();
+        for &s in &log.rewarded_spells {
+            book.learn_quest_rewarded_spell(&book_data, s);
+        }
         let mut f = build_fields(&row, &pdata);
+        tw_world::player::apply_quest_log(&mut f, &log);
         tw_world::player::apply_book(&mut f, &book);
+        let inv = tw_game::inventory::Inventory::load(&mut cc, *guid, &items, (tw_game::inventory::ORACLE_EPOCH - logout) as u32).unwrap();
+        tw_world::player::apply_inventory(&mut f, &inv);
         let mut bad_groups: BTreeMap<&str, bool> = BTreeMap::new();
         for i in 0..u32::from(unit::PLAYER_END) {
             let (a, b) = (cpp.get(&i).copied().unwrap_or(0), f.get(i as u16));
@@ -115,6 +127,11 @@ fn main() {
             }
         }
         all_equal += u32::from(bad_groups.values().all(|b| !b));
+        if let Some(w) = watch
+            && bad_groups.get(w) == Some(&true)
+        {
+            watched.push(*guid);
+        }
         for (g, bad) in bad_groups {
             let e = groups.entry(g).or_default();
             if bad { e.1 += 1 } else { e.0 += 1 }
@@ -129,6 +146,9 @@ fn main() {
     println!("most differing fields:");
     for (i, n) in top.iter().take(40) {
         println!("  {i:#06x} {:22} {n}", group(*i));
+    }
+    if let Some(w) = watch {
+        println!("players differing in {w}: {:?}", &watched[..watched.len().min(10)]);
     }
     println!("{all_equal}/{total} players with every field equal");
 }
