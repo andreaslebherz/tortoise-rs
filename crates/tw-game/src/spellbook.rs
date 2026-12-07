@@ -102,6 +102,8 @@ pub struct SpellBook {
     pub level: u32,
     pub in_world: bool,
     pub spells: HashMap<u32, PlayerSpell>,
+    /** @brief Iteration order of the C++ `m_spells` unordered_map (SMSG_INITIAL_SPELLS order). */
+    pub spell_order: tw_common::stdorder::UnorderedOrder,
     pub skills: [SkillSlot; PLAYER_MAX_SKILLS],
     /** @brief `mSkillStatus`: skill id -> (slot, state). */
     pub skill_status: BTreeMap<u32, (usize, u8)>,
@@ -154,6 +156,7 @@ impl SpellBook {
             level,
             in_world: false,
             spells: HashMap::new(),
+            spell_order: tw_common::stdorder::UnorderedOrder::new(),
             skills: [SkillSlot::default(); PLAYER_MAX_SKILLS],
             skill_status: BTreeMap::new(),
             forgotten_skills: BTreeMap::new(),
@@ -179,6 +182,28 @@ impl SpellBook {
     /** @brief `GetSkillMaxForLevel`. */
     pub fn skill_max_for_level(&self) -> u16 {
         (self.level * 5) as u16
+    }
+
+    /** @brief `m_spells[id] = s`. */
+    fn put(&mut self, id: u32, s: PlayerSpell) {
+        self.spell_order.insert(id);
+        self.spells.insert(id, s);
+    }
+
+    /** @brief `m_spells.erase(id)`. */
+    fn del(&mut self, id: &u32) {
+        self.spell_order.erase(*id);
+        self.spells.remove(id);
+    }
+
+    /** @brief Spells SMSG_INITIAL_SPELLS lists: active, not disabled, not removed, in `m_spells` order. */
+    pub fn initial_spells(&self) -> Vec<u32> {
+        self.spell_order
+            .keys()
+            .iter()
+            .copied()
+            .filter(|id| self.spells.get(id).is_some_and(|s| s.state != PLAYERSPELL_REMOVED && s.active && !s.disabled))
+            .collect()
     }
 
     /** @brief `HasSpell`: known, not removed, not disabled. */
@@ -457,7 +482,7 @@ impl SpellBook {
             if sp.state != PLAYERSPELL_REMOVED && sp.active == active && sp.dependent == dependent && sp.disabled == disabled {
                 if loading {
                     sp.state = PLAYERSPELL_UNCHANGED;
-                    self.spells.insert(id, sp);
+                    self.put(id, sp);
                 }
                 return false;
             }
@@ -475,7 +500,7 @@ impl SpellBook {
                 } else if sp.state != PLAYERSPELL_NEW {
                     sp.state = PLAYERSPELL_CHANGED;
                 }
-                self.spells.insert(id, sp);
+                self.put(id, sp);
                 if active && self.need_cast_at_learn(info) {
                     self.cast_on_self(data, id);
                 }
@@ -486,7 +511,7 @@ impl SpellBook {
                     sp.state = PLAYERSPELL_CHANGED;
                 }
                 sp.disabled = disabled;
-                self.spells.insert(id, sp);
+                self.put(id, sp);
                 if disabled {
                     return false;
                 }
@@ -494,18 +519,18 @@ impl SpellBook {
             } else {
                 match sp.state {
                     PLAYERSPELL_UNCHANGED => {
-                        self.spells.insert(id, sp);
+                        self.put(id, sp);
                         return false;
                     }
                     PLAYERSPELL_REMOVED => {
-                        self.spells.remove(&id);
+                        self.del(&id);
                         state = PLAYERSPELL_CHANGED;
                     }
                     _ => {
                         if loading && !dependent_set {
                             sp.state = PLAYERSPELL_UNCHANGED;
                         }
-                        self.spells.insert(id, sp);
+                        self.put(id, sp);
                         return false;
                     }
                 }
@@ -556,11 +581,11 @@ impl SpellBook {
                             ps.disabled = false;
                             ps.state = PLAYERSPELL_CHANGED;
                         }
-                        self.spells.insert(other, ps);
+                        self.put(other, ps);
                     }
                 }
             }
-            self.spells.insert(id, new);
+            self.put(id, new);
             if new.disabled {
                 return false;
             }
@@ -642,12 +667,12 @@ impl SpellBook {
             if cur.state != PLAYERSPELL_NEW {
                 cur.state = PLAYERSPELL_CHANGED;
             }
-            self.spells.insert(id, cur);
+            self.put(id, cur);
         } else if cur.state == PLAYERSPELL_NEW {
-            self.spells.remove(&id);
+            self.del(&id);
         } else {
             cur.state = PLAYERSPELL_REMOVED;
-            self.spells.insert(id, cur);
+            self.put(id, cur);
         }
         // RemoveAurasDueToSpell; pet auras go with the pet system.
         self.casts.push(AuraOp::Remove(id));
@@ -679,7 +704,7 @@ impl SpellBook {
                     if p.state != PLAYERSPELL_NEW {
                         p.state = PLAYERSPELL_CHANGED;
                     }
-                    self.spells.insert(prev, p);
+                    self.put(prev, p);
                 }
                 if cur_active && !p.active && learn_low_rank {
                     self.add_spell(data, prev, true, false, p.dependent, p.disabled);
@@ -817,8 +842,8 @@ impl SpellBook {
             c.exec("SELECT spell, active, disabled FROM character_spell WHERE guid = ?", (guid,)).map_err(e)?;
         let mut book = SpellBook::new(race, class, level);
         book.extra_bonus_talent_count = extra_bonus_talents;
-        // libstdc++ unordered_map order of the loaded skills matched ascending order for all 300 test logins.
-        book.load(data, &skills, &forgotten, &spells, |ids| ids.to_vec());
+        // UpdateSkillTrainedSpells runs over the loaded skills in libstdc++ unordered_map order.
+        book.load(data, &skills, &forgotten, &spells, tw_common::stdorder::unordered_map_order);
         Ok(book)
     }
 
@@ -847,7 +872,7 @@ impl SpellBook {
             c.exec("SELECT skill, value FROM character_forgotten_skills WHERE guid = ?", (guid,)).map_err(e)?;
         let mut book = SpellBook::new(race, class, level);
         book.extra_bonus_talent_count = extra_bonus_talents;
-        book.load_skills_phase(data, &skills, &forgotten, |ids| ids.to_vec());
+        book.load_skills_phase(data, &skills, &forgotten, tw_common::stdorder::unordered_map_order);
         Ok(book)
     }
 

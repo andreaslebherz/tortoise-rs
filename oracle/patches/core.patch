@@ -754,7 +754,7 @@ index b17551f..f817425 100644
  struct FactionEntry;
  
 diff --git a/src/game/Objects/Player.cpp b/src/game/Objects/Player.cpp
-index afe4212..97174db 100644
+index afe4212..4622ea0 100644
 --- a/src/game/Objects/Player.cpp
 +++ b/src/game/Objects/Player.cpp
 @@ -25,6 +25,7 @@
@@ -765,7 +765,17 @@ index afe4212..97174db 100644
  #include "Language.h"
  #include "Database/DatabaseEnv.h"
  #include "Log.h"
-@@ -17260,6 +17261,7 @@ bool Player::LoadFromDB(ObjectGuid guid, SqlQueryHolder *holder)
+@@ -8830,7 +8831,8 @@ void Player::ApplyEquipSpell(SpellEntry const* spellInfo, Item* item, bool apply
+ 
+         DEBUG_LOG("WORLD: cast %s Equip spellId - %i", (item ? "item" : "itemset"), spellInfo->Id);
+ 
+-        CastSpell(this, spellInfo, true, item);
++        SpellCastResult const equipResult = CastSpell(this, spellInfo, true, item);
++        OracleDump::OnCastFailed(this, spellInfo->Id, 1000 + uint32(equipResult));
+     }
+     else
+     {
+@@ -17260,6 +17262,7 @@ bool Player::LoadFromDB(ObjectGuid guid, SqlQueryHolder *holder)
      AwardTitle(fields[59].GetBool() ? GetRace() : -GetRace());
      SetByteValue(PLAYER_BYTES_3, 2, GetActiveTitle()); // set active title on logon   
  
@@ -808,15 +818,17 @@ index c19eede..c2eb660 100644
          BuildPacket(&data, &itr, hasTransport);
 diff --git a/src/game/OracleDump.cpp b/src/game/OracleDump.cpp
 new file mode 100644
-index 0000000..ede61e5
+index 0000000..5b291c9
 --- /dev/null
 +++ b/src/game/OracleDump.cpp
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,180 @@
 +#include "OracleDump.h"
 +#include "Spells/SpellMgr.h"
 +#include "Spells/SpellEntry.h"
 +#include "Log.h"
 +#include "Objects/Player.h"
++#include "WorldSession.h"
++#include "Spells/SpellAuras.h"
 +#include "Database/DBCStores.h"
 +
 +#include <algorithm>
@@ -945,6 +957,20 @@ index 0000000..ede61e5
 +            out += "S " + std::to_string(s.first) + " " + std::to_string(int(s.second.state)) + " "
 +                + std::to_string(int(s.second.active)) + " " + std::to_string(int(s.second.dependent)) + " "
 +                + std::to_string(int(s.second.disabled)) + "\n";
++        for (auto const& h : player->GetSpellAuraHolderMap())
++        {
++            SpellAuraHolder const* holder = h.second;
++            out += "A " + std::to_string(h.first) + " " + std::to_string(holder->GetCasterGuid().GetCounter()) + " "
++                + std::to_string(holder->GetCastItemGuid().GetCounter()) + " " + std::to_string(holder->GetStackAmount()) + " "
++                + std::to_string(int(holder->GetAuraSlot())) + " " + std::to_string(holder->GetAuraDuration()) + " "
++                + std::to_string(holder->GetAuraMaxDuration()) + " " + std::to_string(int(holder->IsPassive()));
++            for (int i = 0; i < MAX_EFFECT_INDEX; ++i)
++                if (Aura const* a = holder->GetAuraByEffectIndex(SpellEffectIndex(i)))
++                    out += " | " + std::to_string(i) + " " + std::to_string(int(a->GetModifier()->m_auraname)) + " "
++                        + std::to_string(a->GetModifier()->m_amount) + " " + std::to_string(a->GetModifier()->m_miscvalue) + " "
++                        + std::to_string(a->GetModifier()->periodictime);
++            out += "\n";
++        }
 +        out += "F";
 +        for (uint16 i = 0; i < player->GetValuesCount(); ++i)
 +            if (uint32 v = player->GetUInt32Value(i))
@@ -958,12 +984,30 @@ index 0000000..ede61e5
 +        }
 +    }
 +}
++
++namespace OracleDump
++{
++    void OnCastFailed(WorldObject const* caster, uint32 spellId, uint32 result)
++    {
++        if (g_dir.empty() || !caster || !caster->IsPlayer())
++            return;
++        Player const* p = static_cast<Player const*>(caster);
++        if (!p->GetSession() || !p->GetSession()->PlayerLoading())
++            return;
++        std::lock_guard<std::mutex> lock(g_playerLock);
++        if (std::FILE* f = std::fopen((g_dir + "/casts_failed.txt").c_str(), "a"))
++        {
++            std::fprintf(f, "X %u %u %u\n", p->GetGUIDLow(), spellId, result);
++            std::fclose(f);
++        }
++    }
++}
 diff --git a/src/game/OracleDump.h b/src/game/OracleDump.h
 new file mode 100644
-index 0000000..6efcf48
+index 0000000..3cc2c0b
 --- /dev/null
 +++ b/src/game/OracleDump.h
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,22 @@
 +#pragma once
 +
 +#include <string>
@@ -982,7 +1026,38 @@ index 0000000..6efcf48
 +     * "S id state active dependent disabled" per spellbook entry (sorted by id), "F index=value" non-zero fields.
 +     */
 +    void OnPlayerLoaded(class Player const* player);
++
++    /** @brief Appends "X caster spell result" to casts_failed.txt for casts by a player whose login is loading. */
++    void OnCastFailed(class WorldObject const* caster, uint32 spellId, uint32 result);
 +}
+diff --git a/src/game/Spells/Spell.cpp b/src/game/Spells/Spell.cpp
+index 98fcb6b..c71bf5c 100644
+--- a/src/game/Spells/Spell.cpp
++++ b/src/game/Spells/Spell.cpp
+@@ -21,6 +21,7 @@
+  */
+ 
+ #include "Spell.h"
++#include "OracleDump.h"
+ #include "Database/DatabaseEnv.h"
+ #include "WorldPacket.h"
+ #include "WorldSession.h"
+@@ -3553,6 +3554,7 @@ SpellCastResult Spell::prepare(Aura* triggeredByAura, uint32 chance)
+         }
+         if (sObjectMgr.IsSpellDisabled(m_spellInfo->Id))
+         {
++            OracleDump::OnCastFailed(m_caster, m_spellInfo->Id, uint32(SPELL_FAILED_SPELL_UNAVAILABLE));
+             SendCastResult(SPELL_FAILED_SPELL_UNAVAILABLE);
+             finish(false);
+             return SPELL_FAILED_SPELL_UNAVAILABLE;
+@@ -3574,6 +3576,7 @@ SpellCastResult Spell::prepare(Aura* triggeredByAura, uint32 chance)
+                 if (!IsAutoRepeat() || !IsAcceptableAutorepeatError(result))
+                 {
+                     DEBUG_FILTER_LOG(LOG_FILTER_SPELL_CAST, "Spell %u failed for reason 0x%x (target %u)", m_spellInfo->Id, result, pTarget ? pTarget->GetGUIDLow() : 0);
++                    OracleDump::OnCastFailed(m_caster, m_spellInfo->Id, uint32(result));
+                     SendCastResult(result);
+                     //SendInterrupted(0);
+                     finish(false);
 diff --git a/src/game/World.cpp b/src/game/World.cpp
 index 6fa31ff..8eda0b5 100644
 --- a/src/game/World.cpp

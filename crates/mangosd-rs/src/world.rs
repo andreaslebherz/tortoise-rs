@@ -85,6 +85,8 @@ pub struct World {
     items: tw_world::item::ItemData,
     factions: tw_world::reputation::Factions,
     builtin_channels: Vec<BuiltinChannel>,
+    game: tw_game::data::GameData,
+    quests: std::collections::HashMap<u32, tw_game::quest_log::QuestInfo>,
     /** @brief Chat channels by name. */
     channels: BTreeMap<String, Channel>,
 }
@@ -100,6 +102,8 @@ pub struct Setup {
     pub items: tw_world::item::ItemData,
     pub factions: tw_world::reputation::Factions,
     pub builtin_channels: Vec<BuiltinChannel>,
+    pub game: tw_game::data::GameData,
+    pub quests: std::collections::HashMap<u32, tw_game::quest_log::QuestInfo>,
 }
 
 impl World {
@@ -117,6 +121,8 @@ impl World {
             gameobjects: setup.gameobjects,
             items: setup.items,
             factions: setup.factions,
+            game: setup.game,
+            quests: setup.quests,
             builtin_channels: setup.builtin_channels,
             channels: BTreeMap::new(),
         }
@@ -411,19 +417,30 @@ impl World {
         let row = login::load_login_row(&self.chars, low)
             .map_err(err)?
             .ok_or("no position")?;
-        let player_row = player::load_row(&self.chars, low)
-            .map_err(err)?
-            .ok_or("no character row")?;
-        let fields = player::build_fields(&player_row, &self.player_data);
+        // Player::LoadFromDB: spell book, skills, auras, items, stats; the aura code's packets
+        // (proficiencies, spell modifiers, aura durations) go out first, as C++ sends them while loading.
+        let loaded = {
+            let ld = tw_world::login_state::LoginData {
+                game: &self.game,
+                player: &self.player_data,
+                items: &self.items,
+                quests: &self.quests,
+            };
+            let mut conn = self.chars.get_conn().map_err(err)?;
+            tw_world::login_state::LoadedPlayer::load(&ld, &self.chars, &mut conn, low, unix_now())?
+        };
+        let fields = loaded.fields.clone();
         let tutorials = login::load_tutorials(&self.chars, account).map_err(err)?;
         let rewarded = queries::rewarded_quests(&self.chars, low).map_err(err)?;
-        let mut out = vec![login::verify_world(&row), login::account_data_times()];
+        let mut out: Vec<Packet> =
+            loaded.auras.packets.iter().map(|(opcode, body)| Packet::new(*opcode, body.clone())).collect();
+        out.extend([login::verify_world(&row), login::account_data_times()]);
         out.extend(login::motd(&self.motd));
         out.extend([
             login::rest_start(),
             login::bind_point(&row),
             login::tutorial_flags(&tutorials),
-            login::initial_spells(&login::load_spells(&self.chars, low).map_err(err)?),
+            login::initial_spells(&loaded.book.initial_spells()),
             login::action_buttons(&login::load_actions(&self.chars, low).map_err(err)?),
             tw_world::reputation::initialize_factions(&self.factions.initial_list(
                 owned.race,

@@ -128,6 +128,12 @@ pub struct UnitAuras {
     pub known_spells: Vec<u32>,
     /** @brief Druids return to mana when a form ends. */
     pub class_is_druid: bool,
+    /** @brief Packets the aura code sends to its own player, in order (opcode, payload): proficiencies,
+     * spell modifier totals, aura durations. */
+    pub packets: Vec<(u16, Vec<u8>)>,
+    /** @brief Weapon and armor proficiency masks (SPELL_EFFECT_PROFICIENCY). */
+    pub weapon_proficiency: u32,
+    pub armor_proficiency: u32,
     /** @brief Set by SPELL_EFFECT_PARRY, BLOCK and DUAL_WIELD of casts on this unit. */
     pub can_parry: bool,
     pub can_block: bool,
@@ -171,6 +177,9 @@ impl UnitAuras {
             delayed: Vec::new(),
             power_type: 0,
             alive: true,
+            packets: Vec::new(),
+            weapon_proficiency: 0,
+            armor_proficiency: 0,
             can_parry: false,
             can_block: false,
             can_dual_wield: false,
@@ -379,6 +388,22 @@ impl UnitAuras {
                     SPELL_EFFECT_PARRY => self.can_parry = true,
                     SPELL_EFFECT_BLOCK => self.can_block = true,
                     SPELL_EFFECT_DUAL_WIELD => self.can_dual_wield = true,
+                    SPELL_EFFECT_PROFICIENCY => {
+                        let sub = s.equipped_item_sub_class_mask as u32;
+                        let target = match s.equipped_item_class {
+                            2 => Some((2u8, &mut self.weapon_proficiency)),
+                            4 => Some((4u8, &mut self.armor_proficiency)),
+                            _ => None,
+                        };
+                        if let Some((class, mask)) = target
+                            && *mask & sub == 0
+                        {
+                            *mask |= sub;
+                            let mut b = vec![class];
+                            b.extend_from_slice(&mask.to_le_bytes());
+                            self.packets.push((0x127, b));
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -738,6 +763,12 @@ impl UnitAuras {
             let (li, lb) = (slot / 4, (slot % 4) * 8);
             self.field_levels[li] = (self.field_levels[li] & !(0xFF << lb)) | (level << lb);
             self.update_application(idx);
+            let h = &self.holders[idx];
+            if !h.passive && self.is_player {
+                let mut b = vec![h.slot];
+                b.extend_from_slice(&(h.duration as u32).to_le_bytes());
+                self.packets.push((0x137, b));
+            }
         }
         // Seals set the judgement aura state.
         if s.spell_family_name == crate::defines::family::SPELLFAMILY_PALADIN
@@ -758,6 +789,28 @@ impl UnitAuras {
         let (i, b) = (slot / 4, (slot % 4) * 8);
         let v = if count <= 255 { count.wrapping_sub(1) as u8 } else { 254 };
         self.field_applications[i] = (self.field_applications[i] & !(0xFF << b)) | (u32::from(v) << b);
+    }
+
+    /** @brief `Player::SendSpellMod`: per family bit of the mod, the total of that op and kind on the bit. */
+    fn send_spell_mod(&mut self, m: &SpellMod) {
+        if !self.is_player {
+            return;
+        }
+        let opcode = if m.kind == SPELL_AURA_ADD_FLAT_MODIFIER { 0x266 } else { 0x267 };
+        for eff in 0..64u32 {
+            let bit = 1u64 << eff;
+            if m.mask & bit == 0 {
+                continue;
+            }
+            let val: i32 = self.spell_mods[m.op as usize]
+                .iter()
+                .filter(|x| x.kind == m.kind && x.mask & bit != 0)
+                .map(|x| x.value)
+                .fold(0i32, i32::wrapping_add);
+            let mut b = vec![eff as u8, m.op as u8];
+            b.extend_from_slice(&val.to_le_bytes());
+            self.packets.push((opcode, b));
+        }
     }
 
     /** @brief `RemoveSpellAuraHolder`: modifiers off, slot cleared, holder gone. */
@@ -838,11 +891,13 @@ impl UnitAuras {
                             serial: self.serial(),
                         };
                         self.spell_mods[m.op as usize].push(m);
+                        self.send_spell_mod(&m);
                         if let Some(aa) = self.holders[idx].auras[i].as_mut() {
                             aa.spell_mod = Some(m);
                         }
                     } else if let Some(m) = a.spell_mod {
                         self.spell_mods[m.op as usize].retain(|x| x.serial != m.serial);
+                        self.send_spell_mod(&m);
                         if let Some(aa) = self.holders[idx].auras[i].as_mut() {
                             aa.spell_mod = None;
                         }

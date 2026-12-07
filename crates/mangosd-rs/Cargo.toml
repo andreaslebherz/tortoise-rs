@@ -14,4 +14,5 @@ tw-common = { path = "../tw-common" }
 tw-kernel = { path = "../tw-kernel" }
 tw-db = { path = "../tw-db" }
 tw-proto = { path = "../tw-proto" }
+tw-game = { path = "../tw-game" }
 tw-world = { path = "../tw-world" }

@@ -13,7 +13,7 @@ use tw_kernel::fields::{NoRewrite, Viewer};
 use tw_proto::Packet;
 use tw_proto::update::update_payload;
 use tw_proto::update_block::{Block, Payload};
-use tw_world::player::{PlayerData, build_fields, load_row};
+use tw_world::player::PlayerData;
 
 /** @brief Field name for an index: the nearest constant at or below it (`UNIT_FIELD_STAT0+2`). */
 fn group(index: usize) -> &'static str {
@@ -89,11 +89,18 @@ fn main() {
     };
     let data_dir =
         PathBuf::from(std::env::var("HOME").expect("HOME")).join("tortoise-wow/server/data/dbc");
-    let data = PlayerData::load(&data_dir, &pool("twrs_world")).expect("player data");
-    let row = load_row(&pool("twrs_char"), guid)
-        .expect("query")
-        .expect("no such character");
-    let ours: BTreeMap<usize, u32> = build_fields(&row, &data)
+    let world = pool("twrs_world");
+    let chars = pool("twrs_char");
+    let data = PlayerData::load(&data_dir, &world).expect("player data");
+    let game = tw_game::data::GameData::load(&data_dir, &world).expect("game data");
+    let items = tw_world::item::ItemData::load(&world).expect("items");
+    let quests = tw_game::quest_log::load_quests(&world).expect("quests");
+    let ld = tw_world::login_state::LoginData { game: &game, player: &data, items: &items, quests: &quests };
+    let mut conn = chars.get_conn().expect("conn");
+    let loaded = tw_world::login_state::LoadedPlayer::load(&ld, &chars, &mut conn, guid, std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64))
+        .expect("load");
+    let ours: BTreeMap<usize, u32> = loaded.fields
         .create_values(
             Viewer {
                 is_self: true,

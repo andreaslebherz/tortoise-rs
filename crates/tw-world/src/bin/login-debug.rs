@@ -30,6 +30,11 @@ fn main() {
     let p = LoadedPlayer::load(&d, &chars, &mut c, guid, ORACLE_NOW).unwrap();
     println!("skill casts {} of {}: {:?}", p.book.skill_casts, p.book.casts.len(), p.book.casts);
     println!("delayed: {:?}", p.auras.delayed);
+    println!("INIT {:?}", p.book.initial_spells());
+    for (op, b) in &p.auras.packets {
+        let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
+        println!("PKT {op:04x} {hex}");
+    }
     for l in p.aura_lines() {
         println!("{l}");
     }

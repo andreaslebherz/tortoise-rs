@@ -491,6 +491,7 @@ dependencies = [
  "tw-auth",
  "tw-common",
  "tw-db",
+ "tw-game",
  "tw-kernel",
  "tw-proto",
  "tw-world",
@@ -920,6 +921,7 @@ dependencies = [
 name = "tw-game"
 version = "0.1.0"
 dependencies = [
+ "tw-common",
  "tw-data",
  "tw-db",
 ]

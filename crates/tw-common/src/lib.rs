@@ -4,5 +4,6 @@
 
 pub mod config;
 pub mod rng;
+pub mod stdorder;
 
 pub use config::Config;

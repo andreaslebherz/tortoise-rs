@@ -98,6 +98,10 @@ fn main() {
         .unwrap_or_else(|e| fail(format!("cannot load items: {e}")));
     let factions = tw_world::reputation::Factions::load(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load factions: {e}")));
+    let game = tw_game::data::GameData::load(&dbc_dir, &world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load spells: {e}")));
+    let quests = tw_game::quest_log::load_quests(&world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load quests: {e}")));
     let builtin_channels = load_channels(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load chat channels: {e}")));
 
@@ -122,6 +126,8 @@ fn main() {
         items,
         factions,
         builtin_channels,
+        game,
+        quests,
     })
     .run(&events_rx);
 }

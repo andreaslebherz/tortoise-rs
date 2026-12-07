@@ -9,5 +9,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+tw-common = { path = "../tw-common" }
 tw-data = { path = "../tw-data" }
 tw-db = { path = "../tw-db" }
