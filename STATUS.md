@@ -8,7 +8,7 @@ Rules: never touch `~/tortoise-wow/server` or the live `tw_*` DBs; C++ changes o
 
 | | State | Next step |
 |---|---|---|
-| M0 deterministic oracle | 7 fixes in. World state deterministic: fb1=fb2 (1000 bots, 1200 ticks), fc1=fc2 (0 bots), fa0=fb1 over 300 ticks ~1 h apart, fa0=fa1,2,4,6 loaded. Remaining: packet ORDER only, fa3/fa5 (identical to each other) differ from fa0 at tick 82, account 33, 2 packets. Running: m0-pa0..pa10, ORACLE_NOTE_ACCOUNT=33 --dump 33 (U backtrace before each UpdateData send; non-update packets have no U line) | find the swapped pair; if not update packets, add backtrace note in DeterministicTrace::OnPacketSent for the dump account; fix order; then gate |
+| M0 deterministic oracle | 8 fixes in; last: active-object visibility in GUID order (Map::ActiveNonPlayersInOrder). Running (bg): build20 then ga0 vs ga1..8 loaded, gb1/gb2 1200 ticks, gc1/gc2 10 bots | if identical: export patches, gate report (devlog results table, plan page edit_version, STATUS M0 done), git push; else hunt again |
 | M0b client recorder | not started | record inbound packets of real sessions with tick numbers, replay them into headless sessions |
 | M1 realmd-rs | code complete; 200 C++ SRP6 vectors match; auth-probe login/realm list/reconnect OK on `twrs_logon` | gate needs the real client: ask user to allow swapping live realmd for `realmd-rs -c server/etc/realmd.conf` for a test login |
 | M2 protocol | opcodes (826), header crypt, framing; `world-probe` passes against the C++ oracle: realmd-rs login, encrypted world auth (build 5875 on the world socket), Turtle char create (+challengeMask u32), enter world, 321 packets/27 kinds in 8 s | packet capture + typed packet round-trips need the M0b recorder |

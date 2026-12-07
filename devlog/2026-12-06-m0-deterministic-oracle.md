@@ -97,3 +97,8 @@ one of these bugs was "iterate a container whose order is not part of the data".
    Found with a field dump of every entity at first sight (health 0 vs 3016) and a backtrace on every
    respawn-time write for that GUID. Lesson: a static singleton built before `main` configures anything
    is a time leak waiting to happen; in Rust there are no life-before-main singletons, the clock is passed in.
+6. **Visibility create order**: the last packet-order leak. When a player's view is refreshed, the server
+   adds create blocks for "active" objects (ones that keep grids loaded) by walking `m_activeNonPlayers`,
+   a `std::set<WorldObject*>` - address order again. Deterministic mode walks it in GUID order. Found with
+   the same backtrace-per-packet tool, then a byte diff of the decompressed 17 KB packet (same 62 blocks,
+   different order).

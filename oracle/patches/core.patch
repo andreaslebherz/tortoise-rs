@@ -364,7 +364,7 @@ index 9485e56..f762eeb 100644
  
      sObjectMgr.SetSavedVariable(VAR_PERM_1, permutation[0], true);
 diff --git a/src/game/Maps/Map.cpp b/src/game/Maps/Map.cpp
-index 31337e6..fa41f26 100644
+index 31337e6..e5bdee0 100644
 --- a/src/game/Maps/Map.cpp
 +++ b/src/game/Maps/Map.cpp
 @@ -19,6 +19,7 @@
@@ -429,7 +429,37 @@ index 31337e6..fa41f26 100644
          {
              start = std::chrono::high_resolution_clock::now();
              UpdateSessionsMovementAndSpellsIfNeeded();
-@@ -2880,6 +2908,8 @@ void Map::SendObjectUpdates()
+@@ -1644,10 +1672,19 @@ void Map::UpdateActiveObjectVisibility(Player *player)
+         data.Send(player->GetSession());
+ }
+ 
++std::vector<WorldObject*> Map::ActiveNonPlayersInOrder() const
++{
++    std::vector<WorldObject*> ordered(m_activeNonPlayers.begin(), m_activeNonPlayers.end());
++    // The set is ordered by address; create blocks would follow it into the packet.
++    if (Determinism::Enabled())
++        std::sort(ordered.begin(), ordered.end(), [](WorldObject const* a, WorldObject const* b) { return a->GetObjectGuid() < b->GetObjectGuid(); });
++    return ordered;
++}
++
+ // Not compressed
+ void Map::UpdateActiveObjectVisibility(Player* player, ObjectGuidSet& visibleGuids)
+ {
+-    for (const auto obj : m_activeNonPlayers)
++    for (const auto obj : ActiveNonPlayersInOrder())
+     {
+         if (obj->IsInWorld())
+         {
+@@ -1660,7 +1697,7 @@ void Map::UpdateActiveObjectVisibility(Player* player, ObjectGuidSet& visibleGui
+ // Support for compressed data packet
+ void Map::UpdateActiveObjectVisibility(Player *player, ObjectGuidSet &visibleGuids, UpdateData &data, std::set<WorldObject*> &visibleNow)
+ {
+-    for (const auto obj : m_activeNonPlayers)
++    for (const auto obj : ActiveNonPlayersInOrder())
+     {
+         if (obj->IsInWorld())
+         {
+@@ -2880,6 +2917,8 @@ void Map::SendObjectUpdates()
      t.reserve(i_objectsToClientUpdate.size()); //t will not contain end!
      for (auto it = i_objectsToClientUpdate.begin(); it != i_objectsToClientUpdate.end(); it++)
          t.push_back(it);
@@ -438,7 +468,7 @@ index 31337e6..fa41f26 100644
      std::atomic<int> ait(0);
      uint32 timeout = sWorld.getConfig(CONFIG_UINT32_MAP_OBJECTSUPDATE_TIMEOUT);
      auto f = [&t, &ait, beginTime=now, timeout](){
-@@ -2893,8 +2923,7 @@ void Map::SendObjectUpdates()
+@@ -2893,8 +2932,7 @@ void Map::SendObjectUpdates()
              it = ait++;
          }
  
@@ -448,7 +478,7 @@ index 31337e6..fa41f26 100644
      };
      std::future<void> job;
      if (m_objectThreads)
-@@ -2950,6 +2979,8 @@ void Map::UpdateVisibilityForRelocations()
+@@ -2950,6 +2988,8 @@ void Map::UpdateVisibilityForRelocations()
      t.reserve(i_unitsRelocated.size());
      for (auto it = i_unitsRelocated.begin(); it != i_unitsRelocated.end(); it++)
          t.emplace_back(it);
@@ -458,10 +488,19 @@ index 31337e6..fa41f26 100644
      uint32 timeout = sWorld.getConfig(CONFIG_UINT32_MAP_VISIBILITYUPDATE_TIMEOUT);
      auto f = [&t, &ait, beginTime=now, timeout](){
 diff --git a/src/game/Maps/Map.h b/src/game/Maps/Map.h
-index baefce3..2511c8e 100644
+index baefce3..d56957d 100644
 --- a/src/game/Maps/Map.h
 +++ b/src/game/Maps/Map.h
-@@ -547,6 +547,14 @@ class Map : public GridRefManager<NGridType>
+@@ -458,6 +458,8 @@ class Map : public GridRefManager<NGridType>
+         void UpdateActiveObjectVisibility(Player *player);
+         void UpdateActiveObjectVisibility(Player *player, ObjectGuidSet &visibleGuids);
+         void UpdateActiveObjectVisibility(Player *player, ObjectGuidSet &visibleGuids, UpdateData &data, std::set<WorldObject*> &visibleNow);
++        /** @brief Active non-player objects; in deterministic mode in GUID order instead of address order. */
++        std::vector<WorldObject*> ActiveNonPlayersInOrder() const;
+ 
+         void resetMarkedCells() { marked_cells.reset(); }
+         bool isCellMarked(uint32 pCellId) { return marked_cells.test(pCellId); }
+@@ -547,6 +549,14 @@ class Map : public GridRefManager<NGridType>
              std::shared_lock<std::shared_mutex> lock(m_objectsStore_lock);
              return m_objectsStore.find<T>(guid, (T*)nullptr);
          }
