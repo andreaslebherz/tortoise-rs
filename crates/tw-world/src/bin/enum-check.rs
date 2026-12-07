@@ -33,10 +33,12 @@ fn main() -> ExitCode {
     let theirs = capture
         .lines()
         .filter_map(|l| l.split_once(' ').map(|(_, rest)| rest))
-        .find_map(|rest| {
+        .filter_map(|rest| {
             rest.strip_prefix("003b ")
                 .or_else(|| (rest == "003b").then_some(""))
         })
+        // The last list reflects the characters as they are now (the probe may have created one).
+        .last()
         .expect("no SMSG_CHAR_ENUM in capture");
     let ours_hex: String = ours.body.iter().map(|b| format!("{b:02x}")).collect();
     if ours_hex == theirs {
