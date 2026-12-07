@@ -302,7 +302,6 @@ impl MovementBlock {
             {
                 spline.write(w);
             }
-            }
         } else if self.flags & flag::HAS_POSITION != 0 {
             for v in self.position.unwrap_or_default() {
                 w.f32(v);
