@@ -41,6 +41,16 @@ pub struct PlayerData {
 }
 
 impl PlayerData {
+    /** @brief XP needed for the next level (`player_xp_for_level`). */
+    pub fn xp_for_level(&self, level: u32) -> u32 {
+        self.xp_for_level.get(&level).copied().unwrap_or(0)
+    }
+
+    /** @brief ChrClasses power type. */
+    pub fn class_power_type(&self, class: u8) -> u8 {
+        self.classes.get(&u32::from(class)).copied().unwrap_or(0)
+    }
+
     /** @brief Loads ChrRaces, ChrClasses, CreatureDisplayInfo, CreatureModelData and two world tables. */
     pub fn load(dbc_dir: &Path, world: &Pool) -> Result<Self, String> {
         let open = |name: &str| {

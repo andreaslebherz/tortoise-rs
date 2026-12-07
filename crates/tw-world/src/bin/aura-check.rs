@@ -14,6 +14,11 @@ use tw_game::data::GameData;
 use tw_world::item::ItemData;
 use tw_world::login_state::{LoadedPlayer, LoginData, ORACLE_NOW};
 
+/** @brief The server's DBC directory. */
+fn dbc_dir() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap()).join("tortoise-wow/server/data/dbc")
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let tables = PathBuf::from(&args[1]);
@@ -26,7 +31,8 @@ fn main() {
     let game = GameData::load(&dbc, &world).expect("game data");
     let items = ItemData::load(&world).expect("items");
     let quests = tw_game::quest_log::load_quests(&world).expect("quests");
-    let d = LoginData { game: &game, items: &items, quests: &quests };
+    let pdata = tw_world::player::PlayerData::load(&dbc_dir(), &world).expect("player data");
+    let d = LoginData { game: &game, player: &pdata, items: &items, quests: &quests };
 
     let text = std::fs::read_to_string(tables.join("players.txt")).expect("players.txt");
     let mut players: Vec<(u32, Vec<String>)> = Vec::new();

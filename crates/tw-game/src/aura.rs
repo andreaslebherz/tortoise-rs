@@ -92,6 +92,8 @@ pub struct SpellMod {
 /** @brief What a modifier change asks the stat system (and others) to do. */
 #[derive(Clone, Debug, PartialEq)]
 pub struct AuraEvent {
+    /** @brief The holder's serial (identifies the aura across apply and remove). */
+    pub serial: u64,
     pub apply: bool,
     pub spell: u32,
     pub aura: Aura,
@@ -124,6 +126,10 @@ pub struct UnitAuras {
     pub known_spells: Vec<u32>,
     /** @brief Druids return to mana when a form ends. */
     pub class_is_druid: bool,
+    /** @brief Set by SPELL_EFFECT_PARRY, BLOCK and DUAL_WIELD of casts on this unit. */
+    pub can_parry: bool,
+    pub can_block: bool,
+    pub can_dual_wield: bool,
     /** @brief False for a ghost (a GHOST aura loaded); explicit-target casts then fail CheckCast. */
     pub alive: bool,
     /** @brief The unit's power type (UNIT_FIELD_BYTES_0 byte 3); regen auras pick their tick from it. */
@@ -163,6 +169,9 @@ impl UnitAuras {
             delayed: Vec::new(),
             power_type: 0,
             alive: true,
+            can_parry: false,
+            can_block: false,
+            can_dual_wield: false,
             form: 0,
             class_is_druid: false,
             known_spells: Vec::new(),
@@ -361,6 +370,16 @@ impl UnitAuras {
             return;
         }
         let mask = self_effect_mask(s);
+        for i in 0..MAX_EFFECT_INDEX {
+            if mask & (1 << i) != 0 && self.is_player {
+                match s.effect[i] {
+                    SPELL_EFFECT_PARRY => self.can_parry = true,
+                    SPELL_EFFECT_BLOCK => self.can_block = true,
+                    SPELL_EFFECT_DUAL_WIELD => self.can_dual_wield = true,
+                    _ => {}
+                }
+            }
+        }
         let applies = (0..MAX_EFFECT_INDEX)
             .any(|i| mask & (1 << i) != 0 && is_effect_applies_aura(s.effect[i]) && s.effect_apply_aura_name[i] != 0);
         if !applies {
@@ -781,14 +800,14 @@ impl UnitAuras {
                             aa.spell_mod = None;
                         }
                     }
-                    self.events.push(AuraEvent { apply, spell, aura: a.clone(), cast_item: item });
+                    self.events.push(AuraEvent { serial, apply, spell, aura: a.clone(), cast_item: item });
                     // Spell mods with charges keep their original value (no reapply).
                     if s.proc_charges == 0 {
                         self.reapply_affected_passives(data, spell, i);
                     }
                 }
                 SPELL_AURA_MOD_SHAPESHIFT => {
-                    self.events.push(AuraEvent { apply, spell, aura: a.clone(), cast_item: item });
+                    self.events.push(AuraEvent { serial, apply, spell, aura: a.clone(), cast_item: item });
                     self.shapeshift(data, serial, a.misc as u32, apply);
                 }
                 _ => {
@@ -811,7 +830,7 @@ impl UnitAuras {
                             }
                         }
                     }
-                    self.events.push(AuraEvent { apply, spell, aura: a, cast_item: item })
+                    self.events.push(AuraEvent { serial, apply, spell, aura: a, cast_item: item })
                 }
             }
         }

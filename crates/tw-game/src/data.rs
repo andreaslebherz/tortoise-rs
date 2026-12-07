@@ -50,6 +50,10 @@ pub struct GameData {
     pub skill_tiers: HashSet<u32>,
     pub enchantments: HashMap<u32, Enchantment>,
     pub item_sets: HashMap<u32, ItemSet>,
+    /** @brief `player_levelstats`: (race, class, level) -> str, agi, sta, int, spi. */
+    pub level_stats: HashMap<(u8, u8, u32), [u32; 5]>,
+    /** @brief `player_classlevelstats`: (class, level) -> base health, base mana. */
+    pub class_level_stats: HashMap<(u8, u32), (u32, u32)>,
     /** @brief SpellShapeshiftForm.dbc flags1 per form. */
     pub shapeshift_flags: HashMap<u32, u32>,
 }
@@ -94,6 +98,14 @@ impl GameData {
                 (sets.u32(r, 0), e)
             })
             .collect();
+        let rows: Vec<(u8, u8, u32, u32, u32, u32, u32, u32)> = c
+            .query("SELECT race, class, level, str, agi, sta, inte, spi FROM player_levelstats")
+            .map_err(|e| e.to_string())?;
+        let level_stats = rows.into_iter().map(|(r, c, l, a, b, d, e, g)| ((r, c, l), [a, b, d, e, g])).collect();
+        let rows: Vec<(u8, u32, u32, u32)> = c
+            .query("SELECT class, level, basehp, basemana FROM player_classlevelstats")
+            .map_err(|e| e.to_string())?;
+        let class_level_stats = rows.into_iter().map(|(c, l, h, m)| ((c, l), (h, m))).collect();
         let forms = open_dbc(dbc_dir, "SpellShapeshiftForm.dbc")?;
         let shapeshift_flags = (0..forms.len()).map(|r| (forms.u32(r, 0), forms.u32(r, 11))).collect();
         Ok(Self {
@@ -104,6 +116,8 @@ impl GameData {
             skill_tiers,
             enchantments,
             item_sets,
+            level_stats,
+            class_level_stats,
             shapeshift_flags,
         })
     }

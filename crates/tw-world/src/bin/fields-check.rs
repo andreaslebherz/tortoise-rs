@@ -12,11 +12,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use tw_db::DbInfo;
-use tw_db::mysql::prelude::Queryable;
 use tw_game::data::GameData;
-use tw_game::spellbook::SpellBook;
 use tw_proto::update_fields::unit;
-use tw_world::player::{PlayerData, build_fields, load_row};
+use tw_world::login_state::{LoadedPlayer, LoginData, ORACLE_NOW};
+use tw_world::player::PlayerData;
 
 /** @brief Name of the field group an index belongs to. */
 fn group(index: u32) -> &'static str {
@@ -66,9 +65,9 @@ fn main() {
     let chars = DbInfo::from_mycnf(&cnf, "twrs_char").unwrap().pool(2).unwrap();
     let game = GameData::load(&dbc, &world).expect("game data");
     let pdata = PlayerData::load(&dbc, &world).expect("player data");
-    let book_data = game.book();
     let items = tw_world::item::ItemData::load(&world).expect("items");
     let quests = tw_game::quest_log::load_quests(&world).expect("quests");
+    let ld = LoginData { game: &game, player: &pdata, items: &items, quests: &quests };
 
     let text = std::fs::read_to_string(tables.join("players.txt")).expect("players.txt");
     let mut players: Vec<(u32, HashMap<u32, u32>)> = Vec::new();
@@ -96,23 +95,8 @@ fn main() {
             continue;
         }
         total += 1;
-        let row = load_row(&chars, *guid).unwrap().unwrap();
-        let (extra, logout): (u32, i64) = cc
-            .exec_first("SELECT extraBonusTalentCount, logout_time FROM characters WHERE guid = ?", (guid,))
-            .unwrap()
-            .unwrap();
-        let mut book =
-            SpellBook::load_from_db(&book_data, &mut cc, *guid, row.race, row.class, u32::from(row.level), extra)
-                .unwrap();
-        let log = tw_game::quest_log::QuestLog::load(&mut cc, *guid, &quests).unwrap();
-        for &s in &log.rewarded_spells {
-            book.learn_quest_rewarded_spell(&book_data, s);
-        }
-        let mut f = build_fields(&row, &pdata);
-        tw_world::player::apply_quest_log(&mut f, &log);
-        tw_world::player::apply_book(&mut f, &book);
-        let inv = tw_game::inventory::Inventory::load(&mut cc, *guid, &items, (tw_game::inventory::ORACLE_EPOCH - logout) as u32).unwrap();
-        tw_world::player::apply_inventory(&mut f, &inv);
+        let p = LoadedPlayer::load(&ld, &chars, &mut cc, *guid, ORACLE_NOW).unwrap();
+        let f = &p.fields;
         let mut bad_groups: BTreeMap<&str, bool> = BTreeMap::new();
         for i in 0..u32::from(unit::PLAYER_END) {
             let (a, b) = (cpp.get(&i).copied().unwrap_or(0), f.get(i as u16));
