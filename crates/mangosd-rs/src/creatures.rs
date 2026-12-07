@@ -29,8 +29,14 @@ pub struct Built {
     pub died_at: Option<i64>,
     /** @brief Position at the end of the last finished move (x, y, z, orientation). */
     pub pos: [f32; 4],
-    /** @brief A running straight-line move. */
+    /** @brief A running move. */
     pub motion: Option<Motion>,
+    /** @brief Corpse loot, made at the kill. */
+    pub loot: Option<tw_world::loot::Loot>,
+    /** @brief Player GUID with the loot right (the killer). */
+    pub looter: u64,
+    /** @brief Corpse stays until (unix seconds). */
+    pub corpse_until: i64,
 }
 
 /** @brief A linear spline along path points, timed as `MoveSpline` times it. */
@@ -124,9 +130,6 @@ pub struct Fight {
     pub need_path: bool,
 }
 
-/** @brief `CORPSE_DECAY_NORMAL` for creatures without loot: seconds a corpse stays. */
-pub const CORPSE_DECAY: i64 = 60;
-
 /** @brief Spawns by map and the creatures built from them. */
 pub struct Creatures {
     data: CreatureData,
@@ -203,6 +206,9 @@ impl Creatures {
                         died_at: None,
                         pos: spawn.pos,
                         motion: None,
+                        loot: None,
+                        looter: 0,
+                        corpse_until: 0,
                     })
                 });
                 if built.is_none() {

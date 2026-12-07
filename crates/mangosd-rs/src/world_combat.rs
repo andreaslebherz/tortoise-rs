@@ -222,7 +222,7 @@ impl tw_data::pathfind::PathEnv for NoTerrain {
 
 impl World {
     /** @brief World time in ms (spline clock). */
-    fn world_ms(&self) -> u32 {
+    pub(super) fn world_ms(&self) -> u32 {
         self.started.elapsed().as_millis() as u32
     }
 
@@ -599,8 +599,8 @@ impl World {
         // Creatures swing back, give up, or decay.
         for index in self.creatures.active() {
             let Some(c) = self.creatures.unit(index) else { continue };
-            if let Some(died) = c.died_at {
-                if now - died >= crate::creatures::CORPSE_DECAY {
+            if c.died_at.is_some() {
+                if now >= c.corpse_until {
                     self.creatures.despawn(index, now);
                     self.refresh_views();
                 }
@@ -669,6 +669,7 @@ impl World {
             }
         }
 
+        changed_creatures.extend(std::mem::take(&mut self.pending_values));
         if self.creatures.release_respawns(now) {
             self.refresh_views();
         }
@@ -717,6 +718,8 @@ impl World {
             c.fields.set(UNIT_FIELD_TARGET + 1, 0);
             (c.fields.get(UNIT_FIELD_LEVEL), c.entry)
         };
+        // Unit::Kill fills the loot before the kill reward.
+        self.make_corpse_loot(index, killer, now);
         let elite = self.creatures.data().template(entry).is_some_and(|t| t.rank != 0 && t.rank != 4);
         let mult = self.creatures.data().xp_multiplier.get(&entry).copied().unwrap_or(1.0);
         let Some(p) = self.player_mut(killer) else { return };

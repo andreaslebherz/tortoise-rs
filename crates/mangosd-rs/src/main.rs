@@ -96,6 +96,32 @@ fn main() {
     .unwrap_or_else(|e| fail(format!("cannot index game objects: {e}")));
     let items = tw_world::item::ItemData::load(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load items: {e}")));
+    let rate = |k: &str| config.value(k, 1.0f32);
+    let rates = tw_world::loot::DropRates {
+        quality: [
+            rate("Rate.Drop.Item.Poor"),
+            rate("Rate.Drop.Item.Normal"),
+            rate("Rate.Drop.Item.Uncommon"),
+            rate("Rate.Drop.Item.Rare"),
+            rate("Rate.Drop.Item.Epic"),
+            rate("Rate.Drop.Item.Legendary"),
+            rate("Rate.Drop.Item.Artifact"),
+        ],
+        referenced: rate("Rate.Drop.Item.Referenced"),
+        money: rate("Rate.Drop.Money"),
+    };
+    let loot_tables = tw_world::loot::LootTables::load(&dbc_dir, &world_db, &items, rates)
+        .unwrap_or_else(|e| fail(format!("cannot load loot: {e}")));
+    let corpse_decay = world::CorpseDecay {
+        by_rank: [
+            config.value("Corpse.Decay.NORMAL", 300u32),
+            config.value("Corpse.Decay.ELITE", 600u32),
+            config.value("Corpse.Decay.RAREELITE", 1200u32),
+            config.value("Corpse.Decay.WORLDBOSS", 3600u32),
+            config.value("Corpse.Decay.RARE", 900u32),
+        ],
+        looted_rate: config.value("Rate.Corpse.Decay.Looted", 0.0f32),
+    };
     let factions = tw_world::reputation::Factions::load(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load factions: {e}")));
     let game = tw_game::data::GameData::load(&dbc_dir, &world_db)
@@ -129,6 +155,8 @@ fn main() {
         game,
         quests,
         data_dir: std::path::PathBuf::from(config.string("DataDir", ".")),
+        loot_tables,
+        corpse_decay,
     })
     .run(&events_rx);
 }

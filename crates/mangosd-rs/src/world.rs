@@ -30,6 +30,9 @@ const LISTEN_RANGE_TEXTEMOTE: f32 = 40.0;
 
 #[path = "world_combat.rs"]
 mod combat;
+#[path = "world_loot.rs"]
+mod loot;
+pub use loot::CorpseDecay;
 
 /** @brief Length of one world tick. */
 pub const TICK: Duration = Duration::from_millis(50);
@@ -63,6 +66,8 @@ struct InWorld {
     /** @brief Stat state (weapons, skills, aura totals) for combat formulas. */
     stats: tw_game::stats::PlayerStats,
     combat: combat::PlayerCombat,
+    /** @brief Corpse whose loot window is open (`GetLootGuid`). */
+    loot_guid: Option<u64>,
 }
 
 /** @brief One authenticated client. */
@@ -101,6 +106,12 @@ pub struct World {
     data_dir: std::path::PathBuf,
     /** @brief Terrain by map id, opened on first use (`None`: the map has no terrain data). */
     terrain: std::collections::HashMap<u32, Option<tw_data::terrain_info::TerrainInfo>>,
+    /** @brief Loot tables and drop rates. */
+    loot_tables: tw_world::loot::LootTables,
+    /** @brief Corpse decay settings. */
+    corpse_decay: CorpseDecay,
+    /** @brief Creatures whose fields changed outside the combat pass (flushed with it). */
+    pending_values: BTreeSet<usize>,
     /** @brief Chat channels by name. */
     channels: BTreeMap<String, Channel>,
 }
@@ -120,6 +131,8 @@ pub struct Setup {
     pub quests: std::collections::HashMap<u32, tw_game::quest_log::QuestInfo>,
     /** @brief Data directory (`DataDir`). */
     pub data_dir: std::path::PathBuf,
+    pub loot_tables: tw_world::loot::LootTables,
+    pub corpse_decay: CorpseDecay,
 }
 
 impl World {
@@ -143,6 +156,9 @@ impl World {
             spline_id: 0,
             data_dir: setup.data_dir,
             terrain: Default::default(),
+            loot_tables: setup.loot_tables,
+            corpse_decay: setup.corpse_decay,
+            pending_values: BTreeSet::new(),
             builtin_channels: setup.builtin_channels,
             channels: BTreeMap::new(),
         }
@@ -291,6 +307,12 @@ impl World {
             }
             op::CMSG_ATTACKSTOP if in_world => self.attack_stop_handler(account),
             op::CMSG_REPOP_REQUEST if in_world => self.repop(account),
+            op::CMSG_LOOT if in_world => {
+                let guid = Reader::new(&packet.body).u64().unwrap_or(0);
+                self.loot_open(account, guid)
+            }
+            op::CMSG_LOOT_MONEY if in_world => self.loot_money(account),
+            op::CMSG_LOOT_RELEASE if in_world => self.loot_release(account),
             op::CMSG_LOGOUT_REQUEST if in_world => {
                 // Solo server: always the instant logout C++ grants in inns and cities.
                 if let Some(s) = self.sessions.get_mut(&account)
@@ -504,6 +526,7 @@ impl World {
             new_object: true,
             stats: loaded.stats,
             combat: combat::PlayerCombat::default(),
+            loot_guid: None,
         });
         Ok(out)
     }

@@ -112,6 +112,10 @@ pub struct CreatureTemplate {
     pub pet_spell_list_id: u32,
     pub civilian: u8,
     pub racial_leader: u8,
+    /** @brief `creature_loot_template` entry (0: no item loot). */
+    pub loot_id: u32,
+    pub gold_min: u32,
+    pub gold_max: u32,
 }
 
 /** @brief One row of `creature`. */
@@ -205,7 +209,7 @@ impl CreatureData {
                  base_attack_time, ranged_attack_time, unit_class, unit_flags, dynamic_flags, ranged_dmg_min, \
                  ranged_dmg_max, ranged_attack_power, type, holy_res, fire_res, nature_res, frost_res, \
                  shadow_res, arcane_res, inhabit_type, equipment_id, flags_extra, phase_quest_id, subname, type_flags, beast_family, \
-                 pet_spell_list_id, civilian, racial_leader FROM creature_template",
+                 pet_spell_list_id, civilian, racial_leader, loot_id, gold_min, gold_max FROM creature_template",
             )
             .map_err(e)?;
         let mut templates: HashMap<u32, CreatureTemplate> = rows
@@ -265,6 +269,9 @@ impl CreatureData {
                     pet_spell_list_id: col(&mut r, 46),
                     civilian: col(&mut r, 47),
                     racial_leader: col(&mut r, 48),
+                    loot_id: col(&mut r, 49),
+                    gold_min: col(&mut r, 50),
+                    gold_max: col(&mut r, 51),
                 };
                 (t.entry, t)
             })

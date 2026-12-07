@@ -312,6 +312,35 @@ fn fight(
         }
     }
     println!("my swings {mine} ({my_damage} damage), creature swings {theirs} ({their_damage} damage)");
+    // Loot the corpse after a kill: window, money, release.
+    if packets.iter().any(|p| p.opcode == op::SMSG_LOG_XPGAIN) {
+        world.send(op::CMSG_LOOT, target.0.to_le_bytes().to_vec())?;
+        for p in world.collect(Duration::from_secs(1)) {
+            if p.opcode == op::SMSG_LOOT_RESPONSE {
+                let mut r = tw_proto::Reader::new(&p.body);
+                let _ = r.u64();
+                let kind = r.u8().unwrap_or(0);
+                let gold = r.u32().unwrap_or(0);
+                let n = r.u8().unwrap_or(0);
+                println!("loot type {kind}: {gold} copper, {n} items");
+                for _ in 0..n {
+                    let slot = r.u8().unwrap_or(0);
+                    let item = r.u32().unwrap_or(0);
+                    let count = r.u32().unwrap_or(0);
+                    let (_display, _zero, prop) = (r.u32(), r.u32(), r.u32().unwrap_or(0));
+                    let _ = r.u8();
+                    println!("  slot {slot}: item {item} x{count} (random property {prop})");
+                }
+            }
+        }
+        world.send(op::CMSG_LOOT_MONEY, Vec::new())?;
+        world.send(op::CMSG_LOOT_RELEASE, target.0.to_le_bytes().to_vec())?;
+        for p in world.collect(Duration::from_secs(1)) {
+            if matches!(p.opcode, op::SMSG_LOOT_CLEAR_MONEY | op::SMSG_LOOT_RELEASE_RESPONSE) {
+                println!("got {}", tw_proto::opcodes::name(p.opcode));
+            }
+        }
+    }
     Ok(())
 }
 
