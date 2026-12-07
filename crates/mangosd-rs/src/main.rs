@@ -1,0 +1,58 @@
+/*!
+ * @brief mangosd-rs: world server for the 1.12 client. So far: the world socket (challenge, session-key
+ * proof, header encryption, addon reply, ping) and the character list, against the same databases as the
+ * C++ mangosd.
+ */
+
+mod net;
+mod world;
+
+use std::net::TcpListener;
+use std::sync::mpsc;
+
+use tw_common::Config;
+use tw_db::DbInfo;
+use tw_world::char_enum::WorldEnumData;
+
+/** @brief Prints the message and exits with status 1. */
+fn fail(message: String) -> ! {
+    eprintln!("mangosd-rs: {message}");
+    std::process::exit(1);
+}
+
+/** @brief Opens a pool for one of the `...Database.Info` settings. */
+fn open(config: &Config, key: &str, connections: usize) -> tw_db::mysql::Pool {
+    let Some(db) = DbInfo::parse(&config.string(key, "")) else {
+        fail(format!("{key} is missing or malformed"));
+    };
+    db.pool(connections)
+        .unwrap_or_else(|e| fail(format!("cannot connect to {db:?}: {e}")))
+}
+
+/** @brief Entry point: `mangosd-rs [-c mangosd.conf]`. */
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let path = match args.iter().position(|a| a == "-c") {
+        Some(i) if i + 1 < args.len() => args[i + 1].clone(),
+        _ => "mangosd.conf".to_owned(),
+    };
+    let config = Config::load(&path).unwrap_or_else(|e| fail(format!("cannot read {path}: {e}")));
+    let login = open(&config, "LoginDatabase.Info", 4);
+    let chars = open(&config, "CharacterDatabase.Info", 2);
+    let world_db = open(&config, "WorldDatabase.Info", 2);
+    let enum_data = WorldEnumData::load(&world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load static data: {e}")));
+
+    let bind = format!(
+        "{}:{}",
+        config.string("BindIP", "0.0.0.0"),
+        config.value("WorldServerPort", 8085u16)
+    );
+    let listener =
+        TcpListener::bind(&bind).unwrap_or_else(|e| fail(format!("cannot listen on {bind}: {e}")));
+    println!("mangosd-rs: listening on {bind}");
+
+    let (events_tx, events_rx) = mpsc::channel();
+    std::thread::spawn(move || net::listen(listener, login, events_tx));
+    world::World::new(chars, enum_data).run(&events_rx);
+}

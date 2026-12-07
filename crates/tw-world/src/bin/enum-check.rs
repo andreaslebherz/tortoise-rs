@@ -38,7 +38,7 @@ fn main() -> ExitCode {
                 .or_else(|| (rest == "003b").then_some(""))
         })
         // The last list reflects the characters as they are now (the probe may have created one).
-        .last()
+        .next_back()
         .expect("no SMSG_CHAR_ENUM in capture");
     let ours_hex: String = ours.body.iter().map(|b| format!("{b:02x}")).collect();
     if ours_hex == theirs {

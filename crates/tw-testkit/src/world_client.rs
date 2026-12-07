@@ -7,8 +7,8 @@ use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 use num_bigint::BigUint;
-use sha1::{Digest, Sha1};
 use tw_auth::bignum::to_le_min;
+use tw_auth::world::session_digest;
 use tw_proto::frame::{Framer, Role};
 use tw_proto::opcodes::{self as op, name};
 use tw_proto::{Packet, Reader, Writer};
@@ -77,14 +77,7 @@ impl WorldSession {
         let server_seed = Reader::new(&challenge.body).u32().map_err(err)?;
         let client_seed = 0x1234_5678u32;
         let key_bytes = to_le_min(key);
-        let digest: [u8; 20] = Sha1::new()
-            .chain_update(account.as_bytes())
-            .chain_update(0u32.to_le_bytes())
-            .chain_update(client_seed.to_le_bytes())
-            .chain_update(server_seed.to_le_bytes())
-            .chain_update(&key_bytes)
-            .finalize()
-            .into();
+        let digest = session_digest(account, client_seed, server_seed, &key_bytes);
         let mut body = Writer::new();
         // Turtle WoW clients send 7272 to realmd but the original 1.12.1 build 5875 to the world server.
         body.u32(5875)

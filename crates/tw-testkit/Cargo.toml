@@ -11,6 +11,5 @@ workspace = true
 [dependencies]
 miniz_oxide = "0.9.1"
 num-bigint = "0.5.1"
-sha1 = "0.11.0"
 tw-auth = { path = "../tw-auth" }
 tw-proto = { path = "../tw-proto" }

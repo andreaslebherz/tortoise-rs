@@ -1,0 +1,16 @@
+[package]
+name = "mangosd-rs"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tw-auth = { path = "../tw-auth" }
+tw-common = { path = "../tw-common" }
+tw-db = { path = "../tw-db" }
+tw-proto = { path = "../tw-proto" }
+tw-world = { path = "../tw-world" }

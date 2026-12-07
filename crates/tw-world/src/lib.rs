@@ -3,4 +3,5 @@
  * character list.
  */
 
+pub mod addons;
 pub mod char_enum;

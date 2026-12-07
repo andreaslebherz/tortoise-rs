@@ -485,6 +485,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
 
 [[package]]
+name = "mangosd-rs"
+version = "0.1.0"
+dependencies = [
+ "tw-auth",
+ "tw-common",
+ "tw-db",
+ "tw-proto",
+ "tw-world",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -921,7 +932,6 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "num-bigint 0.5.1",
- "sha1 0.11.0",
  "tw-auth",
  "tw-proto",
 ]
@@ -930,6 +940,7 @@ dependencies = [
 name = "tw-world"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide",
  "tw-db",
  "tw-proto",
 ]
