@@ -485,8 +485,20 @@ impl World {
         })
     }
 
+    /** @brief Sends a packet to every other client that sees `guid`. */
+    pub(super) fn send_to_viewers_except(&mut self, guid: u64, packet: &Packet) {
+        for s in self.sessions.values_mut() {
+            if let Some(p) = &s.player
+                && p.guid != guid
+                && p.visible.contains(&guid)
+            {
+                s.outbox.push(packet.clone());
+            }
+        }
+    }
+
     /** @brief Sends a packet to every client that sees `guid` (and to the unit itself if it is a player). */
-    fn send_to_viewers(&mut self, guid: u64, packet: &Packet) {
+    pub(super) fn send_to_viewers(&mut self, guid: u64, packet: &Packet) {
         for s in self.sessions.values_mut() {
             if let Some(p) = &s.player
                 && (p.guid == guid || p.visible.contains(&guid))
@@ -518,20 +530,6 @@ impl World {
         let Some(target) = p.combat.target.take() else { return Vec::new() };
         let guid = p.guid;
         self.send_to_viewers(guid, &attack_stop(guid, target));
-        Vec::new()
-    }
-
-    /** @brief CMSG_REPOP_REQUEST: until corpses and spirit healers exist, the player gets up where it fell. */
-    pub(super) fn repop(&mut self, account: u32) -> Vec<Packet> {
-        if let Some(p) = self.player_mut(account)
-            && p.combat.dead
-        {
-            p.combat.dead = false;
-            let max = p.fields.get(UNIT_FIELD_MAXHEALTH);
-            p.fields.set(UNIT_FIELD_HEALTH, (max / 2).max(1));
-            let dyn_flags = p.fields.get(UNIT_DYNAMIC_FLAGS) & !UNIT_DYNFLAG_DEAD;
-            p.fields.set(UNIT_DYNAMIC_FLAGS, dyn_flags);
-        }
         Vec::new()
     }
 
@@ -657,13 +655,11 @@ impl World {
             p.fields.set(UNIT_FIELD_HEALTH, health);
             if health == 0 {
                 // Player died: combat ends on both sides.
-                p.combat.dead = true;
-                let dyn_flags = p.fields.get(UNIT_DYNAMIC_FLAGS) | UNIT_DYNFLAG_DEAD;
-                p.fields.set(UNIT_DYNAMIC_FLAGS, dyn_flags);
                 if let Some(t) = p.combat.target.take() {
                     let g = p.guid;
                     self.send_to_viewers(g, &attack_stop(g, t));
                 }
+                self.kill_player(account);
                 self.evade(index);
                 changed_creatures.insert(index);
             }

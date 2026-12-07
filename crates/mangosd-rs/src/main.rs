@@ -122,6 +122,8 @@ fn main() {
         ],
         looted_rate: config.value("Rate.Corpse.Decay.Looted", 0.0f32),
     };
+    let graveyards = tw_world::graveyard::Graveyards::load(&dbc_dir, &world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load graveyards: {e}")));
     let factions = tw_world::reputation::Factions::load(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load factions: {e}")));
     let game = tw_game::data::GameData::load(&dbc_dir, &world_db)
@@ -157,6 +159,9 @@ fn main() {
         data_dir: std::path::PathBuf::from(config.string("DataDir", ".")),
         loot_tables,
         corpse_decay,
+        graveyards,
+        world_db: world_db.clone(),
+        ghost_run_speed: config.value("Death.Ghost.RunSpeed.World", 1.0f32),
     })
     .run(&events_rx);
 }

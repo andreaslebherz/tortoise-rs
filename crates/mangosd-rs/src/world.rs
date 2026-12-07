@@ -32,6 +32,8 @@ const LISTEN_RANGE_TEXTEMOTE: f32 = 40.0;
 mod combat;
 #[path = "world_loot.rs"]
 mod loot;
+#[path = "world_death.rs"]
+mod death;
 pub use loot::CorpseDecay;
 
 /** @brief Length of one world tick. */
@@ -68,6 +70,10 @@ struct InWorld {
     combat: combat::PlayerCombat,
     /** @brief Corpse whose loot window is open (`GetLootGuid`). */
     loot_guid: Option<u64>,
+    /** @brief Aura state (holders, slots) for runtime casts. */
+    auras: tw_game::aura::UnitAuras,
+    /** @brief Death, corpse and forced-movement state. */
+    death: death::Death,
 }
 
 /** @brief One authenticated client. */
@@ -110,6 +116,14 @@ pub struct World {
     loot_tables: tw_world::loot::LootTables,
     /** @brief Corpse decay settings. */
     corpse_decay: CorpseDecay,
+    /** @brief `Death.Ghost.RunSpeed.World`. */
+    ghost_run_speed: f32,
+    /** @brief Last corpse low GUID handed out. */
+    corpse_counter: u32,
+    /** @brief Graveyards by zone. */
+    graveyards: tw_world::graveyard::Graveyards,
+    /** @brief World database (gossip menus are read on demand). */
+    world_db: Pool,
     /** @brief Creatures whose fields changed outside the combat pass (flushed with it). */
     pending_values: BTreeSet<usize>,
     /** @brief Chat channels by name. */
@@ -133,6 +147,9 @@ pub struct Setup {
     pub data_dir: std::path::PathBuf,
     pub loot_tables: tw_world::loot::LootTables,
     pub corpse_decay: CorpseDecay,
+    pub graveyards: tw_world::graveyard::Graveyards,
+    pub world_db: Pool,
+    pub ghost_run_speed: f32,
 }
 
 impl World {
@@ -159,6 +176,10 @@ impl World {
             loot_tables: setup.loot_tables,
             corpse_decay: setup.corpse_decay,
             pending_values: BTreeSet::new(),
+            corpse_counter: 0,
+            ghost_run_speed: setup.ghost_run_speed,
+            graveyards: setup.graveyards,
+            world_db: setup.world_db,
             builtin_channels: setup.builtin_channels,
             channels: BTreeMap::new(),
         }
@@ -258,6 +279,7 @@ impl World {
             }
         }
         self.update_combat();
+        self.update_death();
         self.update_visibility();
         let mut dead = Vec::new();
         for (account, session) in &mut self.sessions {
@@ -307,6 +329,28 @@ impl World {
             }
             op::CMSG_ATTACKSTOP if in_world => self.attack_stop_handler(account),
             op::CMSG_REPOP_REQUEST if in_world => self.repop(account),
+            op::CMSG_FORCE_RUN_SPEED_CHANGE_ACK
+            | op::CMSG_FORCE_SWIM_SPEED_CHANGE_ACK
+            | op::CMSG_MOVE_WATER_WALK_ACK
+                if in_world =>
+            {
+                self.movement_ack(account)
+            }
+            op::MSG_MOVE_TELEPORT_ACK if in_world => self.teleport_ack(account),
+            op::MSG_CORPSE_QUERY if in_world => self.corpse_query(account),
+            op::CMSG_RECLAIM_CORPSE if in_world => self.reclaim_corpse(account),
+            op::CMSG_GOSSIP_HELLO if in_world => {
+                let guid = Reader::new(&packet.body).u64().unwrap_or(0);
+                self.gossip_hello(account, guid)
+            }
+            op::CMSG_GOSSIP_SELECT_OPTION if in_world => {
+                let guid = Reader::new(&packet.body).u64().unwrap_or(0);
+                self.gossip_select(account, guid)
+            }
+            op::CMSG_SPIRIT_HEALER_ACTIVATE if in_world => {
+                let guid = Reader::new(&packet.body).u64().unwrap_or(0);
+                self.spirit_healer_activate(account, guid)
+            }
             op::CMSG_LOOT if in_world => {
                 let guid = Reader::new(&packet.body).u64().unwrap_or(0);
                 self.loot_open(account, guid)
@@ -479,6 +523,20 @@ impl World {
             tw_world::login_state::LoadedPlayer::load(&ld, &self.chars, &mut conn, low, unix_now())?
         };
         let mut fields = loaded.fields.clone();
+        let death_expire: i64 = {
+            use tw_db::mysql::prelude::Queryable;
+            let mut conn = self.chars.get_conn().map_err(err)?;
+            conn.exec_first("SELECT death_expire_time FROM characters WHERE guid = ?", (low,))
+                .map_err(err)?
+                .unwrap_or(0)
+        };
+        // Corpse item words: display id | inventory type << 24 of each equipped item.
+        let mut equipment = [0u32; 19];
+        for (i, w) in equipment.iter_mut().enumerate() {
+            if let Some(t) = loaded.inventory.at(i as u8).and_then(|it| self.items.templates.get(&it.entry)) {
+                *w = t.display_id | (t.inventory_type << 24);
+            }
+        }
         // The create block carries everything; later changes go out as values updates.
         fields.sync_mirror();
         let tutorials = login::load_tutorials(&self.chars, account).map_err(err)?;
@@ -527,6 +585,8 @@ impl World {
             stats: loaded.stats,
             combat: combat::PlayerCombat::default(),
             loot_guid: None,
+            auras: loaded.auras,
+            death: death::Death { equipment, expire: death_expire, ..Default::default() },
         });
         Ok(out)
     }
@@ -560,7 +620,7 @@ impl World {
             // Creatures and game objects in one GUID-ordered set (game objects, 0xF110, come first).
             let mut near: BTreeMap<u64, Spawned> = self
                 .creatures
-                .view(p.map, pos, bounding, &p.visible, &p.rewarded, now, &self.game)
+                .view(p.map, pos, bounding, &p.visible, &p.rewarded, now, &self.game, p.death.phase != death::Phase::Alive)
                 .into_iter()
                 .map(|(g, i)| (g, Spawned::Creature(i)))
                 .collect();

@@ -236,6 +236,7 @@ impl Creatures {
         rewarded: &BTreeSet<u32>,
         now: i64,
         game: &tw_game::data::GameData,
+        viewer_dead: bool,
     ) -> BTreeMap<u64, usize> {
         let outer = self.range + GREY_DISTANCE + bounding + SIZE_MARGIN;
         let candidates: Vec<usize> = self
@@ -268,6 +269,8 @@ impl Creatures {
                 && self
                     .data
                     .visible_to_living(spawn, entry, npc_flags, waiting, rewarded)
+                    // Spirit healers and guides are invisible for the living only.
+                    || (viewer_dead && d2 < max * max && self.data.visible_to_living(spawn, entry, 0, waiting, rewarded))
             {
                 out.insert(guid, i);
             }

@@ -312,6 +312,10 @@ fn fight(
         }
     }
     println!("my swings {mine} ({my_damage} damage), creature swings {theirs} ({their_damage} damage)");
+    // PROBE_DIE=1: after dying, release, take the graveyard teleport, run back, wait out the delay, reclaim.
+    if std::env::var_os("PROBE_DIE").is_some() {
+        return die_and_return(world, character);
+    }
     // Loot the corpse after a kill: window, money, release.
     if packets.iter().any(|p| p.opcode == op::SMSG_LOG_XPGAIN) {
         world.send(op::CMSG_LOOT, target.0.to_le_bytes().to_vec())?;
@@ -341,6 +345,153 @@ fn fight(
             }
         }
     }
+    Ok(())
+}
+
+/** @brief Prints opcode names of a packet batch, compressed moves expanded. */
+fn show(phase: &str, packets: &[tw_proto::Packet]) {
+    let names: Vec<&str> = packets
+        .iter()
+        .flat_map(|p| match p.opcode {
+            op::SMSG_COMPRESSED_MOVES => tw_proto::moves::split_moves(p).unwrap_or_default(),
+            _ => vec![p.clone()],
+        })
+        .map(|p| tw_proto::opcodes::name(p.opcode))
+        .collect();
+    println!("{phase}: {}", names.join(" "));
+}
+
+/** @brief Movement info with flags 0 at a position (what the acks carry). */
+fn still(pos: [f32; 4]) -> Vec<u8> {
+    let mut b = 0u32.to_le_bytes().to_vec();
+    b.extend_from_slice(&0u32.to_le_bytes());
+    for v in pos {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b
+}
+
+/** @brief Acks forced movement changes and teleports like a client; a teleport moves `pos`. */
+fn ack_moves(
+    world: &mut tw_testkit::world_client::WorldSession, packets: &[tw_proto::Packet], me: u64, pos: &mut [f32; 4],
+) -> Result<(), String> {
+    for p in packets {
+        let mut r = tw_proto::Reader::new(&p.body);
+        let ack = |counter: u32, tail: &[u8], pos: [f32; 4]| {
+            let mut b = me.to_le_bytes().to_vec();
+            b.extend_from_slice(&counter.to_le_bytes());
+            b.extend_from_slice(&still(pos));
+            b.extend_from_slice(tail);
+            b
+        };
+        let speed_ack = match p.opcode {
+            op::SMSG_FORCE_RUN_SPEED_CHANGE => Some(op::CMSG_FORCE_RUN_SPEED_CHANGE_ACK),
+            op::SMSG_FORCE_RUN_BACK_SPEED_CHANGE => Some(op::CMSG_FORCE_RUN_BACK_SPEED_CHANGE_ACK),
+            op::SMSG_FORCE_SWIM_SPEED_CHANGE => Some(op::CMSG_FORCE_SWIM_SPEED_CHANGE_ACK),
+            op::SMSG_FORCE_WALK_SPEED_CHANGE => Some(op::CMSG_FORCE_WALK_SPEED_CHANGE_ACK),
+            op::SMSG_FORCE_SWIM_BACK_SPEED_CHANGE => Some(op::CMSG_FORCE_SWIM_BACK_SPEED_CHANGE_ACK),
+            _ => None,
+        };
+        if let Some(reply) = speed_ack {
+            if read_packed(&mut r) != me {
+                continue;
+            }
+            let counter = r.u32().unwrap_or(0);
+            let speed = r.f32().unwrap_or(0.0);
+            world.send(reply, ack(counter, &speed.to_le_bytes(), *pos))?;
+        } else if matches!(p.opcode, op::SMSG_MOVE_WATER_WALK | op::SMSG_MOVE_LAND_WALK) {
+            if read_packed(&mut r) != me {
+                continue;
+            }
+            let counter = r.u32().unwrap_or(0);
+            let apply = u32::from(p.opcode == op::SMSG_MOVE_WATER_WALK);
+            world.send(op::CMSG_MOVE_WATER_WALK_ACK, ack(counter, &apply.to_le_bytes(), *pos))?;
+        } else if p.opcode == op::MSG_MOVE_TELEPORT_ACK {
+            let _guid = read_packed(&mut r);
+            let counter = r.u32().unwrap_or(0);
+            let _flags = r.u32();
+            let _time = r.u32();
+            for v in pos.iter_mut() {
+                *v = r.f32().unwrap_or(0.0);
+            }
+            println!("teleported to ({:.1}, {:.1}, {:.1}), counter {counter}", pos[0], pos[1], pos[2]);
+            let mut b = me.to_le_bytes().to_vec();
+            b.extend_from_slice(&counter.to_le_bytes());
+            b.extend_from_slice(&0u32.to_le_bytes());
+            world.send(op::MSG_MOVE_TELEPORT_ACK, b)?;
+        }
+    }
+    Ok(())
+}
+
+/** @brief The PROBE_DIE script after the fight: release, teleport ack, corpse query, run back, reclaim. */
+fn die_and_return(
+    world: &mut tw_testkit::world_client::WorldSession,
+    character: &tw_testkit::world_client::Character,
+) -> Result<(), String> {
+    use tw_proto::update_block::{Block, Payload};
+    let me = character.guid;
+    let mut pos = [character.pos[0], character.pos[1], character.pos[2], 0.0];
+    let mut corpse = None;
+    let mut healer = None;
+    let mut phase = |world: &mut tw_testkit::world_client::WorldSession, name: &str, secs: u64, pos: &mut [f32; 4]| {
+        let packets = world.collect(Duration::from_secs(secs));
+        show(name, &packets);
+        for p in &packets {
+            if let Some(data) = tw_proto::update::update_payload(p)
+                && let Ok(payload) = Payload::read(&data)
+            {
+                for b in payload.blocks {
+                    if let Block::Create { guid, movement, type_id, values, .. } = &b {
+                        if *type_id == 7 {
+                            corpse = Some((*guid, movement.position.unwrap_or_default()));
+                        }
+                        let npc_flags = values
+                            .fields()
+                            .find(|(i, _)| *i == usize::from(tw_proto::update_fields::unit::UNIT_NPC_FLAGS))
+                            .map_or(0, |(_, v)| v);
+                        if *type_id == 3 && npc_flags & 0x20 != 0 && let Some(l) = &movement.living {
+                            healer = Some((*guid, l.info.pos));
+                        }
+                    }
+                }
+            }
+        }
+        let moves: Vec<tw_proto::Packet> = packets
+            .iter()
+            .flat_map(|p| match p.opcode {
+                op::SMSG_COMPRESSED_MOVES => tw_proto::moves::split_moves(p).unwrap_or_default(),
+                _ => vec![p.clone()],
+            })
+            .collect();
+        ack_moves(world, &moves, me, pos)?;
+        Ok::<_, String>((corpse, healer))
+    };
+    world.send(op::CMSG_REPOP_REQUEST, Vec::new())?;
+    phase(world, "release", 3, &mut pos)?;
+    phase(world, "after acks", 3, &mut pos)?;
+    world.send(op::MSG_CORPSE_QUERY, Vec::new())?;
+    let (found, spirit) = phase(world, "corpse query", 2, &mut pos)?;
+    let Some((corpse_guid, at)) = found else { return Err("no corpse create block seen".into()) };
+    // PROBE_DIE=healer: resurrect at the spirit healer instead of running back.
+    if std::env::var("PROBE_DIE").as_deref() == Ok("healer") {
+        let Some((g, hp)) = spirit else { return Err("no spirit healer in view".into()) };
+        println!("spirit healer {g:#x} at ({:.1}, {:.1}, {:.1})", hp[0], hp[1], hp[2]);
+        pos = [hp[0] + 1.0, hp[1], hp[2], 0.0];
+        world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(pos))?;
+        world.send(op::CMSG_GOSSIP_HELLO, g.to_le_bytes().to_vec())?;
+        phase(world, "healer hello", 2, &mut pos)?;
+        world.send(op::CMSG_SPIRIT_HEALER_ACTIVATE, g.to_le_bytes().to_vec())?;
+        phase(world, "healer activate", 3, &mut pos)?;
+        return Ok(());
+    }
+    println!("corpse {corpse_guid:#x} at ({:.1}, {:.1}, {:.1})", at[0], at[1], at[2]);
+    pos = [at[0] + 2.0, at[1], at[2], 0.0];
+    world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(pos))?;
+    phase(world, "at corpse", 30, &mut pos)?;
+    world.send(op::CMSG_RECLAIM_CORPSE, corpse_guid.to_le_bytes().to_vec())?;
+    phase(world, "reclaim", 3, &mut pos)?;
     Ok(())
 }
 

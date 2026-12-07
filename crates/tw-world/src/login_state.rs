@@ -562,6 +562,20 @@ fn set_rest_bonus(f: &mut Fields, level: u32, new: f32) {
     f.set(PLAYER_REST_STATE_EXPERIENCE, v as u32);
 }
 
+/**
+ * @brief After a runtime aura change (cast or removal in the world): feeds the aura events to the stat code
+ * and rewrites the aura fields and aura state, as the aura handlers do in C++ as they go.
+ */
+pub fn sync_auras(game: &tw_game::data::GameData, auras: &mut UnitAuras, stats: &mut PlayerStats, fields: &mut Fields) {
+    let events = std::mem::take(&mut auras.events);
+    let mut fs = Fs(fields);
+    for ev in &events {
+        stats.handle_aura(&mut fs, &game.spells, ev);
+    }
+    apply_aura_fields(fields, auras);
+    fields.set(tw_proto::update_fields::unit::UNIT_FIELD_AURASTATE, auras.aura_state);
+}
+
 /** @brief Aura update fields: spell per slot, flags, levels, applications. */
 fn apply_aura_fields(f: &mut Fields, a: &UnitAuras) {
     use tw_proto::update_fields::unit::*;

@@ -8,6 +8,7 @@ pub mod char_enum;
 pub mod chat;
 pub mod creature;
 pub mod gameobject;
+pub mod graveyard;
 pub mod item;
 pub mod login;
 pub mod loot;
