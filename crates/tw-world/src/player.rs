@@ -268,3 +268,56 @@ pub fn build_fields(row: &PlayerRow, data: &PlayerData) -> Fields {
     f.set(UNIT_FIELD_MAXPOWER4, 100);
     f
 }
+
+/** @brief Default movement speeds of a player: walk, run, run back, swim, swim back, turn rate. */
+pub const PLAYER_SPEEDS: [f32; 6] = [2.5, 7.0, 4.5, 4.722_222, 2.5, std::f32::consts::PI];
+
+/**
+ * @brief The update packet that puts a player into its own client's world: CREATE_OBJECT2 (players are new
+ * objects when added to a map) with LIVING | HAS_POSITION | ALL | SELF, as `Map::Add` sends it.
+ */
+pub fn self_create_packet(
+    guid: u64,
+    fields: &Fields,
+    pos: [f32; 4],
+    ms_time: u32,
+) -> tw_proto::Packet {
+    use tw_kernel::fields::{NoRewrite, Viewer};
+    use tw_proto::update::{MovementInfo, UpdateData, flag, kind};
+    use tw_proto::update_block::{Block, Living, MovementBlock};
+    let block = Block::Create {
+        kind: kind::CREATE_OBJECT2,
+        guid,
+        type_id: type_id::PLAYER,
+        movement: MovementBlock {
+            flags: flag::LIVING | flag::HAS_POSITION | flag::ALL | flag::SELF,
+            living: Some(Living {
+                info: MovementInfo {
+                    time: ms_time,
+                    pos,
+                    ..MovementInfo::default()
+                },
+                speeds: PLAYER_SPEEDS,
+                spline: None,
+            }),
+            position: None,
+            high_guid: 0,
+            all: 1,
+            victim: 0,
+            transport_time: 0,
+        },
+        values: fields.create_values(
+            Viewer {
+                is_self: true,
+                game_master: false,
+            },
+            false,
+            &NoRewrite,
+        ),
+    };
+    let mut w = tw_proto::Writer::new();
+    block.write(&mut w);
+    let mut data = UpdateData::default();
+    data.add_block(w.into_bytes());
+    data.packet(false)
+}

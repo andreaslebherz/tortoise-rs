@@ -186,3 +186,94 @@ mod tests {
         assert_eq!(&p.body[8..12], &0x8000_0080u32.to_le_bytes());
     }
 }
+
+/** @brief Active spells of a character, in spell id order (C++ sends `unordered_map` order; the client does not care). */
+pub fn load_spells(chars: &Pool, guid: u32) -> Result<Vec<u32>, tw_db::mysql::Error> {
+    chars.get_conn()?.exec(
+        "SELECT spell FROM character_spell WHERE guid = :guid AND active = 1 AND disabled = 0 ORDER BY spell",
+        params! { "guid" => guid },
+    )
+}
+
+/** @brief SMSG_INITIAL_SPELLS without cooldowns. */
+pub fn initial_spells(spells: &[u32]) -> Packet {
+    let mut w = Writer::new();
+    w.u8(0).u16(spells.len() as u16);
+    for spell in spells {
+        w.u16(*spell as u16).u16(0);
+    }
+    w.u16(0);
+    Packet::new(op::SMSG_INITIAL_SPELLS, w.into_bytes())
+}
+
+/**
+ * @brief `secsToTimeBitFields`: minute, hour, weekday, day of month - 1, month - 1, years since 2000 packed
+ * into 6/5/3/6/4/8 bits. Computed in UTC (C++ uses the server's local time zone).
+ */
+pub fn time_bitfield(unix_secs: i64) -> u32 {
+    let days = unix_secs.div_euclid(86_400);
+    let secs = unix_secs.rem_euclid(86_400);
+    let (hour, minute) = ((secs / 3600) as u32, ((secs % 3600) / 60) as u32);
+    let weekday = (days + 4).rem_euclid(7) as u32; // 1970-01-01 was a Thursday
+    // Civil date from days since the epoch (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let year = (yoe + era * 400 + i64::from(month <= 2)) as u32;
+    ((year - 2000) << 24)
+        | ((month - 1) << 20)
+        | ((day - 1) << 14)
+        | (weekday << 11)
+        | (hour << 6)
+        | minute
+}
+
+/** @brief SMSG_LOGIN_SETTIMESPEED: game time and the speed of the day/night cycle (one minute per minute). */
+pub fn time_speed(unix_secs: i64) -> Packet {
+    let mut w = Writer::new();
+    w.u32(time_bitfield(unix_secs)).f32(0.016_666_67);
+    Packet::new(op::SMSG_LOGIN_SETTIMESPEED, w.into_bytes())
+}
+
+/** @brief SMSG_NAME_QUERY_RESPONSE for a player. */
+pub fn name_query_response(guid: u64, name: &str, race: u8, gender: u8, class: u8) -> Packet {
+    let mut w = Writer::new();
+    w.u64(guid)
+        .cstring(name)
+        .u8(0) // realm name (cross-realm battlegrounds only)
+        .u32(u32::from(race))
+        .u32(u32::from(gender))
+        .u32(u32::from(class));
+    Packet::new(op::SMSG_NAME_QUERY_RESPONSE, w.into_bytes())
+}
+
+/** @brief Instant logout: SMSG_LOGOUT_RESPONSE (ok, instant) then SMSG_LOGOUT_COMPLETE. */
+pub fn instant_logout() -> [Packet; 2] {
+    [
+        Packet::new(op::SMSG_LOGOUT_RESPONSE, vec![0, 0, 0, 0, 1]),
+        Packet::new(op::SMSG_LOGOUT_COMPLETE, Vec::new()),
+    ]
+}
+
+#[cfg(test)]
+mod time_tests {
+    use super::*;
+
+    #[test]
+    /** @brief 2026-12-07 08:15 UTC is a Monday. */
+    fn bitfield() {
+        let t = 1_796_631_300; // 2026-12-07 08:15:00 UTC
+        let v = time_bitfield(t);
+        assert_eq!(v & 0x3F, 15);
+        assert_eq!((v >> 6) & 0x1F, 8);
+        assert_eq!((v >> 11) & 0x7, 1);
+        assert_eq!((v >> 14) & 0x3F, 6);
+        assert_eq!((v >> 20) & 0xF, 11);
+        assert_eq!(v >> 24, 26);
+    }
+}

@@ -491,6 +491,7 @@ dependencies = [
  "tw-auth",
  "tw-common",
  "tw-db",
+ "tw-kernel",
  "tw-proto",
  "tw-world",
 ]

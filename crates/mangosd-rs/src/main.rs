@@ -1,7 +1,7 @@
 /*!
  * @brief mangosd-rs: world server for the 1.12 client. So far: the world socket (challenge, session-key
- * proof, header encryption, addon reply, ping) and the character list, against the same databases as the
- * C++ mangosd.
+ * proof, header encryption, addon reply, ping), the character list, entering an empty world with the M4
+ * player, name queries, movement and logout, against the same databases as the C++ mangosd.
  */
 
 mod net;
@@ -13,6 +13,7 @@ use std::sync::mpsc;
 use tw_common::Config;
 use tw_db::DbInfo;
 use tw_world::char_enum::WorldEnumData;
+use tw_world::player::PlayerData;
 
 /** @brief Prints the message and exits with status 1. */
 fn fail(message: String) -> ! {
@@ -42,6 +43,10 @@ fn main() {
     let world_db = open(&config, "WorldDatabase.Info", 2);
     let enum_data = WorldEnumData::load(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load static data: {e}")));
+    let dbc_dir = std::path::PathBuf::from(config.string("DataDir", ".")).join("dbc");
+    let player_data = PlayerData::load(&dbc_dir, &world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load player data: {e}")));
+    let motd = config.string("Motd", "Welcome to the Tortoise RS realm.");
 
     let bind = format!(
         "{}:{}",
@@ -54,5 +59,5 @@ fn main() {
 
     let (events_tx, events_rx) = mpsc::channel();
     std::thread::spawn(move || net::listen(listener, login, events_tx));
-    world::World::new(chars, enum_data).run(&events_rx);
+    world::World::new(chars, enum_data, player_data, motd).run(&events_rx);
 }
