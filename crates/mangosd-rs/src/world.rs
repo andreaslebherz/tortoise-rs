@@ -95,6 +95,8 @@ pub struct World {
     quests: std::collections::HashMap<u32, tw_game::quest_log::QuestInfo>,
     /** @brief The world's random numbers (combat rolls). */
     rng: tw_common::rng::MtRand,
+    /** @brief Last spline id handed out (SMSG_MONSTER_MOVE). */
+    spline_id: u32,
     /** @brief Chat channels by name. */
     channels: BTreeMap<String, Channel>,
 }
@@ -132,6 +134,7 @@ impl World {
             game: setup.game,
             quests: setup.quests,
             rng: tw_common::rng::MtRand::from_seed(unix_now() as u32),
+            spline_id: 0,
             builtin_channels: setup.builtin_channels,
             channels: BTreeMap::new(),
         }

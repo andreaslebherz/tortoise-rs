@@ -27,6 +27,39 @@ pub struct Built {
     pub fight: Option<Fight>,
     /** @brief Died at (unix seconds); the corpse stays until the decay time. */
     pub died_at: Option<i64>,
+    /** @brief Position at the end of the last finished move (x, y, z, orientation). */
+    pub pos: [f32; 4],
+    /** @brief A running straight-line move. */
+    pub motion: Option<Motion>,
+}
+
+/** @brief A straight-line spline: from, to, start (world ms), duration (ms). */
+#[derive(Clone, Copy, Debug)]
+pub struct Motion {
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    pub start_ms: u32,
+    pub duration_ms: u32,
+    pub id: u32,
+}
+
+impl Built {
+    /** @brief Where the creature is at world time `ms` (moves that ended are folded into `pos`). */
+    pub fn position(&mut self, ms: u32) -> [f32; 4] {
+        if let Some(m) = self.motion {
+            let t = ms.wrapping_sub(m.start_ms);
+            if t >= m.duration_ms {
+                let o = (m.to[1] - m.from[1]).atan2(m.to[0] - m.from[0]);
+                self.pos = [m.to[0], m.to[1], m.to[2], o];
+                self.motion = None;
+            } else {
+                let k = t as f32 / m.duration_ms.max(1) as f32;
+                let p = |i: usize| m.from[i] + (m.to[i] - m.from[i]) * k;
+                return [p(0), p(1), p(2), (m.to[1] - m.from[1]).atan2(m.to[0] - m.from[0])];
+            }
+        }
+        self.pos
+    }
 }
 
 /** @brief A creature's melee fight. */
@@ -107,7 +140,15 @@ impl Creatures {
                         tw_world::creature::apply_default_auras(&mut fields, game, guid, choice.level, &auras);
                     }
                     fields.sync_mirror();
-                    Some(Built { entry: choice.entry, fields, waiting, fight: None, died_at: None })
+                    Some(Built {
+                        entry: choice.entry,
+                        fields,
+                        waiting,
+                        fight: None,
+                        died_at: None,
+                        pos: spawn.pos,
+                        motion: None,
+                    })
                 });
                 if built.is_none() {
                     eprintln!(
@@ -174,12 +215,12 @@ impl Creatures {
     }
 
     /** @brief The create block of a built spawn. */
-    pub fn create_block(&self, index: usize, ms_time: u32) -> Option<Vec<u8>> {
-        let b = self.built.get(&index)?.as_ref()?;
-        Some(
-            self.data
-                .create_block(&self.data.spawns[index], b.entry, &b.fields, ms_time),
-        )
+    pub fn create_block(&mut self, index: usize, ms_time: u32) -> Option<Vec<u8>> {
+        let b = self.built.get_mut(&index)?.as_mut()?;
+        // The block carries where the creature is now (it may have moved from its spawn point).
+        let mut spawn = self.data.spawns[index].clone();
+        spawn.pos = b.position(ms_time);
+        Some(self.data.create_block(&spawn, b.entry, &b.fields, ms_time))
     }
 
     /** @brief The answer to CMSG_CREATURE_QUERY. */

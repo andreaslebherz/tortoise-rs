@@ -3,8 +3,8 @@
  * attack timers with the `tw-game::melee` formulas, creatures fight back and evade, die, give kill XP (with
  * level ups) and respawn. Changed fields reach every client that sees the unit as values updates.
  *
- * Not yet: creature chase movement (creatures fight where they stand and give up when the target leaves),
- * loot, player death beyond "dead until release" (release brings the player back where it fell), spells.
+ * Creatures chase in straight lines (SMSG_MONSTER_MOVE, no path finding yet) and run home when they give up.
+ * Not yet: loot, player death beyond "dead until release" (release brings the player back where it fell), spells.
  */
 
 use std::collections::BTreeSet;
@@ -19,8 +19,12 @@ use super::*;
 
 /** @brief `NOMINAL_MELEE_RANGE`. */
 const NOMINAL_MELEE_RANGE: f32 = 5.0;
-/** @brief A creature gives up when its target is farther than this from it. */
+/** @brief A creature gives up when it is this far from its spawn point. */
 const LEASH: f32 = 40.0;
+/** @brief `baseMoveSpeed[MOVE_RUN]`. */
+const BASE_RUN_SPEED: f32 = 7.0;
+/** @brief MoveSplineFlag::Runmode, which C++ adds to every monster move. */
+const SPLINE_RUNMODE: u32 = 0x100;
 const UNIT_FLAG_IN_COMBAT: u32 = 0x0008_0000;
 const UNIT_DYNFLAG_DEAD: u32 = 0x20;
 
@@ -86,7 +90,76 @@ fn attack_stop(attacker: u64, victim: u64) -> Packet {
     Packet::new(op::SMSG_ATTACKSTOP, b)
 }
 
+/** @brief SMSG_MONSTER_MOVE for a straight line (one point). */
+fn monster_move(guid: u64, m: &crate::creatures::Motion) -> Packet {
+    let mut b = Vec::new();
+    melee::write_packed_guid(&mut b, guid);
+    for v in m.from {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&m.id.to_le_bytes());
+    b.push(0); // MonsterMoveNormal
+    b.extend_from_slice(&SPLINE_RUNMODE.to_le_bytes());
+    b.extend_from_slice(&m.duration_ms.to_le_bytes());
+    b.extend_from_slice(&1u32.to_le_bytes());
+    for v in m.to {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    Packet::new(op::SMSG_MONSTER_MOVE, b)
+}
+
+/** @brief SMSG_MONSTER_MOVE with MonsterMoveStop at a position. */
+fn monster_stop(guid: u64, at: [f32; 3], id: u32) -> Packet {
+    let mut b = Vec::new();
+    melee::write_packed_guid(&mut b, guid);
+    for v in at {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&id.to_le_bytes());
+    b.push(1); // MonsterMoveStop
+    Packet::new(op::SMSG_MONSTER_MOVE, b)
+}
+
 impl World {
+    /** @brief World time in ms (spline clock). */
+    fn world_ms(&self) -> u32 {
+        self.started.elapsed().as_millis() as u32
+    }
+
+    /** @brief Starts a straight run of creature `index` to `to` and tells its viewers. */
+    fn run_to(&mut self, index: usize, to: [f32; 3]) {
+        let ms = self.world_ms();
+        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let speed = {
+            let Some(c) = self.creatures.unit(index) else { return };
+            BASE_RUN_SPEED * self.creatures.data().template(c.entry).map_or(1.0, |t| t.speed_run.max(0.1))
+        };
+        self.spline_id = self.spline_id.wrapping_add(1);
+        let id = self.spline_id;
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let from4 = c.position(ms);
+        let from = [from4[0], from4[1], from4[2]];
+        let d = dist(from, to);
+        if d < 0.1 {
+            return;
+        }
+        let m = crate::creatures::Motion { from, to, start_ms: ms, duration_ms: (d / speed * 1000.0) as u32, id };
+        c.motion = Some(m);
+        self.send_to_viewers(guid, &monster_move(guid, &m));
+    }
+
+    /** @brief Stops a running creature where it is now. */
+    fn stop_moving(&mut self, index: usize) {
+        let ms = self.world_ms();
+        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let Some(m) = c.motion else { return };
+        let at = c.position(ms);
+        c.pos = at;
+        c.motion = None;
+        self.send_to_viewers(guid, &monster_stop(guid, [at[0], at[1], at[2]], m.id));
+    }
+
     /** @brief The player combatant snapshot. */
     fn player_combatant(p: &InWorld) -> Combatant {
         let f = &p.fields;
@@ -228,8 +301,14 @@ impl World {
                 self.attack_stop_handler(account);
                 continue;
             }
-            let spawn = self.creatures.spawn(index);
-            let c_pos = [spawn.pos[0], spawn.pos[1], spawn.pos[2]];
+            let ms = self.world_ms();
+            let c_pos = {
+                let c = self.creatures.unit_mut(index).expect("creature");
+                let q = c.position(ms);
+                [q[0], q[1], q[2]]
+            };
+            let Some(c) = self.creatures.unit(index) else { continue };
+            let p = self.sessions[&account].player.as_ref().expect("player");
             let reach = in_melee(&p.fields, p_pos, &c.fields, c_pos);
             let p = self.player_mut(account).expect("player");
             p.combat.swing_ms = swing.max(0);
@@ -271,8 +350,10 @@ impl World {
                 continue;
             }
             let Some(fight) = c.fight else { continue };
-            let spawn = self.creatures.spawn(index);
-            let c_pos = [spawn.pos[0], spawn.pos[1], spawn.pos[2], spawn.pos[3]];
+            let home = self.creatures.spawn(index).pos;
+            let ms = self.world_ms();
+            let c_pos = self.creatures.unit_mut(index).expect("creature").position(ms);
+            let Some(c) = self.creatures.unit(index) else { continue };
             let target = self
                 .sessions
                 .iter()
@@ -286,14 +367,32 @@ impl World {
             let p = self.sessions[&account].player.as_ref().expect("player");
             let p_pos3 = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
             let p_pos4 = p.movement.pos;
-            if dist(p_pos3, [c_pos[0], c_pos[1], c_pos[2]]) > LEASH {
+            if dist([c_pos[0], c_pos[1], c_pos[2]], [home[0], home[1], home[2]]) > LEASH
+                || dist(p_pos3, [home[0], home[1], home[2]]) > LEASH + 10.0
+            {
                 self.evade(index);
                 changed_creatures.insert(index);
                 continue;
             }
             let reach = in_melee(&c.fields, [c_pos[0], c_pos[1], c_pos[2]], &p.fields, p_pos3);
-            let attack_time = c.fields.get(UNIT_FIELD_BASEATTACKTIME);
-            let attack_time = f32::from_bits(attack_time) as i32;
+            let attack_time = f32::from_bits(c.fields.get(UNIT_FIELD_BASEATTACKTIME)) as i32;
+            // Chase: run to just inside melee reach of the target; stop once there.
+            if !reach {
+                let r = (f32_field(&c.fields, UNIT_FIELD_COMBATREACH) + f32_field(&p.fields, UNIT_FIELD_COMBATREACH)
+                    + 4.0 / 3.0)
+                    .max(NOMINAL_MELEE_RANGE)
+                    * 0.7;
+                let dx = c_pos[0] - p_pos3[0];
+                let dy = c_pos[1] - p_pos3[1];
+                let len = (dx * dx + dy * dy).sqrt().max(0.001);
+                let dest = [p_pos3[0] + dx / len * r, p_pos3[1] + dy / len * r, p_pos3[2]];
+                let retarget = c.motion.is_none_or(|m| dist(m.to, dest) > 1.0);
+                if retarget {
+                    self.run_to(index, dest);
+                }
+            } else if c.motion.is_some() {
+                self.stop_moving(index);
+            }
             let swing = fight.swing_ms - dt;
             if let Some(cm) = self.creatures.unit_mut(index) {
                 cm.fight = Some(Fight { swing_ms: swing.max(0), ..fight });
@@ -346,11 +445,15 @@ impl World {
         c.fields.set(UNIT_FIELD_TARGET, 0);
         c.fields.set(UNIT_FIELD_TARGET + 1, 0);
         self.send_to_viewers(guid, &attack_stop(guid, fight.target));
+        // Back to the spawn point.
+        let home = self.creatures.spawn(index).pos;
+        self.run_to(index, [home[0], home[1], home[2]]);
     }
 
     /** @brief A creature died to `killer`'s blow: dead flags, combat over, kill XP. */
     fn creature_died(&mut self, index: usize, killer: u32, now: i64) {
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        self.stop_moving(index);
         let (level, entry) = {
             let Some(c) = self.creatures.unit_mut(index) else { return };
             c.died_at = Some(now);
