@@ -84,3 +84,27 @@ Findings:
 - **C++ answers one client's packets in categories.** Chat, channel joins, map packets and database queries each run
   at their own point of the tick, so a burst of chat and joins comes back in a different order than it was sent.
   For one human client that is noise; for in-process bots it is part of what the kernel must reproduce.
+
+## Night: game objects, events, pools, items
+
+| Piece | Check | Result |
+|---|---|---|
+| Game object fields | `gameobject-check` on the oracle dump | 252 of 252 identical |
+| Game object names (CMSG_GAMEOBJECT_QUERY) | every 40th template | 531 of 531 identical |
+| Which game objects a player sees | `create-list` at Hexstrike's spot | 14 of 15; the 15th is a tree C++ rolled from a pool and Rust did not |
+| Item answers (CMSG_ITEM_QUERY_SINGLE) | every item template, on both servers | 26,544 of 26,544 identical |
+
+Findings:
+
+- **Some spells exist only in `spell_mod`.** The item check came out 20 short: C++ knew spells that are not in
+  `spell_template` at all. The Turtle build sets `ENABLE_INSERT_NEW_SPELLS`, and every `spell_mod` row for a missing id
+  creates an empty spell, then fills in the columns it sets. "Deprecated Ham Sandwich" is one of them. The spell system
+  (M5) has to load spells the same way.
+- **Spawns are not a table, they are a decision.** Two filters run before anything appears: game events (a spawn bound
+  to event 12 exists only while event 12 runs, one bound to -12 only while it does not) and pools (a pool spawns a few
+  of its members at random; mother pools pick child pools). Around Hexstrike, three ore veins share each spot and a
+  mother pool keeps 8 of 17 such spots alive in the Eastern Kingdoms. Without pools, Rust showed eight veins where C++
+  showed none.
+- **The C++ oracle keeps running.** `oracle.py serve` leaves the server up until `oracle.py stop`; three later serves
+  could not bind the port, and their probes quietly talked to the first process. Comparisons stayed valid (same
+  database), but chat state from one run leaked into the next. Stop before serve.
