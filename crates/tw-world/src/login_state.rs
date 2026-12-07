@@ -232,6 +232,17 @@ impl LoadedPlayer {
             b1 = (b1 & !0x00FF_0000) | ((auras.form & 0xFF) << 16);
             fields.set(UNIT_FIELD_BYTES_1, b1);
             // InitStatsForLevel clears AFK, DND, GM, ghost and FFA PvP; the ghost aura sets ghost again.
+            // HandleAuraModStun sets the stunned flag; auras removed by standing up sit the player down.
+            if auras.holders.iter().any(|h| h.auras.iter().flatten().any(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_MOD_STUN)) {
+                let uf = fields.get(UNIT_FIELD_FLAGS);
+                fields.set(UNIT_FIELD_FLAGS, uf | 0x0004_0000);
+            }
+            if auras.holders.iter().any(|h| d.game.spells.get(h.spell).is_some_and(|s| s.aura_interrupt_flags & 0x0004_0000 != 0)) {
+                let b1 = fields.get(UNIT_FIELD_BYTES_1);
+                if b1 & 0xFF == 0 {
+                    fields.set(UNIT_FIELD_BYTES_1, (b1 & !0xFF) | 1);
+                }
+            }
             // PvP desired becomes the unit PvP flag (UpdatePvP(true)).
             if fields.get(PLAYER_FLAGS) & 0x200 != 0 {
                 let uf = fields.get(UNIT_FIELD_FLAGS);

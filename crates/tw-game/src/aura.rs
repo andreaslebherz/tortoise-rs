@@ -721,7 +721,9 @@ impl UnitAuras {
         }
         let positive = h.is_positive();
         let spell = h.spell;
-        let level = self.level;
+        // SetAuraLevel: the caster's level, or the max player level when the caster is not in the world
+        // (saved auras from other units at login).
+        let level = if h.caster == self.guid { self.level } else { 60 };
         self.holders[idx].slot = slot;
         if (slot as usize) < MAX_AURAS {
             let slot = slot as usize;
