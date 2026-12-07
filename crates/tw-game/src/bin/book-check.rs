@@ -9,12 +9,10 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use tw_data::dbc::DbcFile;
 use tw_db::DbInfo;
 use tw_db::mysql::prelude::Queryable;
-use tw_game::spell::SpellStore;
-use tw_game::spell_maps::SpellMaps;
-use tw_game::spellbook::{BookData, PLAYER_MAX_SKILLS, SpellBook};
+use tw_game::data::GameData;
+use tw_game::spellbook::{PLAYER_MAX_SKILLS, SpellBook};
 
 /** @brief First field of the skill block and the two character point fields. */
 const PLAYER_SKILL_INFO_1_1: u32 = 0x02ce;
@@ -39,19 +37,8 @@ fn main() {
     let cnf = home.join(".config/tortoise-rs/my.cnf");
     let world = DbInfo::from_mycnf(&cnf, "twrs_world").expect("my.cnf").pool(2).expect("db");
     let chars = DbInfo::from_mycnf(&cnf, "twrs_char").expect("my.cnf").pool(2).expect("db");
-    let store = SpellStore::load(&world).expect("spells");
-    let maps = SpellMaps::load(&dbc, &world, &store).expect("maps");
-    let mut wc = world.get_conn().unwrap();
-    let mut default_spells: HashMap<(u8, u8), Vec<u32>> = HashMap::new();
-    for (race, class, spell) in wc.query::<(u8, u8, u32), _>("SELECT race, class, spell FROM playercreateinfo_spell").unwrap() {
-        if store.get(spell).is_some() {
-            default_spells.entry((race, class)).or_default().push(spell);
-        }
-    }
-    let tiers_fmt = tw_data::dbc_formats::DBC_FILES.iter().find(|(n, _)| *n == "SkillTiers.dbc").map(|(_, f)| *f).unwrap();
-    let tiers_dbc = DbcFile::open(dbc.join("SkillTiers.dbc"), tiers_fmt).expect("SkillTiers");
-    let skill_tiers: HashSet<u32> = (0..tiers_dbc.len()).map(|r| tiers_dbc.u32(r, 0)).collect();
-    let data = BookData { spells: &store, maps: &maps, default_spells: &default_spells, skill_tiers: &skill_tiers };
+    let game = GameData::load(&dbc, &world).expect("game data");
+    let data = game.book();
 
     let text = std::fs::read_to_string(tables.join("players.txt")).expect("players.txt");
     let mut players: Vec<(u32, Dumped)> = Vec::new();
@@ -82,15 +69,7 @@ fn main() {
             .unwrap()
             .unwrap();
         assert_eq!((race, class, level), (d.race, d.class, d.level), "guid {guid}: DB not at the run's snapshot");
-        let skills: Vec<(u16, u16, u16)> =
-            cc.exec("SELECT skill, value, max FROM character_skills WHERE guid = ?", (guid,)).unwrap();
-        let forgotten: Vec<(u16, u16)> =
-            cc.exec("SELECT skill, value FROM character_forgotten_skills WHERE guid = ?", (guid,)).unwrap();
-        let spells: Vec<(u32, bool, bool)> =
-            cc.exec("SELECT spell, active, disabled FROM character_spell WHERE guid = ?", (guid,)).unwrap();
-        let mut book = SpellBook::new(race, class, level);
-        book.extra_bonus_talent_count = extra;
-        book.load(&data, &skills, &forgotten, &spells, |ids| ids.to_vec());
+        let book = SpellBook::load_from_db(&data, &mut cc, *guid, race, class, level, extra).unwrap();
 
         let mut ids: Vec<u32> = book.spells.keys().copied().collect();
         ids.sort_unstable();

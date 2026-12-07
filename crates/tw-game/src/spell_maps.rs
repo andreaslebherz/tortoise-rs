@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use tw_data::dbc::DbcFile;
+use crate::data::open_dbc;
 use tw_db::CRow;
 use tw_db::mysql::Pool;
 use tw_db::mysql::prelude::Queryable;
@@ -111,16 +111,6 @@ pub struct SpellMaps {
     pub skill_lines: HashMap<u32, SkillLine>,
     /** @brief Item template ids (for `IsSpellValid`). */
     pub items: HashSet<u32>,
-}
-
-/** @brief Opens a DBC with the format the C++ server loads it with. */
-fn open_dbc(dir: &Path, name: &str) -> Result<DbcFile, String> {
-    let format = tw_data::dbc_formats::DBC_FILES
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, f)| *f)
-        .ok_or_else(|| format!("no format for {name}"))?;
-    DbcFile::open(dir.join(name), format).map_err(|e| format!("{name}: {e}"))
 }
 
 impl SpellMaps {

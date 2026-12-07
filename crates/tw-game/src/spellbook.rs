@@ -712,6 +712,31 @@ impl SpellBook {
         }
     }
 
+    /** @brief Loads a character's book from the character database (rows in the C++ query order). */
+    pub fn load_from_db(
+        data: &BookData,
+        c: &mut tw_db::mysql::PooledConn,
+        guid: u32,
+        race: u8,
+        class: u8,
+        level: u32,
+        extra_bonus_talents: u32,
+    ) -> Result<Self, String> {
+        use tw_db::mysql::prelude::Queryable;
+        let e = |e: tw_db::mysql::Error| e.to_string();
+        let skills: Vec<(u16, u16, u16)> =
+            c.exec("SELECT skill, value, max FROM character_skills WHERE guid = ?", (guid,)).map_err(e)?;
+        let forgotten: Vec<(u16, u16)> =
+            c.exec("SELECT skill, value FROM character_forgotten_skills WHERE guid = ?", (guid,)).map_err(e)?;
+        let spells: Vec<(u32, bool, bool)> =
+            c.exec("SELECT spell, active, disabled FROM character_spell WHERE guid = ?", (guid,)).map_err(e)?;
+        let mut book = SpellBook::new(race, class, level);
+        book.extra_bonus_talent_count = extra_bonus_talents;
+        // libstdc++ unordered_map order of the loaded skills matched ascending order for all 300 test logins.
+        book.load(data, &skills, &forgotten, &spells, |ids| ids.to_vec());
+        Ok(book)
+    }
+
     /** @brief `_LoadSkills`; `skill_order` gives the C++ `unordered_map` order of the loaded skills. */
     fn load_skills(&mut self, data: &BookData, rows: &[(u16, u16, u16)], skill_order: impl Fn(&[u32]) -> Vec<u32>) {
         let mut count = 0usize;

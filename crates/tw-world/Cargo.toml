@@ -13,5 +13,6 @@ miniz_oxide = "0.9.1"
 tw-common = { path = "../tw-common" }
 tw-data = { path = "../tw-data" }
 tw-db = { path = "../tw-db" }
+tw-game = { path = "../tw-game" }
 tw-kernel = { path = "../tw-kernel" }
 tw-proto = { path = "../tw-proto" }

@@ -3,6 +3,7 @@
  */
 
 #[allow(clippy::all)]
+pub mod data;
 pub mod defines;
 pub mod spell;
 pub mod spell_maps;

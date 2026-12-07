@@ -269,6 +269,19 @@ pub fn build_fields(row: &PlayerRow, data: &PlayerData) -> Fields {
     f
 }
 
+/** @brief Copies spell book state into the fields: skill slots and the two character point fields. */
+pub fn apply_book(f: &mut Fields, book: &tw_game::spellbook::SpellBook) {
+    use unit::*;
+    for (k, s) in book.skills.iter().enumerate() {
+        let base = PLAYER_SKILL_INFO_1_1 + 3 * k as u16;
+        f.set(base, s.index);
+        f.set(base + 1, s.value);
+        f.set(base + 2, s.bonus);
+    }
+    f.set(PLAYER_CHARACTER_POINTS1, book.free_talent_points);
+    f.set(PLAYER_CHARACTER_POINTS2, book.free_primary_professions);
+}
+
 /** @brief Default movement speeds of a player: walk, run, run back, swim, swim back, turn rate. */
 pub const PLAYER_SPEEDS: [f32; 6] = crate::creature::BASE_MOVE_SPEED;
 
