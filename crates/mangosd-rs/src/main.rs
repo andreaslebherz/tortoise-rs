@@ -96,6 +96,8 @@ fn main() {
     .unwrap_or_else(|e| fail(format!("cannot index game objects: {e}")));
     let items = tw_world::item::ItemData::load(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load items: {e}")));
+    let factions = tw_world::reputation::Factions::load(&world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load factions: {e}")));
     let builtin_channels = load_channels(&world_db)
         .unwrap_or_else(|e| fail(format!("cannot load chat channels: {e}")));
 
@@ -118,6 +120,7 @@ fn main() {
         creatures,
         gameobjects,
         items,
+        factions,
         builtin_channels,
     })
     .run(&events_rx);

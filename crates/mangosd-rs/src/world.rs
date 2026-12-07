@@ -83,6 +83,7 @@ pub struct World {
     creatures: Creatures,
     gameobjects: GameObjects,
     items: tw_world::item::ItemData,
+    factions: tw_world::reputation::Factions,
     builtin_channels: Vec<BuiltinChannel>,
     /** @brief Chat channels by name. */
     channels: BTreeMap<String, Channel>,
@@ -97,6 +98,7 @@ pub struct Setup {
     pub creatures: Creatures,
     pub gameobjects: GameObjects,
     pub items: tw_world::item::ItemData,
+    pub factions: tw_world::reputation::Factions,
     pub builtin_channels: Vec<BuiltinChannel>,
 }
 
@@ -114,6 +116,7 @@ impl World {
             creatures: setup.creatures,
             gameobjects: setup.gameobjects,
             items: setup.items,
+            factions: setup.factions,
             builtin_channels: setup.builtin_channels,
             channels: BTreeMap::new(),
         }
@@ -422,6 +425,11 @@ impl World {
             login::tutorial_flags(&tutorials),
             login::initial_spells(&login::load_spells(&self.chars, low).map_err(err)?),
             login::action_buttons(&login::load_actions(&self.chars, low).map_err(err)?),
+            tw_world::reputation::initialize_factions(&self.factions.initial_list(
+                owned.race,
+                owned.class,
+                &tw_world::reputation::load_stored(&self.chars, low).map_err(err)?,
+            )),
             login::time_speed(unix_now()),
         ]);
         let pos = [row.pos[0], row.pos[1], row.pos[2], row.orientation];

@@ -31,6 +31,19 @@ fn main() -> ExitCode {
         .expect("credentials")
         .pool(2)
         .expect("char db");
+    let world = DbInfo::from_mycnf(&cnf, "twrs_world")
+        .expect("credentials")
+        .pool(2)
+        .expect("world db");
+    let player = tw_world::player::load_row(&chars, guid)
+        .expect("query")
+        .expect("no such character");
+    let factions = tw_world::reputation::Factions::load(&world).expect("factions");
+    let reputations = factions.initial_list(
+        player.race,
+        player.class,
+        &tw_world::reputation::load_stored(&chars, guid).expect("reputations"),
+    );
     let row = login::load_login_row(&chars, guid)
         .expect("query")
         .expect("no such character");
@@ -41,6 +54,7 @@ fn main() -> ExitCode {
         login::bind_point(&row),
         login::tutorial_flags(&login::load_tutorials(&chars, account).expect("tutorials")),
         login::action_buttons(&login::load_actions(&chars, guid).expect("actions")),
+        tw_world::reputation::initialize_factions(&reputations),
     ];
     ours.extend(login::motd(&motd).into_iter().take(1));
 

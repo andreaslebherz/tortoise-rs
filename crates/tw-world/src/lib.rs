@@ -12,4 +12,5 @@ pub mod item;
 pub mod login;
 pub mod player;
 pub mod queries;
+pub mod reputation;
 pub mod spawning;

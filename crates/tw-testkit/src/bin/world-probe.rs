@@ -30,9 +30,12 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         characters = world.characters()?;
     }
+    // PROBE_CHAR=<name> picks a character; default the first.
+    let wanted = std::env::var("PROBE_CHAR").ok();
     let character = characters
-        .first()
-        .ok_or("no character after creation")?
+        .iter()
+        .find(|c| wanted.as_ref().is_none_or(|w| c.name.eq_ignore_ascii_case(w)))
+        .ok_or("no such character")?
         .clone();
     println!(
         "entering world as {} (guid {:#x}, race {}, class {}, level {}, map {}, zone {})",
