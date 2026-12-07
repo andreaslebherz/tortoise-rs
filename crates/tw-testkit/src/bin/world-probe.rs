@@ -68,6 +68,56 @@ fn run(args: &[String]) -> Result<(), String> {
         body.extend_from_slice(&0u64.to_le_bytes());
         world.send(op::CMSG_CREATURE_QUERY, body)?;
     }
+    // Optional chat script (PROBE_CHAT=1): channels, say, whispers, so both servers' answers compare.
+    if std::env::var_os("PROBE_CHAT").is_some() {
+        let cstr = |s: &str| {
+            let mut v = s.as_bytes().to_vec();
+            v.push(0);
+            v
+        };
+        let chat = |kind: u32, lang: u32, to: Option<&str>, msg: &str| {
+            let mut v = kind.to_le_bytes().to_vec();
+            v.extend_from_slice(&lang.to_le_bytes());
+            if let Some(to) = to {
+                v.extend(cstr(to));
+            }
+            v.extend(cstr(msg));
+            v
+        };
+        let general = "General - Stranglethorn Vale";
+        for (opcode, body) in [
+            (op::CMSG_JOIN_CHANNEL, [cstr("rSprobe"), cstr("")].concat()),
+            (op::CMSG_JOIN_CHANNEL, [cstr(general), cstr("")].concat()),
+            (op::CMSG_JOIN_CHANNEL, [cstr("1bad"), cstr("")].concat()),
+            (op::CMSG_MESSAGECHAT, chat(0x00, 1, None, "hello there")),
+            (op::CMSG_MESSAGECHAT, chat(0x05, 1, None, "HELLO")),
+            (op::CMSG_MESSAGECHAT, chat(0x08, 0, None, "waves")),
+            (
+                op::CMSG_MESSAGECHAT,
+                chat(0x0E, 1, Some("Rsprobe"), "in channel"),
+            ),
+            (
+                op::CMSG_MESSAGECHAT,
+                chat(0x0E, 1, Some(general), "in general"),
+            ),
+            (
+                op::CMSG_MESSAGECHAT,
+                chat(0x0E, 1, Some("Nochan"), "nobody"),
+            ),
+            (
+                op::CMSG_MESSAGECHAT,
+                chat(0x06, 1, Some(&character.name), "to me"),
+            ),
+            (
+                op::CMSG_MESSAGECHAT,
+                chat(0x06, 1, Some("Nosuchplayer"), "to nobody"),
+            ),
+            (op::CMSG_LEAVE_CHANNEL, cstr("Rsprobe")),
+            (op::CMSG_LEAVE_CHANNEL, cstr("Rsprobe")),
+        ] {
+            world.send(opcode, body)?;
+        }
+    }
     println!("in world; listening {seconds} s");
     let histogram = world.listen(Duration::from_secs(seconds));
     let total: u32 = histogram.values().sum();

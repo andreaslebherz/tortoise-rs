@@ -14,12 +14,18 @@ use tw_proto::opcodes as op;
 use tw_proto::update::{MovementInfo, UpdateData};
 use tw_proto::{Packet, Reader, Writer};
 use tw_world::char_enum::{self, WorldEnumData};
+use tw_world::chat::{self, BuiltinChannel, Channel, ChatIn};
 use tw_world::login;
 use tw_world::player::{self, PlayerData};
 use tw_world::queries;
 
 use crate::creatures::Creatures;
 use crate::net::{AUTH_OK, Event, Outlet};
+
+/** @brief `ListenRange.Say`, `ListenRange.Yell`, `ListenRange.TextEmote` of this server (yards). */
+const LISTEN_RANGE_SAY: f32 = 40.0;
+const LISTEN_RANGE_YELL: f32 = 300.0;
+const LISTEN_RANGE_TEXTEMOTE: f32 = 40.0;
 
 /** @brief Length of one world tick. */
 pub const TICK: Duration = Duration::from_millis(50);
@@ -66,6 +72,9 @@ pub struct World {
     /** @brief Opcodes without a handler yet, reported once each. */
     unhandled: BTreeSet<u16>,
     creatures: Creatures,
+    builtin_channels: Vec<BuiltinChannel>,
+    /** @brief Chat channels by name. */
+    channels: BTreeMap<String, Channel>,
 }
 
 impl World {
@@ -76,6 +85,7 @@ impl World {
         player_data: PlayerData,
         motd: String,
         creatures: Creatures,
+        builtin_channels: Vec<BuiltinChannel>,
     ) -> Self {
         Self {
             chars,
@@ -86,6 +96,8 @@ impl World {
             sessions: BTreeMap::new(),
             unhandled: Default::default(),
             creatures,
+            builtin_channels,
+            channels: BTreeMap::new(),
         }
     }
 
@@ -119,7 +131,7 @@ impl World {
                     // A second login replaces the first, as in C++ (the old socket is closed).
                     if let Some(old) = self.sessions.remove(&account) {
                         close(&old.outlet);
-                        self.save(&old);
+                        self.leave(account, &old);
                     }
                     let mut ok = Writer::new();
                     // AUTH_OK, billing time remaining, billing plan flags, billing time rested
@@ -159,7 +171,7 @@ impl World {
                         .is_some_and(|s| s.connection == connection)
                     {
                         let old = self.sessions.remove(&account).expect("session");
-                        self.save(&old);
+                        self.leave(account, &old);
                     }
                 }
                 Err(TryRecvError::Empty) => return true,
@@ -195,7 +207,7 @@ impl World {
         }
         for account in dead {
             let old = self.sessions.remove(&account).expect("session");
-            self.save(&old);
+            self.leave(account, &old);
         }
     }
 
@@ -231,6 +243,7 @@ impl World {
                     && let Some(p) = s.player.take()
                 {
                     self.save_player(&p);
+                    self.leave_channels(account, p.guid);
                 }
                 login::instant_logout().into()
             }
@@ -262,6 +275,44 @@ impl World {
                     }
                 }
                 Vec::new()
+            }
+            op::CMSG_MESSAGECHAT if in_world => {
+                if let Some(c) = chat::parse(&packet.body) {
+                    self.chat(account, c);
+                }
+                Vec::new()
+            }
+            op::CMSG_JOIN_CHANNEL if in_world => {
+                let name = Reader::new(&packet.body).cstring().unwrap_or_default();
+                if !chat::valid_channel_name(&name) {
+                    return vec![chat::invalid_name(&name)];
+                }
+                let guid = self.player_mut(account).map_or(0, |p| p.guid);
+                let channel = Channel::new(&name, &self.builtin_channels);
+                let deliveries = self
+                    .channels
+                    .entry(channel.name.clone())
+                    .or_insert(channel)
+                    .join(guid, account);
+                self.deliver(deliveries);
+                Vec::new()
+            }
+            op::CMSG_LEAVE_CHANNEL if in_world => {
+                let name = Reader::new(&packet.body).cstring().unwrap_or_default();
+                if name.is_empty() {
+                    return Vec::new();
+                }
+                let guid = self.player_mut(account).map_or(0, |p| p.guid);
+                let key = chat::channel_identity(&name, &self.builtin_channels).0;
+                match self.channels.get_mut(&key) {
+                    Some(c) => {
+                        let deliveries = c.leave(guid, account);
+                        self.channels.retain(|_, c| !c.is_empty());
+                        self.deliver(deliveries);
+                        Vec::new()
+                    }
+                    None => vec![chat::not_member(&key)],
+                }
             }
             op::CMSG_CREATURE_QUERY => match Reader::new(&packet.body).u32() {
                 Ok(entry) => vec![self.creatures.query_response(entry)],
@@ -407,6 +458,91 @@ impl World {
         }
     }
 
+    /** @brief Delivers a chat message; replies and deliveries go straight to the outboxes. */
+    fn chat(&mut self, account: u32, c: ChatIn) {
+        // Addon traffic (Turtle's own addons included) is not relayed yet.
+        if c.msg.is_empty() || c.lang == chat::LANG_ADDON {
+            return;
+        }
+        let Some(me) = self.sessions.get(&account).and_then(|s| s.player.as_ref()) else {
+            return;
+        };
+        let (guid, map, pos) = (me.guid, me.map, me.movement.pos);
+        let lang = chat::effective_language(c.lang);
+        let mut deliveries: Vec<(u32, Packet)> = Vec::new();
+        match c.kind {
+            chat::kind::SAY | chat::kind::YELL | chat::kind::EMOTE => {
+                let (range, lang) = match c.kind {
+                    chat::kind::SAY => (LISTEN_RANGE_SAY, lang),
+                    chat::kind::YELL => (LISTEN_RANGE_YELL, lang),
+                    _ => (LISTEN_RANGE_TEXTEMOTE, chat::LANG_UNIVERSAL),
+                };
+                let packet = chat::message(c.kind, lang, guid, &c.msg, 0);
+                for (&a, s) in &self.sessions {
+                    if let Some(p) = &s.player {
+                        let d2: f32 = (0..3).map(|i| (p.movement.pos[i] - pos[i]).powi(2)).sum();
+                        if p.map == map && d2 <= range * range {
+                            deliveries.push((a, packet.clone()));
+                        }
+                    }
+                }
+            }
+            chat::kind::WHISPER => {
+                let target = self.sessions.iter().find_map(|(&a, s)| {
+                    s.player
+                        .as_ref()
+                        .filter(|p| p.name.eq_ignore_ascii_case(&c.to))
+                        .map(|p| (a, p.guid))
+                });
+                match target {
+                    // Whispers are always readable: universal language.
+                    Some((a, target_guid)) => {
+                        deliveries.push((
+                            a,
+                            chat::message(
+                                chat::kind::WHISPER,
+                                chat::LANG_UNIVERSAL,
+                                guid,
+                                &c.msg,
+                                0,
+                            ),
+                        ));
+                        deliveries.push((
+                            account,
+                            chat::message(
+                                chat::kind::WHISPER_INFORM,
+                                chat::LANG_UNIVERSAL,
+                                target_guid,
+                                &c.msg,
+                                0,
+                            ),
+                        ));
+                    }
+                    None => deliveries.push((account, chat::player_not_found(&c.to))),
+                }
+            }
+            chat::kind::CHANNEL => {
+                let (name, _) = chat::channel_identity(&c.to, &self.builtin_channels);
+                match self.channels.get(&name) {
+                    // Honor ranks come with the honor system.
+                    Some(channel) => deliveries.extend(channel.say(guid, account, lang, &c.msg, 0)),
+                    None => deliveries.push((account, chat::not_member(&name))),
+                }
+            }
+            _ => {}
+        }
+        self.deliver(deliveries);
+    }
+
+    /** @brief Queues packets for accounts, in the given order. */
+    fn deliver(&mut self, deliveries: chat::Deliveries) {
+        for (a, packet) in deliveries {
+            if let Some(s) = self.sessions.get_mut(&a) {
+                s.outbox.push(packet);
+            }
+        }
+    }
+
     /** @brief The character an account plays, if any. */
     fn player_mut(&mut self, account: u32) -> Option<&mut InWorld> {
         self.sessions
@@ -414,11 +550,30 @@ impl World {
             .and_then(|s| s.player.as_mut())
     }
 
-    /** @brief Saves what a closing session leaves behind. */
-    fn save(&self, session: &Session) {
+    /** @brief Saves what a closing session leaves behind and drops it from the channels. */
+    fn leave(&mut self, account: u32, session: &Session) {
         if let Some(p) = &session.player {
             self.save_player(p);
+            self.leave_channels(account, p.guid);
         }
+    }
+
+    /** @brief Takes a character out of every chat channel (logout, disconnect), without "you left" notices. */
+    fn leave_channels(&mut self, account: u32, guid: u64) {
+        let mut deliveries = Vec::new();
+        for channel in self.channels.values_mut() {
+            if channel.is_on(guid) {
+                // The leaver's own notice is dropped: its client is gone or logging out.
+                deliveries.extend(
+                    channel
+                        .leave(guid, account)
+                        .into_iter()
+                        .filter(|(a, _)| *a != account),
+                );
+            }
+        }
+        self.channels.retain(|_, c| !c.is_empty());
+        self.deliver(deliveries);
     }
 
     /** @brief Saves a character leaving the world (position only in M4). */

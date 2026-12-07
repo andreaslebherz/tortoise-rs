@@ -5,6 +5,7 @@
 
 pub mod addons;
 pub mod char_enum;
+pub mod chat;
 pub mod creature;
 pub mod login;
 pub mod player;

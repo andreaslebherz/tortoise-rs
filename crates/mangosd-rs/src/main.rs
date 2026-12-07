@@ -31,6 +31,22 @@ fn open(config: &Config, key: &str, connections: usize) -> tw_db::mysql::Pool {
         .unwrap_or_else(|e| fail(format!("cannot connect to {db:?}: {e}")))
 }
 
+/** @brief The built-in channels of `chat_channels` (General, Trade, LocalDefense, ...). */
+fn load_channels(
+    world: &tw_db::mysql::Pool,
+) -> Result<Vec<tw_world::chat::BuiltinChannel>, tw_db::mysql::Error> {
+    use tw_db::mysql::prelude::Queryable;
+    world.get_conn()?.query_map(
+        "SELECT id, flags, name, shortcut FROM chat_channels ORDER BY id",
+        |(id, flags, pattern, shortcut)| tw_world::chat::BuiltinChannel {
+            id,
+            flags,
+            pattern,
+            shortcut,
+        },
+    )
+}
+
 /** @brief Entry point: `mangosd-rs [-c mangosd.conf]`. */
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -56,6 +72,8 @@ fn main() {
         config.value("Visibility.Distance.Continents", 100.0f32),
     )
     .unwrap_or_else(|e| fail(format!("cannot index creatures: {e}")));
+    let builtin_channels = load_channels(&world_db)
+        .unwrap_or_else(|e| fail(format!("cannot load chat channels: {e}")));
 
     let bind = format!(
         "{}:{}",
@@ -68,5 +86,13 @@ fn main() {
 
     let (events_tx, events_rx) = mpsc::channel();
     std::thread::spawn(move || net::listen(listener, login, events_tx));
-    world::World::new(chars, enum_data, player_data, motd, creatures).run(&events_rx);
+    world::World::new(
+        chars,
+        enum_data,
+        player_data,
+        motd,
+        creatures,
+        builtin_channels,
+    )
+    .run(&events_rx);
 }
