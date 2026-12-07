@@ -5,3 +5,4 @@
 
 pub mod addons;
 pub mod char_enum;
+pub mod login;
