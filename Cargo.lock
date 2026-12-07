@@ -945,7 +945,9 @@ name = "tw-world"
 version = "0.1.0"
 dependencies = [
  "miniz_oxide",
+ "tw-data",
  "tw-db",
+ "tw-kernel",
  "tw-proto",
 ]
 
