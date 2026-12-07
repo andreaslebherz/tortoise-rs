@@ -76,7 +76,7 @@ Findings:
 - **Off-hand damage is halved by default.** The unit constructor sets a 50 % modifier on off-hand damage; creature
   templates carry full damage. The check caught it on the first run (Rust double, C++ half).
 - **The PvP flag is cleared, not kept.** `UpdateEntry` calls `SetPvP(false)` unless the template's extra flags ask for
-  PvP, so a template whose unit flags include PvP still spawns without it. 47 creatures.
+  PvP, so a template whose unit flags include PvP still spawns without it. That fix alone made 56 more creatures match.
 - **Visibility is flat.** C++ measures sight in 2D and adds both objects' bounding radii; a crab 252 yards away in 3D
   but 246 in 2D is visible at a range of 250. Spirit healers are invisible to the living.
 - **Two small constants.** The player's own create block is a plain create, not a "new object" create, and the turn
