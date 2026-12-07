@@ -57,3 +57,30 @@ entered the world as Hexstrike, served entirely by the two Rust binaries. The wo
 players yet), but the character stands in it. The first packets the client sends that have no handler yet are the
 to-do list for the next steps: active mover, chat, channel join, zone update, item queries, mail time, raid info,
 battleground status, GM ticket.
+
+## Evening: creatures, names, chat
+
+With the client gone quiet, the next pieces went in against the oracle the same way as before:
+
+| Piece | Check | Result |
+|---|---|---|
+| Status queries the client sends after login (raid locks, GM ticket, mail, meeting stone) | probe against both servers | 4 of 4 identical |
+| Creature fields from the database | `creature-check`: every creature the oracle showed the recorded account | 411 of 468 identical; 50 differ only in combat state or what their auras set; 7 are one scripted chicken |
+| Which creatures a player sees | `create-list` at Hexstrike's spot on both servers | the same 66 creatures |
+| Their create blocks | field by field | 37 identical; the rest differ only in random draws (level, model) and one creature walking a path |
+| Creature names (CMSG_CREATURE_QUERY) | 27 queries | 27 identical |
+| Chat (say, yell, emote, whispers, channels) | scripted chat on both servers | 13 of 15 identical |
+
+Findings:
+
+- **Off-hand damage is halved by default.** The unit constructor sets a 50 % modifier on off-hand damage; creature
+  templates carry full damage. The check caught it on the first run (Rust double, C++ half).
+- **The PvP flag is cleared, not kept.** `UpdateEntry` calls `SetPvP(false)` unless the template's extra flags ask for
+  PvP, so a template whose unit flags include PvP still spawns without it. 47 creatures.
+- **Visibility is flat.** C++ measures sight in 2D and adds both objects' bounding radii; a crab 252 yards away in 3D
+  but 246 in 2D is visible at a range of 250. Spirit healers are invisible to the living.
+- **Two small constants.** The player's own create block is a plain create, not a "new object" create, and the turn
+  rate is 3.141594, a literal in the C++ table, not pi.
+- **C++ answers one client's packets in categories.** Chat, channel joins, map packets and database queries each run
+  at their own point of the tick, so a burst of chat and joins comes back in a different order than it was sent.
+  For one human client that is noise; for in-process bots it is part of what the kernel must reproduce.
