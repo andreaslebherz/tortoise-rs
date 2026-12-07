@@ -56,6 +56,12 @@ impl LoadedPlayer {
 
         let ad = AuraData { spells: &d.game.spells, maps: &d.game.maps, rules: &d.game.rules };
         let mut auras = UnitAuras::new(u64::from(guid), u32::from(row.level), true);
+        // ChrClasses power type; rage for warriors (forms change it later).
+        auras.power_type = match row.class {
+            1 => tw_game::defines::powers::POWER_RAGE,
+            4 => tw_game::defines::powers::POWER_ENERGY,
+            _ => tw_game::defines::powers::POWER_MANA,
+        };
         for &s in &book.casts[..book.skill_casts] {
             auras.cast_self(&ad, s, 0);
         }
@@ -73,9 +79,10 @@ impl LoadedPlayer {
                 (guid,),
                 |r: tw_db::mysql::Row| {
                     let g = |i: usize| -> i64 { r.get_opt::<i64, _>(i).and_then(Result::ok).unwrap_or(0) };
+                    let caster: u64 = r.get_opt::<u64, _>(0).and_then(Result::ok).unwrap_or(0);
                     (
                         (
-                            g(0) as u64,
+                            caster,
                             g(1) as u32,
                             g(2) as u32,
                             g(3) as u32,
@@ -96,6 +103,10 @@ impl LoadedPlayer {
         for ((caster, item, spell, stack, charges, b0, b1, b2, p0, p1, p2, maxd), (remain, mask)) in rows {
             auras.load_saved(&ad, spell, caster, item, stack, charges, [b0, b1, b2], [p0, p1, p2], maxd, remain, mask);
         }
+        // Ghost flag comes back with the ghost aura; the player counts as dead from here on.
+        auras.alive = !auras.holders.iter().any(|h| {
+            h.auras.iter().flatten().any(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_GHOST)
+        });
         if row.class == CLASS_WARRIOR
             && !auras.holders.iter().any(|h| {
                 h.auras.iter().flatten().any(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_MOD_SHAPESHIFT)
@@ -107,6 +118,9 @@ impl LoadedPlayer {
             auras.cast_self(&ad, s, 0);
         }
         apply_item_auras(d, &ad, &book, &inventory, &mut auras);
+        if !auras.alive {
+            auras.remove_all_on_death(&ad);
+        }
         Ok(Self { row, book, quest_log, inventory, auras })
     }
 
@@ -119,7 +133,7 @@ impl LoadedPlayer {
                 let mut l = format!(
                     "A {} {} {} {} {} {} {} {}",
                     h.spell,
-                    h.caster & 0xFFFF_FFFF,
+                    guid_counter(h.caster),
                     h.cast_item & 0xFFFF_FFFF,
                     h.stack,
                     h.slot,
@@ -134,6 +148,14 @@ impl LoadedPlayer {
             })
             .collect()
     }
+}
+
+/** @brief `ObjectGuid::GetCounter`: 24 bits for GUIDs that carry an entry (creatures, pets, objects,
+ * transports), 32 for the others (players, items, corpses, dynamic objects, map transports). */
+pub fn guid_counter(guid: u64) -> u32 {
+    let high = (guid >> 48) as u32;
+    let has_entry = !matches!(high, 0x0000 | 0x4000 | 0xF100 | 0xF101 | 0x1FC0);
+    if has_entry { (guid & 0x00FF_FFFF) as u32 } else { guid as u32 }
 }
 
 /** @brief Current shapeshift form: the misc value of a MOD_SHAPESHIFT aura (UNIT_FIELD_BYTES_2 byte 3). */

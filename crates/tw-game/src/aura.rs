@@ -115,6 +115,13 @@ pub struct UnitAuras {
     pub spell_mods: Vec<Vec<SpellMod>>,
     /** @brief Modifier applies and removes, in order, for the stat system. */
     pub events: Vec<AuraEvent>,
+    /** @brief Self casts whose hit C++ delays to a later tick (`m_delayed`: spells with a speed hit after
+     * `SpellsCCDelay` even on self): (spell, cast item). */
+    pub delayed: Vec<(u32, u64)>,
+    /** @brief False for a ghost (a GHOST aura loaded); explicit-target casts then fail CheckCast. */
+    pub alive: bool,
+    /** @brief The unit's power type (UNIT_FIELD_BYTES_0 byte 3); regen auras pick their tick from it. */
+    pub power_type: u32,
     next_serial: u64,
 }
 
@@ -147,6 +154,9 @@ impl UnitAuras {
             flag_auras_visible: false,
             spell_mods: vec![Vec::new(); MAX_SPELLMOD as usize],
             events: Vec::new(),
+            delayed: Vec::new(),
+            power_type: 0,
+            alive: true,
             next_serial: 0,
         }
     }
@@ -334,6 +344,13 @@ impl UnitAuras {
      * targets the caster, added with the stacking rules. Non-aura effects are the caller's business. */
     pub fn cast_self(&mut self, data: &AuraData, spell: u32, item: u64) {
         let Some(s) = data.spells.get(spell) else { return };
+        if !self.alive && !can_target_alive_state(s, false) && s.effect_implicit_target_a.iter().any(|&t| is_explicit_unit_target(t)) {
+            return;
+        }
+        if s.speed > 0.0 {
+            self.delayed.push((spell, item));
+            return;
+        }
         let mask = self_effect_mask(s);
         let applies = (0..MAX_EFFECT_INDEX)
             .any(|i| mask & (1 << i) != 0 && is_effect_applies_aura(s.effect[i]) && s.effect_apply_aura_name[i] != 0);
@@ -345,7 +362,15 @@ impl UnitAuras {
             if mask & (1 << i) == 0 || !is_effect_applies_aura(s.effect[i]) || s.effect_apply_aura_name[i] == 0 {
                 continue;
             }
-            h.auras[i] = Some(self.new_aura(data, s, i, h.stack, Some(s.simple_value(i))));
+            let mut a = self.new_aura(data, s, i, h.stack, Some(s.simple_value(i)));
+            // AreaAura constructor: owner and enemy area auras do nothing on their own caster.
+            if matches!(
+                s.effect[i],
+                SPELL_EFFECT_APPLY_AREA_AURA_OWNER | SPELL_EFFECT_APPLY_AURA_PET | SPELL_EFFECT_APPLY_AREA_AURA_ENEMY
+            ) {
+                a.aura_type = SPELL_AURA_NONE;
+            }
+            h.auras[i] = Some(a);
         }
         if !h.is_empty() {
             self.add_holder(data, h);
@@ -559,6 +584,20 @@ impl UnitAuras {
         }
     }
 
+    /** @brief `RemoveAllAurasOnDeath`: everything but passives and death-persistent auras. */
+    pub fn remove_all_on_death(&mut self, data: &AuraData) {
+        loop {
+            let victim = self.holders.iter().find(|h| {
+                !h.passive
+                    && data.spells.get(h.spell).is_some_and(|s| s.attributes_ex3 & SPELL_ATTR_EX3_ALLOW_AURA_WHILE_DEAD == 0)
+            });
+            match victim.map(|h| h.serial) {
+                Some(serial) => self.remove_holder(data, serial),
+                None => break,
+            }
+        }
+    }
+
     /** @brief `RemoveAurasDueToSpell`: every holder of the spell. */
     pub fn remove_spell(&mut self, data: &AuraData, spell: u32) {
         let serials: Vec<u64> = self.holders.iter().filter(|h| h.spell == spell).map(|h| h.serial).collect();
@@ -617,7 +656,28 @@ impl UnitAuras {
                         self.reapply_affected_passives(data, spell, i);
                     }
                 }
-                _ => self.events.push(AuraEvent { apply, spell, aura: a, cast_item: item }),
+                _ => {
+                    // Handlers that set a default tick (HandleAuraModTotalManaPercentRegen, HandleModRegen,
+                    // HandleModPowerRegen).
+                    let mut a = a;
+                    if apply && a.periodic == 0 {
+                        let tick = match a.aura_type {
+                            SPELL_AURA_OBS_MOD_MANA => 1000,
+                            SPELL_AURA_MOD_REGEN => 5000,
+                            SPELL_AURA_MOD_POWER_REGEN => {
+                                if self.power_type == crate::defines::powers::POWER_RAGE { 3000 } else { 2000 }
+                            }
+                            _ => 0,
+                        };
+                        if tick != 0 {
+                            a.periodic = tick;
+                            if let Some(aa) = self.holders[idx].auras[i].as_mut() {
+                                aa.periodic = tick;
+                            }
+                        }
+                    }
+                    self.events.push(AuraEvent { apply, spell, aura: a, cast_item: item })
+                }
             }
         }
     }
@@ -847,6 +907,33 @@ fn is_no_stack_spell_due_to_spell(data: &AuraData, a: &SpellEntry, b: &SpellEntr
     !dummy_only
 }
 
+/** @brief `Spells::IsExplicitlySelectedUnitTarget`. */
+fn is_explicit_unit_target(t: u32) -> bool {
+    use crate::defines::target::*;
+    matches!(
+        t,
+        TARGET_UNIT_ENEMY
+            | TARGET_UNIT_FRIEND
+            | TARGET_UNIT
+            | TARGET_UNIT_PARTY
+            | TARGET_UNIT_FRIEND_CHAIN_HEAL
+            | TARGET_LOCATION_CASTER_TARGET_POSITION
+            | TARGET_UNIT_RAID
+            | TARGET_UNIT_RAID_AND_CLASS
+    )
+}
+
+/** @brief `SpellEntry::CanTargetAliveState`. */
+fn can_target_alive_state(s: &SpellEntry, alive: bool) -> bool {
+    const TARGET_FLAG_CORPSES: u32 = 0x0200 | 0x0400 | 0x8000;
+    let death_only =
+        s.attributes_ex3 & SPELL_ATTR_EX3_ONLY_ON_GHOSTS != 0 || s.targets & TARGET_FLAG_CORPSES != 0 || s.id == 2584;
+    if death_only {
+        return !alive;
+    }
+    alive || s.attributes_ex2 & crate::defines::attr_ex2::SPELL_ATTR_EX2_CAN_TARGET_DEAD != 0
+}
+
 /** @brief `IsNeedVisibleSlot` for a unit caster that is not a totem. */
 fn need_visible_slot(s: &SpellEntry, passive: bool) -> bool {
     if s.id == 22650 {
@@ -902,6 +989,7 @@ pub fn self_effect_mask(s: &SpellEntry) -> u32 {
             a,
             TARGET_NONE
                 | TARGET_UNIT_CASTER
+                | TARGET_UNIT_ENEMY
                 | TARGET_ENUM_UNITS_PARTY_WITHIN_CASTER_RANGE
                 | TARGET_ENUM_UNITS_RAID_WITHIN_CASTER_RANGE
                 | TARGET_UNIT_FRIEND
