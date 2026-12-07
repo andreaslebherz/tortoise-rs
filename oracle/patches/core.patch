@@ -560,6 +560,28 @@ index fb7574c..b5047fa 100644
  
      sWorld.GetChannelBroadcaster()->DisableSendingMessages();
      SwitchPlayersInstances();
+diff --git a/src/game/Maps/MapPersistentStateMgr.cpp b/src/game/Maps/MapPersistentStateMgr.cpp
+index 54340c2..63c9369 100644
+--- a/src/game/Maps/MapPersistentStateMgr.cpp
++++ b/src/game/Maps/MapPersistentStateMgr.cpp
+@@ -19,6 +19,8 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
++#include <cstdlib>
+ #include "MapPersistentStateMgr.h"
+ 
+ #include "Player.h"
+@@ -122,6 +124,8 @@ void MapPersistentState::SaveGORespawnTime(uint32 loguid, time_t t)
+ 
+ void MapPersistentState::SetCreatureRespawnTime(uint32 loguid, time_t t)
+ {
++    if (Determinism::Enabled() && std::getenv("ORACLE_WATCH_LOW") && loguid == uint32(std::atoi(std::getenv("ORACLE_WATCH_LOW"))))
++        Determinism::NoteBacktrace("RESPAWN_SET", uint64(t));
+     if (t > sWorld.GetGameTime())
+         m_creatureRespawnTimes[loguid] = t;
+     else
 diff --git a/src/game/Movement/spline/MoveSplineInit.cpp b/src/game/Movement/spline/MoveSplineInit.cpp
 index b70564c..c0bdf77 100644
 --- a/src/game/Movement/spline/MoveSplineInit.cpp
@@ -584,6 +606,28 @@ index b70564c..c0bdf77 100644
  
      /*if (Player* pPlayer = unit.ToPlayer())
          pPlayer->GetCheatData()->ResetJumpCounters();*/
+diff --git a/src/game/Objects/Creature.cpp b/src/game/Objects/Creature.cpp
+index bdf872e..11abcff 100644
+--- a/src/game/Objects/Creature.cpp
++++ b/src/game/Objects/Creature.cpp
+@@ -19,6 +19,8 @@
+  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+  */
+ 
++#include "Determinism.h"
++#include <cstdlib>
+ #include "Creature.h"
+ #include "Database/DatabaseEnv.h"
+ #include "WorldPacket.h"
+@@ -1777,6 +1779,8 @@ bool Creature::LoadFromDB(uint32 guidlow, Map *map, bool force)
+         m_visibilityModifier = data->visibility_mod;
+ 
+     m_respawnTime  = map->GetPersistentState()->GetCreatureRespawnTime(GetGUIDLow());
++    if (Determinism::Enabled() && std::getenv("ORACLE_WATCH_LOW") && GetGUIDLow() == uint32(std::atoi(std::getenv("ORACLE_WATCH_LOW"))))
++        Determinism::NoteBacktrace("CREATURE_LOAD", uint64(m_respawnTime) << 32 | uint32(time(nullptr)));
+ 
+     if (m_respawnTime > time(nullptr))                         // not ready to respawn
+     {
 diff --git a/src/game/Objects/Object.cpp b/src/game/Objects/Object.cpp
 index cb4b367..13c0d1c 100644
 --- a/src/game/Objects/Object.cpp
@@ -1190,10 +1234,10 @@ index 0000000..ac3af03
 +#endif
 diff --git a/src/shared/Determinism.h b/src/shared/Determinism.h
 new file mode 100644
-index 0000000..e2b5a5a
+index 0000000..5b6e421
 --- /dev/null
 +++ b/src/shared/Determinism.h
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,93 @@
 +#pragma once
 +
 +#include "Common.h"
@@ -1237,6 +1281,9 @@ index 0000000..e2b5a5a
 +
 +    /** @brief True on the thread that runs the tick loop (set by BeginTick). */
 +    bool IsTickThread();
++
++    /** @brief Diagnostic: prints tag, tick, value and the caller backtrace to stderr. */
++    void NoteBacktrace(char const* tag, uint64 value);
 +
 +    /** @brief Starts the next tick: advances the tick counter and the virtual clock by one step. */
 +    void BeginTick();
@@ -1285,10 +1332,10 @@ index 0000000..e2b5a5a
 +/** @brief Seeds the calling thread's Mersenne Twister (defined in Util.cpp, next to the generator). */
 +void SeedThreadRandom(uint64 seed);
 diff --git a/src/shared/Util.cpp b/src/shared/Util.cpp
-index 30157b9..5a15050 100644
+index 30157b9..ee5ae18 100644
 --- a/src/shared/Util.cpp
 +++ b/src/shared/Util.cpp
-@@ -41,10 +41,44 @@
+@@ -41,10 +41,59 @@
  #include <iomanip>
  #include <sstream>
  #include "AllocatorWithCategory.h"
@@ -1324,6 +1371,21 @@ index 30157b9..5a15050 100644
 +    std::fprintf(stderr, "%s\n", line.c_str());
 +}
 +
++void Determinism::NoteBacktrace(char const* tag, uint64 value)
++{
++    void* frames[12];
++    int n = backtrace(frames, 12);
++    std::string line = std::string(tag) + " " + std::to_string(Determinism::CurrentTick()) + " " + std::to_string(value)
++        + (Determinism::IsTickThread() ? " tick-thread" : " other-thread");
++    char buf[32];
++    for (int i = 1; i < n; ++i)
++    {
++        std::snprintf(buf, sizeof(buf), " %p", frames[i]);
++        line += buf;
++    }
++    std::fprintf(stderr, "%s\n", line.c_str());
++}
++
 +void SeedThreadRandom(uint64 seed)
 +{
 +    uint32 key[2] = { uint32(seed), uint32(seed >> 32) };
@@ -1333,7 +1395,7 @@ index 30157b9..5a15050 100644
  IPerfMonitor* gPerfMonitorInterface = nullptr;
  
  Tokenizer::Tokenizer(const std::string &src, const char sep, uint32 vectorReserve)
-@@ -108,6 +142,9 @@ uint32 WorldTimer::getMSTime()
+@@ -108,6 +157,9 @@ uint32 WorldTimer::getMSTime()
  
  uint32 WorldTimer::getMSTime_internal(bool /*savetime*/ /*= false*/)
  {
@@ -1343,7 +1405,7 @@ index 30157b9..5a15050 100644
      //get current time
      const ACE_Time_Value currTime = ACE_OS::gettimeofday();
      //calculate time diff between two world ticks
-@@ -124,41 +161,49 @@ uint32 WorldTimer::getMSTime_internal(bool /*savetime*/ /*= false*/)
+@@ -124,41 +176,49 @@ uint32 WorldTimer::getMSTime_internal(bool /*savetime*/ /*= false*/)
  //////////////////////////////////////////////////////////////////////////
  int32 irand (int32 min, int32 max)
  {
