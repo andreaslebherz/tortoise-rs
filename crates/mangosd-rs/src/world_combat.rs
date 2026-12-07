@@ -3,12 +3,15 @@
  * attack timers with the `tw-game::melee` formulas, creatures fight back and evade, die, give kill XP (with
  * level ups) and respawn. Changed fields reach every client that sees the unit as values updates.
  *
- * Creatures chase in straight lines (SMSG_MONSTER_MOVE, no path finding yet) and run home when they give up.
+ * Creatures chase along navmesh paths to a random attack point next to their target (`ChaseMovementGenerator`)
+ * and run home along a path when they give up.
  * Not yet: loot, player death beyond "dead until release" (release brings the player back where it fell), spells.
  */
 
 use std::collections::BTreeSet;
 
+use tw_data::pathfind::{Mover, PathInfo, nav, path_type};
+use tw_data::terrain_info::{TerrainEnv, TerrainInfo};
 use tw_game::melee::{self, Combatant};
 use tw_game::stats::FieldStore;
 use tw_kernel::fields::{Fields, NoRewrite, Viewer};
@@ -17,8 +20,18 @@ use tw_proto::update_fields::unit::*;
 
 use super::*;
 
-/** @brief `NOMINAL_MELEE_RANGE`. */
-const NOMINAL_MELEE_RANGE: f32 = 5.0;
+/** @brief `ATTACK_DISTANCE`: the shortest melee reach. */
+const ATTACK_DISTANCE: f32 = 5.0;
+/** @brief `BASE_MELEERANGE_OFFSET`. */
+const BASE_MELEERANGE_OFFSET: f32 = 1.33;
+/** @brief `UNIT_DEFAULT_MELEE_Z_LIMIT`: squared height difference melee allows. */
+const MELEE_Z_LIMIT: f32 = 36.0;
+/** @brief MOVEFLAG_MASK_MOVING. */
+const MOVEFLAG_MASK_MOVING: u32 = 0x0400_60CF;
+/** @brief Eye height for line of sight; C++ uses the model's collision height, not loaded yet. */
+const LOS_HEIGHT: f32 = 2.0;
+/** @brief `Movement.MaxPointsPerPacket`: path points one SMSG_MONSTER_MOVE carries. */
+const MAX_POINTS_PER_PACKET: usize = 80;
 /** @brief A creature gives up when it is this far from its spawn point. */
 const LEASH: f32 = 40.0;
 /** @brief `baseMoveSpeed[MOVE_RUN]`. */
@@ -54,11 +67,44 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
-/** @brief `CanReachWithMeleeAttack`: both combat reaches plus 4/3, at least the nominal range. */
+/** @brief `GetCombatReach(true)`: the combat reach field, at least 1.5. */
+fn melee_reach(f: &Fields) -> f32 {
+    f32_field(f, UNIT_FIELD_COMBATREACH).max(1.5)
+}
+
+/** @brief `GetObjectBoundingRadius`. */
+fn bounding(f: &Fields) -> f32 {
+    f32_field(f, UNIT_FIELD_BOUNDINGRADIUS)
+}
+
+/** @brief `CanReachWithMeleeAutoAttackAtPosition` (leeway for moving targets not yet): in the plane and in height. */
 fn in_melee(a: &Fields, a_pos: [f32; 3], b: &Fields, b_pos: [f32; 3]) -> bool {
-    let reach = (f32_field(a, UNIT_FIELD_COMBATREACH) + f32_field(b, UNIT_FIELD_COMBATREACH) + 4.0 / 3.0)
-        .max(NOMINAL_MELEE_RANGE);
-    dist(a_pos, b_pos) <= reach
+    let reach = (melee_reach(a) + melee_reach(b) + BASE_MELEERANGE_OFFSET).max(ATTACK_DISTANCE);
+    let (dx, dy, dz) = (a_pos[0] - b_pos[0], a_pos[1] - b_pos[1], a_pos[2] - b_pos[2]);
+    dx * dx + dy * dy < reach * reach && dz * dz < MELEE_Z_LIMIT
+}
+
+/** @brief `GetAngle`: direction from `from` to `to` in [0, 2 pi). */
+fn angle_to(from: [f32; 3], to: [f32; 3]) -> f32 {
+    let a = (to[1] - from[1]).atan2(to[0] - from[0]);
+    if a >= 0.0 { a } else { 2.0 * std::f32::consts::PI + a }
+}
+
+/** @brief Opens a map's terrain on first use and loads the grids around the given points. */
+fn terrain_around<'t>(
+    cache: &'t mut std::collections::HashMap<u32, Option<TerrainInfo>>, data_dir: &std::path::Path, map: u32,
+    points: &[[f32; 3]],
+) -> Option<&'t TerrainInfo> {
+    let t = cache.entry(map).or_insert_with(|| TerrainInfo::open(data_dir, map).ok()).as_mut()?;
+    for p in points {
+        t.ensure_around(p[0], p[1]);
+    }
+    Some(t)
+}
+
+/** @brief `IsWithinLOSInMap` between two units on static geometry (no terrain: clear). */
+fn los(terrain: Option<&TerrainInfo>, a: [f32; 3], b: [f32; 3]) -> bool {
+    terrain.is_none_or(|t| t.in_line_of_sight([a[0], a[1], a[2] + LOS_HEIGHT], [b[0], b[1], b[2] + LOS_HEIGHT]))
 }
 
 /** @brief Whether the attacker stands in the victim's back half (not in its 180 degree front arc). */
@@ -90,22 +136,55 @@ fn attack_stop(attacker: u64, victim: u64) -> Packet {
     Packet::new(op::SMSG_ATTACKSTOP, b)
 }
 
-/** @brief SMSG_MONSTER_MOVE for a straight line (one point). */
+/** @brief SMSG_MONSTER_MOVE for a linear path (`WriteMonsterMove` + `WriteLinearPath`, first packet). */
 fn monster_move(guid: u64, m: &crate::creatures::Motion) -> Packet {
     let mut b = Vec::new();
+    let f3 = |b: &mut Vec<u8>, v: [f32; 3]| v.iter().for_each(|x| b.extend_from_slice(&x.to_le_bytes()));
     melee::write_packed_guid(&mut b, guid);
-    for v in m.from {
-        b.extend_from_slice(&v.to_le_bytes());
-    }
+    f3(&mut b, m.points[0]);
     b.extend_from_slice(&m.id.to_le_bytes());
-    b.push(0); // MonsterMoveNormal
+    match m.facing {
+        Some(o) => {
+            b.push(4); // MonsterMoveFacingAngle
+            b.extend_from_slice(&o.to_le_bytes());
+        }
+        None => b.push(0), // MonsterMoveNormal
+    }
     b.extend_from_slice(&SPLINE_RUNMODE.to_le_bytes());
-    b.extend_from_slice(&m.duration_ms.to_le_bytes());
-    b.extend_from_slice(&1u32.to_le_bytes());
-    for v in m.to {
-        b.extend_from_slice(&v.to_le_bytes());
+    // C++ points into the spline after its first point; the last index names the destination.
+    let real_path = &m.points[1..];
+    let mut last_idx = real_path.len() - 1;
+    if last_idx > MAX_POINTS_PER_PACKET {
+        last_idx = MAX_POINTS_PER_PACKET;
+    }
+    b.extend_from_slice(&m.times[last_idx + 1].to_le_bytes());
+    b.extend_from_slice(&(last_idx as u32 + 1).to_le_bytes());
+    let dest = real_path[last_idx];
+    f3(&mut b, dest);
+    // C++ writes the offsets only past two segments, so a three point path carries none.
+    if last_idx > 1 {
+        for p in &real_path[..last_idx] {
+            let mut o = [dest[0] - p[0], dest[1] - p[1], dest[2] - p[2]];
+            // [-ZERO] The client freezes on a zero offset.
+            if o[0].abs() < 0.25 && o[1].abs() < 0.25 && o[2].abs() < 0.25 {
+                o[2] += if o[2] < 0.0 { 0.51 } else { 0.26 };
+            }
+            let packed = ((o[0] / 0.25) as i32 as u32 & 0x7FF)
+                | (((o[1] / 0.25) as i32 as u32 & 0x7FF) << 11)
+                | (((o[2] / 0.25) as i32 as u32 & 0x3FF) << 22);
+            b.extend_from_slice(&packed.to_le_bytes());
+        }
     }
     Packet::new(op::SMSG_MONSTER_MOVE, b)
+}
+
+/** @brief A spline packet as `MoveSplineInit::Launch` sends it: compressed when it holds more than 14 bytes. */
+fn launch_packet(p: Packet) -> Packet {
+    let size = p.body.len() + 2;
+    if size > 0x10 && size <= 0xFF {
+        return tw_proto::moves::compressed_moves(std::slice::from_ref(&p)).unwrap_or(p);
+    }
+    p
 }
 
 /** @brief SMSG_MONSTER_MOVE with MonsterMoveStop at a position. */
@@ -120,14 +199,62 @@ fn monster_stop(guid: u64, at: [f32; 3], id: u32) -> Packet {
     Packet::new(op::SMSG_MONSTER_MOVE, b)
 }
 
+/** @brief Path environment of a map without terrain data: dry, open, flat. */
+struct NoTerrain;
+
+impl tw_data::pathfind::PathEnv for NoTerrain {
+    fn is_swimmable(&self, _: [f32; 3]) -> bool {
+        false
+    }
+    fn collides(&self, _: [f32; 3], _: [f32; 3]) -> bool {
+        false
+    }
+    fn liquid_level(&self, _: [f32; 3]) -> Option<f32> {
+        None
+    }
+    fn ground_z(&self, p: [f32; 3]) -> f32 {
+        p[2]
+    }
+    fn in_no_movement_area(&self) -> bool {
+        false
+    }
+}
+
 impl World {
     /** @brief World time in ms (spline clock). */
     fn world_ms(&self) -> u32 {
         self.started.elapsed().as_millis() as u32
     }
 
-    /** @brief Starts a straight run of creature `index` to `to` and tells its viewers. */
-    fn run_to(&mut self, index: usize, to: [f32; 3]) {
+    /** @brief Movement abilities of creature `index` (inhabit type). */
+    fn creature_mover(&self, index: usize) -> Mover {
+        let inhabit = self
+            .creatures
+            .unit(index)
+            .and_then(|c| self.creatures.data().template(c.entry))
+            .map_or(7, |t| t.inhabit_type);
+        Mover { can_walk: inhabit & 1 != 0, can_swim: inhabit & 2 != 0, can_fly: inhabit & 4 != 0, is_player: false, ignore_pathfinding: false }
+    }
+
+    /** @brief `PathFinder::calculate` for creature `index` from where it is now to `dest`. */
+    fn path_to(&mut self, index: usize, dest: [f32; 3], force_dest: bool) -> PathInfo {
+        let ms = self.world_ms();
+        let mover = self.creature_mover(index);
+        let map = self.creatures.spawn(index).map;
+        let from4 = self.creatures.unit_mut(index).map_or([0.0; 4], |c| c.position(ms));
+        let from = [from4[0], from4[1], from4[2]];
+        let mut path = PathInfo::new(mover);
+        let terrain = terrain_around(&mut self.terrain, &self.data_dir, map, &[from, dest]);
+        let query = terrain.and_then(|t| t.move_map()).and_then(|m| m.query());
+        match terrain {
+            Some(t) => path.calculate(query.as_ref(), &TerrainEnv { terrain: t }, from, dest, force_dest),
+            None => path.calculate(None, &NoTerrain, from, dest, force_dest),
+        }
+        path
+    }
+
+    /** @brief Launches a run of creature `index` along `points` (`MoveSplineInit::Launch`) and tells its viewers. */
+    fn move_along(&mut self, index: usize, mut points: Vec<[f32; 3]>, facing: Option<f32>) {
         let ms = self.world_ms();
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         let speed = {
@@ -137,27 +264,157 @@ impl World {
         self.spline_id = self.spline_id.wrapping_add(1);
         let id = self.spline_id;
         let Some(c) = self.creatures.unit_mut(index) else { return };
-        let from4 = c.position(ms);
-        let from = [from4[0], from4[1], from4[2]];
-        let d = dist(from, to);
-        if d < 0.1 {
+        let from = c.position(ms);
+        if points.len() < 2 {
             return;
         }
-        let m = crate::creatures::Motion { from, to, start_ms: ms, duration_ms: (d / speed * 1000.0) as u32, id };
+        // The spline starts where the unit is now, whatever the path finder started from.
+        points[0] = [from[0], from[1], from[2]];
+        // Points past the first packet would follow in more packets in C++; keep the moves those cover.
+        points.truncate(MAX_POINTS_PER_PACKET + 2);
+        let m = crate::creatures::Motion::new(points, speed, ms, id, facing);
+        let packet = launch_packet(monster_move(guid, &m));
         c.motion = Some(m);
-        self.send_to_viewers(guid, &monster_move(guid, &m));
+        self.send_to_viewers(guid, &packet);
     }
 
-    /** @brief Stops a running creature where it is now. */
+    /** @brief Stops a running creature where it is now (`StopMoving`: a stop spline with its own id). */
     fn stop_moving(&mut self, index: usize) {
         let ms = self.world_ms();
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         let Some(c) = self.creatures.unit_mut(index) else { return };
-        let Some(m) = c.motion else { return };
         let at = c.position(ms);
+        if c.motion.take().is_none() {
+            return;
+        }
         c.pos = at;
-        c.motion = None;
-        self.send_to_viewers(guid, &monster_stop(guid, [at[0], at[1], at[2]], m.id));
+        self.spline_id = self.spline_id.wrapping_add(1);
+        self.send_to_viewers(guid, &launch_packet(monster_stop(guid, [at[0], at[1], at[2]], self.spline_id)));
+    }
+
+    /** @brief `ChaseMovementGenerator::Update` for creature `index` chasing the player of `account`. */
+    fn update_chase(&mut self, index: usize, account: u32, dt: i32) {
+        let ms = self.world_ms();
+        let Some(p) = self.sessions.get(&account).and_then(|s| s.player.as_ref()) else { return };
+        let p_pos = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
+        let p_moving = p.movement.flags & MOVEFLAG_MASK_MOVING != 0;
+        let p_bounding = bounding(&p.fields);
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let moving = c.moving(ms);
+        let c4 = c.position(ms);
+        let c_pos = [c4[0], c4[1], c4[2]];
+        let dest = c.motion.as_ref().map(|m| m.destination());
+        let c_bounding = bounding(&c.fields);
+        let max_chase = melee_reach(&c.fields) + BASE_MELEERANGE_OFFSET;
+        let Some(f) = &mut c.fight else { return };
+
+        let mut interrupted = false;
+        f.chase_check_ms -= dt;
+        if f.chase_check_ms <= 0 {
+            f.chase_check_ms = 100;
+            let sizes = c_bounding + p_bounding;
+            let close = dist(c_pos, p_pos) <= sizes + 0.5;
+            let overlapping = dist(c_pos, p_pos) < sizes;
+            if moving && (overlapping || (!p_moving && dest.is_some_and(|d| dist(d, p_pos) > sizes + 0.5) && close)) {
+                interrupted = true;
+            } else {
+                let allowed = max_chase - 0.5;
+                // IsWithinDist3d adds the bounding radius of the unit it is asked on.
+                let mut moved = dist(p_pos, f.chase_last) >= 0.5 + p_bounding;
+                if !moved && !moving {
+                    moved = dist(c_pos, f.chase_last) >= allowed;
+                }
+                if moved {
+                    f.recalc = true;
+                    f.need_path = true;
+                }
+            }
+        }
+        if !moving || interrupted {
+            c.pos[3] = angle_to(c_pos, p_pos);
+        } else if f.recalc {
+            f.need_path = true;
+        }
+        let need = std::mem::take(&mut f.need_path) && f.recalc;
+        if interrupted {
+            self.stop_moving(index);
+        }
+        if need {
+            self.set_chase_target(index, account);
+        }
+    }
+
+    /** @brief `TargetedMovementGeneratorMedium::_setTargetLocation` for a melee chase (no offset). */
+    fn set_chase_target(&mut self, index: usize, account: u32) {
+        let ms = self.world_ms();
+        let Some(p) = self.sessions.get(&account).and_then(|s| s.player.as_ref()) else { return };
+        let (p_pos, p_guid) = ([p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]], p.guid);
+        let p_moving = p.movement.flags & MOVEFLAG_MASK_MOVING != 0;
+        let p_bounding = bounding(&p.fields);
+        let map = self.creatures.spawn(index).map;
+        let attackers = self.creatures.active().into_iter().filter(|&i| self.creatures.unit(i).and_then(|c| c.fight).is_some_and(|f| f.target == p_guid)).count();
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let c4 = c.position(ms);
+        let c_pos = [c4[0], c4[1], c4[2]];
+        let (c_bounding, c_reach) = (bounding(&c.fields), melee_reach(&c.fields));
+        let in_reach = in_melee(&c.fields, c_pos, &p.fields, p_pos);
+        let terrain = terrain_around(&mut self.terrain, &self.data_dir, map, &[c_pos, p_pos]);
+        let sight = los(terrain, c_pos, p_pos);
+        if in_reach && sight {
+            return;
+        }
+
+        // Unit::GetRandomAttackPoint: a spot next to the target, spread by the number of attackers.
+        let mut angle = angle_to(p_pos, c_pos);
+        let mut size = p_bounding + c_bounding;
+        if size < 0.1 {
+            size = 1.5;
+        }
+        let n = if p_moving { 0 } else { attackers.saturating_sub(1) };
+        if n > 0 {
+            let r = self.rng.exc() as f32;
+            angle += ((std::f32::consts::FRAC_PI_2 - std::f32::consts::PI * r) * n as f32 / size) * 0.3;
+        }
+        let spot = c_bounding + p_bounding + self.rng.exc() as f32 * (c_reach - c_bounding);
+        let d = ((p_pos[0] - c_pos[0]).powi(2) + (p_pos[1] - c_pos[1]).powi(2) + (p_pos[2] - c_pos[2]).powi(2)).sqrt();
+        let point = if spot > d {
+            c_pos
+        } else {
+            let nz = (c_pos[2] - p_pos[2]) / d;
+            let nxy = (1.0 - nz * nz).sqrt();
+            let want = [p_pos[0] + spot * angle.cos() * nxy, p_pos[1] + spot * angle.sin() * nxy, p_pos[2] + spot * nz];
+            let walk = nav::GROUND | nav::WATER | nav::MAGMA | nav::SLIME;
+            terrain.and_then(|t| t.walk_hit_position(p_pos, want, walk, 20.0, true)).unwrap_or(p_pos)
+        };
+
+        if let Some(f) = self.creatures.unit_mut(index).and_then(|c| c.fight.as_mut()) {
+            f.chase_last = p_pos;
+        }
+        let path = self.path_to(index, point, false);
+        let kind = path.path_type();
+        let reachable = kind & (path_type::NORMAL | path_type::DEST_FORCED) != 0;
+        if kind == path_type::NOPATH {
+            return;
+        }
+        if let Some(f) = self.creatures.unit_mut(index).and_then(|c| c.fight.as_mut()) {
+            f.recalc = false;
+        }
+        let len = path.length();
+        if (len < 0.4
+            || (len < 4.0 && p_pos[2] - c_pos[2] > 10.0)
+            || kind & (path_type::NOPATH | path_type::INCOMPLETE) != 0
+            || !reachable)
+            && sight
+        {
+            if self.creatures.unit_mut(index).is_some_and(|c| c.moving(ms)) {
+                self.stop_moving(index);
+            }
+            return;
+        }
+        self.move_along(index, path.points().to_vec(), None);
+        if let Some(f) = self.creatures.unit_mut(index).and_then(|c| c.fight.as_mut()) {
+            f.chase_check_ms = 500;
+        }
     }
 
     /** @brief The player combatant snapshot. */
@@ -327,7 +584,7 @@ impl World {
             changed_creatures.insert(index);
             if c.fight.is_none() && health > 0 {
                 // AttackedBy: the creature turns on its attacker.
-                c.fight = Some(Fight { target: attacker.guid, swing_ms: 0 });
+                c.fight = Some(Fight { target: attacker.guid, recalc: true, need_path: true, ..Default::default() });
                 let flags = c.fields.get(UNIT_FIELD_FLAGS) | UNIT_FLAG_IN_COMBAT;
                 c.fields.set(UNIT_FIELD_FLAGS, flags);
                 c.fields.set(UNIT_FIELD_TARGET, attacker.guid as u32);
@@ -376,23 +633,8 @@ impl World {
             }
             let reach = in_melee(&c.fields, [c_pos[0], c_pos[1], c_pos[2]], &p.fields, p_pos3);
             let attack_time = f32::from_bits(c.fields.get(UNIT_FIELD_BASEATTACKTIME)) as i32;
-            // Chase: run to just inside melee reach of the target; stop once there.
-            if !reach {
-                let r = (f32_field(&c.fields, UNIT_FIELD_COMBATREACH) + f32_field(&p.fields, UNIT_FIELD_COMBATREACH)
-                    + 4.0 / 3.0)
-                    .max(NOMINAL_MELEE_RANGE)
-                    * 0.7;
-                let dx = c_pos[0] - p_pos3[0];
-                let dy = c_pos[1] - p_pos3[1];
-                let len = (dx * dx + dy * dy).sqrt().max(0.001);
-                let dest = [p_pos3[0] + dx / len * r, p_pos3[1] + dy / len * r, p_pos3[2]];
-                let retarget = c.motion.is_none_or(|m| dist(m.to, dest) > 1.0);
-                if retarget {
-                    self.run_to(index, dest);
-                }
-            } else if c.motion.is_some() {
-                self.stop_moving(index);
-            }
+            self.update_chase(index, account, dt);
+            let Some(fight) = self.creatures.unit(index).and_then(|c| c.fight) else { continue };
             let swing = fight.swing_ms - dt;
             if let Some(cm) = self.creatures.unit_mut(index) {
                 cm.fight = Some(Fight { swing_ms: swing.max(0), ..fight });
@@ -405,8 +647,8 @@ impl World {
             let victim = Self::player_combatant(p);
             let from_behind = behind(p_pos4, [c_pos[0], c_pos[1], c_pos[2]]);
             let r = melee::calculate(&attacker, &victim, melee::BASE_ATTACK, from_behind, &mut self.rng);
-            if let Some(cm) = self.creatures.unit_mut(index) {
-                cm.fight = Some(Fight { target: fight.target, swing_ms: attack_time.max(100) });
+            if let Some(f) = self.creatures.unit_mut(index).and_then(|cm| cm.fight.as_mut()) {
+                f.swing_ms = attack_time.max(100);
             }
             let packet = Packet::new(op::SMSG_ATTACKERSTATEUPDATE, melee::attacker_state_update(attacker.guid, victim.guid, &r));
             self.send_to_viewers(attacker.guid, &packet);
@@ -445,9 +687,19 @@ impl World {
         c.fields.set(UNIT_FIELD_TARGET, 0);
         c.fields.set(UNIT_FIELD_TARGET + 1, 0);
         self.send_to_viewers(guid, &attack_stop(guid, fight.target));
-        // Back to the spawn point.
+        // HomeMovementGenerator: a forced path to the spawn point, or a teleport when there is none.
         let home = self.creatures.spawn(index).pos;
-        self.run_to(index, [home[0], home[1], home[2]]);
+        let path = self.path_to(index, [home[0], home[1], home[2]], true);
+        if path.path_type() & path_type::NORMAL != 0 {
+            self.move_along(index, path.points().to_vec(), Some(home[3]));
+        } else {
+            self.stop_moving(index);
+            if let Some(c) = self.creatures.unit_mut(index) {
+                c.pos = home;
+            }
+            self.spline_id = self.spline_id.wrapping_add(1);
+            self.send_to_viewers(guid, &launch_packet(monster_stop(guid, [home[0], home[1], home[2]], self.spline_id)));
+        }
     }
 
     /** @brief A creature died to `killer`'s blow: dead flags, combat over, kill XP. */

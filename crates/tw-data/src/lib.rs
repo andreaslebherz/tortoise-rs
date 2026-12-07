@@ -7,4 +7,5 @@ pub mod dbc_formats;
 pub mod mmap;
 pub mod pathfind;
 pub mod terrain;
+pub mod terrain_info;
 pub mod vmap;

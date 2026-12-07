@@ -244,7 +244,46 @@ fn fight(
     world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(pos))?;
     world.send(op::CMSG_SET_SELECTION, target.0.to_le_bytes().to_vec())?;
     world.send(op::CMSG_ATTACKSWING, target.0.to_le_bytes().to_vec())?;
-    let packets = world.collect(Duration::from_secs(seconds));
+    // PROBE_KITE=<yards>: after 3 s of melee, step back so the creature has to chase.
+    let mut packets = Vec::new();
+    if let Some(yards) = std::env::var("PROBE_KITE").ok().and_then(|v| v.parse::<f32>().ok()) {
+        packets = world.collect(Duration::from_secs(3));
+        let back = [pos[0] + yards, pos[1], pos[2], pos[3]];
+        world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(back))?;
+        println!("stepped back {yards} yards to ({:.1}, {:.1}, {:.1})", back[0], back[1], back[2]);
+    }
+    packets.extend(world.collect(Duration::from_secs(seconds)));
+    let moves: Vec<tw_proto::Packet> = packets
+        .iter()
+        .flat_map(|p| match p.opcode {
+            op::SMSG_COMPRESSED_MOVES => tw_proto::moves::split_moves(p).unwrap_or_default(),
+            _ => vec![p.clone()],
+        })
+        .collect();
+    for p in moves.iter().filter(|p| p.opcode == op::SMSG_MONSTER_MOVE) {
+        let mut r = tw_proto::Reader::new(&p.body);
+        if read_packed(&mut r) != target.0 {
+            continue;
+        }
+        let start: Vec<f32> = (0..3).map(|_| r.f32().unwrap_or(0.0)).collect();
+        let id = r.u32().unwrap_or(0);
+        let kind = r.u8().unwrap_or(0);
+        if kind == 1 {
+            println!("monster move {id}: stop at ({:.1}, {:.1}, {:.1})", start[0], start[1], start[2]);
+            continue;
+        }
+        if kind == 4 {
+            let _ = r.f32();
+        }
+        let _flags = r.u32();
+        let duration = r.u32().unwrap_or(0);
+        let count = r.u32().unwrap_or(0);
+        let dest: Vec<f32> = (0..3).map(|_| r.f32().unwrap_or(0.0)).collect();
+        println!(
+            "monster move {id}: ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}), {count} points, {duration} ms, type {kind}",
+            start[0], start[1], start[2], dest[0], dest[1], dest[2]
+        );
+    }
     let (mut mine, mut theirs, mut my_damage, mut their_damage) = (0, 0, 0u64, 0u64);
     for p in &packets {
         match p.opcode {

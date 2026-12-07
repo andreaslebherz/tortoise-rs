@@ -33,40 +33,95 @@ pub struct Built {
     pub motion: Option<Motion>,
 }
 
-/** @brief A straight-line spline: from, to, start (world ms), duration (ms). */
-#[derive(Clone, Copy, Debug)]
+/** @brief A linear spline along path points, timed as `MoveSpline` times it. */
+#[derive(Clone, Debug)]
 pub struct Motion {
-    pub from: [f32; 3],
-    pub to: [f32; 3],
+    /** @brief Path points; the first is where the move started. */
+    pub points: Vec<[f32; 3]>,
+    /** @brief Time (ms after start) at each point, as `Spline::initLengths` with `CommonInitializer`. */
+    pub times: Vec<u32>,
     pub start_ms: u32,
-    pub duration_ms: u32,
     pub id: u32,
+    /** @brief Final facing angle (MoveSplineFlag::Final_Angle), if any. */
+    pub facing: Option<f32>,
+}
+
+impl Motion {
+    /** @brief A move along `points` at `speed` yards per second. */
+    pub fn new(points: Vec<[f32; 3]>, speed: f32, start_ms: u32, id: u32, facing: Option<f32>) -> Self {
+        let inv = 1000.0f32 / speed;
+        // C++ starts the clock at 1 ms (minimal_duration) and adds each segment in an int32 += float.
+        let mut time: i32 = 1;
+        let mut times = vec![0u32];
+        for w in points.windows(2) {
+            let d = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            time = (time as f32 + len * inv) as i32;
+            times.push(time as u32);
+        }
+        Self { points, times, start_ms, id, facing }
+    }
+
+    /** @brief Total duration (ms). */
+    pub fn duration(&self) -> u32 {
+        self.times.last().copied().unwrap_or(0)
+    }
+
+    /** @brief The last point. */
+    pub fn destination(&self) -> [f32; 3] {
+        *self.points.last().expect("a spline has points")
+    }
+
+    /** @brief Position and facing `t` ms after the start (`ComputePosition` of a linear spline). */
+    fn at(&self, t: u32) -> [f32; 4] {
+        let n = self.points.len();
+        let seg = (0..n - 1).rev().find(|&i| self.times[i] <= t).unwrap_or(0);
+        let (a, b) = (self.points[seg], self.points[seg + 1]);
+        let seg_time = self.times[seg + 1] as i32 - self.times[seg] as i32;
+        let u = if seg_time > 0 { (t as i32 - self.times[seg] as i32) as f32 / seg_time as f32 } else { 1.0 };
+        let p = |i: usize| a[i] + (b[i] - a[i]) * u;
+        [p(0), p(1), p(2), (b[1] - a[1]).atan2(b[0] - a[0])]
+    }
 }
 
 impl Built {
     /** @brief Where the creature is at world time `ms` (moves that ended are folded into `pos`). */
     pub fn position(&mut self, ms: u32) -> [f32; 4] {
-        if let Some(m) = self.motion {
+        if let Some(m) = &self.motion {
             let t = ms.wrapping_sub(m.start_ms);
-            if t >= m.duration_ms {
-                let o = (m.to[1] - m.from[1]).atan2(m.to[0] - m.from[0]);
-                self.pos = [m.to[0], m.to[1], m.to[2], o];
-                self.motion = None;
-            } else {
-                let k = t as f32 / m.duration_ms.max(1) as f32;
-                let p = |i: usize| m.from[i] + (m.to[i] - m.from[i]) * k;
-                return [p(0), p(1), p(2), (m.to[1] - m.from[1]).atan2(m.to[0] - m.from[0])];
+            if t < m.duration() {
+                return m.at(t);
             }
+            let mut end = m.at(m.duration());
+            if let Some(o) = m.facing {
+                end[3] = o;
+            }
+            self.pos = end;
+            self.motion = None;
         }
         self.pos
+    }
+
+    /** @brief Whether a move is still running at world time `ms` (`!movespline->Finalized()`). */
+    pub fn moving(&mut self, ms: u32) -> bool {
+        self.position(ms);
+        self.motion.is_some()
     }
 }
 
 /** @brief A creature's melee fight. */
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Fight {
     pub target: u64,
     pub swing_ms: i32,
+    /** @brief Chase: target position when the last path was built (`m_fTargetLast*`). */
+    pub chase_last: [f32; 3],
+    /** @brief Chase: ms until the next distance check (`m_checkDistanceTimer`). */
+    pub chase_check_ms: i32,
+    /** @brief Chase: a new path is wanted (`m_bRecalculateTravel`). */
+    pub recalc: bool,
+    /** @brief Chase: build the path on this update (`SetNeedAsyncUpdate`). */
+    pub need_path: bool,
 }
 
 /** @brief `CORPSE_DECAY_NORMAL` for creatures without loot: seconds a corpse stays. */

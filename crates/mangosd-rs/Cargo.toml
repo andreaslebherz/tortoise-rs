@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 tw-auth = { path = "../tw-auth" }
+tw-data = { path = "../tw-data" }
 tw-common = { path = "../tw-common" }
 tw-kernel = { path = "../tw-kernel" }
 tw-db = { path = "../tw-db" }

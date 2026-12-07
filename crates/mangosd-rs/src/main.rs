@@ -128,6 +128,7 @@ fn main() {
         builtin_channels,
         game,
         quests,
+        data_dir: std::path::PathBuf::from(config.string("DataDir", ".")),
     })
     .run(&events_rx);
 }

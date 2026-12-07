@@ -5,6 +5,7 @@
 pub mod buffer;
 pub mod crypt;
 pub mod frame;
+pub mod moves;
 pub mod opcodes;
 pub mod update;
 pub mod update_block;

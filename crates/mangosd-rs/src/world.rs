@@ -97,6 +97,10 @@ pub struct World {
     rng: tw_common::rng::MtRand,
     /** @brief Last spline id handed out (SMSG_MONSTER_MOVE). */
     spline_id: u32,
+    /** @brief Data directory holding maps, vmaps and mmaps. */
+    data_dir: std::path::PathBuf,
+    /** @brief Terrain by map id, opened on first use (`None`: the map has no terrain data). */
+    terrain: std::collections::HashMap<u32, Option<tw_data::terrain_info::TerrainInfo>>,
     /** @brief Chat channels by name. */
     channels: BTreeMap<String, Channel>,
 }
@@ -114,6 +118,8 @@ pub struct Setup {
     pub builtin_channels: Vec<BuiltinChannel>,
     pub game: tw_game::data::GameData,
     pub quests: std::collections::HashMap<u32, tw_game::quest_log::QuestInfo>,
+    /** @brief Data directory (`DataDir`). */
+    pub data_dir: std::path::PathBuf,
 }
 
 impl World {
@@ -135,6 +141,8 @@ impl World {
             quests: setup.quests,
             rng: tw_common::rng::MtRand::from_seed(unix_now() as u32),
             spline_id: 0,
+            data_dir: setup.data_dir,
+            terrain: Default::default(),
             builtin_channels: setup.builtin_channels,
             channels: BTreeMap::new(),
         }
