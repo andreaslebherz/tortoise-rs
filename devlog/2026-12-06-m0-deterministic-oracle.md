@@ -46,6 +46,19 @@ fields); per tick and session a digest of every packet sent, bots included; opti
 | 1,000 bots, 3 runs | 1,200 | identical; 108,618 per-session packet digests, 32,705 bot turns per 30 s |
 | seed 8 vs seed 7 | 1,200 | diverges at tick 1 (as it must) |
 
+Final gate (2026-12-07, after the race hunt below, all eight fixes in):
+
+| Run set | Ticks | Result |
+|---|---:|---|
+| 1,000 bots, reference + 8 runs with 4 cores of busy-loop load | 300 | all 8 identical to the reference |
+| 1,000 bots, pair | 1,200 | identical |
+| 1,000 bots, runs about 1 h apart | 300 | identical |
+| 10 bots, pair | 300 | identical |
+| 0 bots, pair | 300 | identical |
+
+M0 is done: the C++ server is a reproducible oracle. Same snapshot + same seed = same bytes on the wire,
+whatever the machine is doing and whatever the wall clock says.
+
 ### The last leak: the database has its own clock
 
 With everything above in place, runs a few minutes apart matched, but runs 25 minutes apart did not: at

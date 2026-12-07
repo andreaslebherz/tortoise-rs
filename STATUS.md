@@ -8,7 +8,7 @@ Rules: never touch `~/tortoise-wow/server` or the live `tw_*` DBs; C++ changes o
 
 | | State | Next step |
 |---|---|---|
-| M0 deterministic oracle | 8 fixes in; last: active-object visibility in GUID order (Map::ActiveNonPlayersInOrder). Running (bg): build20 then ga0 vs ga1..8 loaded, gb1/gb2 1200 ticks, gc1/gc2 10 bots | if identical: export patches, gate report (devlog results table, plan page edit_version, STATUS M0 done), git push; else hunt again |
+| M0 deterministic oracle | DONE 2026-12-07. 8 fixes (DB clock, chat thread, real-clock threads, motion order, tutorial flags, update flush order, game time at load, active-object visibility order). Gate: 1000 bots 8/8 loaded identical, 1200-tick pair, 1 h apart, 10 and 0 bot pairs | - |
 | M0b client recorder | not started | record inbound packets of real sessions with tick numbers, replay them into headless sessions |
 | M1 realmd-rs | code complete; 200 C++ SRP6 vectors match; auth-probe login/realm list/reconnect OK on `twrs_logon` | gate needs the real client: ask user to allow swapping live realmd for `realmd-rs -c server/etc/realmd.conf` for a test login |
 | M2 protocol | opcodes (826), header crypt, framing; `world-probe` passes against the C++ oracle: realmd-rs login, encrypted world auth (build 5875 on the world socket), Turtle char create (+challengeMask u32), enter world, 321 packets/27 kinds in 8 s | packet capture + typed packet round-trips need the M0b recorder |
