@@ -10,6 +10,7 @@ pub mod creature;
 pub mod gameobject;
 pub mod item;
 pub mod login;
+pub mod login_state;
 pub mod player;
 pub mod queries;
 pub mod reputation;

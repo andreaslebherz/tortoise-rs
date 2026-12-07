@@ -3,10 +3,12 @@
  */
 
 #[allow(clippy::all)]
+pub mod aura;
 pub mod data;
 pub mod defines;
 pub mod inventory;
 pub mod quest_log;
 pub mod spell;
 pub mod spell_maps;
+pub mod spell_rules;
 pub mod spellbook;

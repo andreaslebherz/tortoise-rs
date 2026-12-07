@@ -1,0 +1,919 @@
+/*!
+ * @brief Auras on a unit as the C++ `SpellAuraHolder`/`Aura`/`Unit` aura code keeps them: holder creation
+ * (duration, charges, passive), aura amounts (`CalculateSpellDamage` with spell mods), adding with the
+ * stacking rules (`AddSpellAuraHolder`, `RemoveNoStackAurasDueToAuraHolder`), visible slots and the aura
+ * update fields, spell modifiers (`HandleAddModifier`, `ApplySpellMod`) and the re-cast of passives a new
+ * spell mod affects (`ReapplyAffectedPassiveAuras`).
+ *
+ * Holders are kept like the C++ `std::multimap<spellId, holder>`: ordered by spell id, insertion order inside
+ * an id. Stat effects of modifiers are applied by the stat system through `AuraEvent`s.
+ */
+
+use crate::defines::attr::*;
+use crate::defines::attr_ex::*;
+use crate::defines::attr_ex3::*;
+use crate::defines::aura::*;
+use crate::defines::class_flag::*;
+use crate::defines::custom::*;
+use crate::defines::effect::*;
+use crate::defines::family::*;
+use crate::defines::internal::*;
+use crate::defines::spellmod::*;
+use crate::spell::{MAX_EFFECT_INDEX, SpellEntry, SpellStore, is_effect_applies_aura};
+use crate::spell_maps::SpellMaps;
+use crate::spell_rules::{
+    SpellRules, SpellSpecific, StackRule, compare_aura_ranks, is_rank_spell_due_to_spell, single_per_target,
+    single_per_target_per_caster, single_ranks_per_target,
+};
+
+pub const MAX_AURAS: usize = 48;
+pub const MAX_POSITIVE_AURAS: usize = 32;
+pub const NULL_AURA_SLOT: u8 = 0xFF;
+
+const AFLAG_CANCELABLE: u32 = 0x01;
+const AFLAG_UNK3: u32 = 0x04;
+const AFLAG_UNK4: u32 = 0x08;
+
+/** @brief One effect of a holder (`Aura` with its `Modifier`). */
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aura {
+    pub eff: usize,
+    pub aura_type: u32,
+    pub amount: i32,
+    pub misc: i32,
+    pub periodic: i32,
+    pub positive: bool,
+    /** @brief Spell mod registered by this aura (ADD_FLAT/PCT_MODIFIER). */
+    pub spell_mod: Option<SpellMod>,
+}
+
+/** @brief `SpellAuraHolder`. */
+#[derive(Clone, Debug, PartialEq)]
+pub struct Holder {
+    pub spell: u32,
+    pub caster: u64,
+    pub cast_item: u64,
+    pub stack: u32,
+    pub charges: u32,
+    pub slot: u8,
+    pub duration: i32,
+    pub max_duration: i32,
+    pub passive: bool,
+    pub permanent: bool,
+    pub auras: [Option<Aura>; MAX_EFFECT_INDEX],
+    /** @brief Unique id, so a holder removed during a cascade can be told apart from a re-added one. */
+    pub serial: u64,
+}
+
+impl Holder {
+    /** @brief `SpellAuraHolder::IsPositive`: every aura positive. */
+    pub fn is_positive(&self) -> bool {
+        self.auras.iter().flatten().all(|a| a.positive)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.auras.iter().all(Option::is_none)
+    }
+}
+
+/** @brief `SpellModifier`. */
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpellMod {
+    pub op: u32,
+    /** @brief The aura type it comes from: ADD_FLAT_MODIFIER or ADD_PCT_MODIFIER. */
+    pub kind: u32,
+    pub value: i32,
+    pub mask: u64,
+    pub spell: u32,
+    pub charges: i32,
+    pub serial: u64,
+}
+
+/** @brief What a modifier change asks the stat system (and others) to do. */
+#[derive(Clone, Debug, PartialEq)]
+pub struct AuraEvent {
+    pub apply: bool,
+    pub spell: u32,
+    pub aura: Aura,
+    pub cast_item: u64,
+}
+
+/** @brief Aura state of one unit, plus the aura update fields. */
+#[derive(Clone, Debug)]
+pub struct UnitAuras {
+    pub guid: u64,
+    pub level: u32,
+    pub is_player: bool,
+    pub holders: Vec<Holder>,
+    /** @brief UNIT_FIELD_AURA .. : spell per slot. */
+    pub field_aura: [u32; MAX_AURAS],
+    pub field_flags: [u32; 6],
+    pub field_levels: [u32; 12],
+    pub field_applications: [u32; 12],
+    pub flag_auras_visible: bool,
+    /** @brief `m_spellMods[op]`, in insertion order. */
+    pub spell_mods: Vec<Vec<SpellMod>>,
+    /** @brief Modifier applies and removes, in order, for the stat system. */
+    pub events: Vec<AuraEvent>,
+    next_serial: u64,
+}
+
+/** @brief Static data for the aura code. */
+pub struct AuraData<'a> {
+    pub spells: &'a SpellStore,
+    pub maps: &'a SpellMaps,
+    pub rules: &'a SpellRules,
+}
+
+/** @brief A cast from the caster onto itself: spell, triggering item (low guid), saved state. */
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SelfCast {
+    pub spell: u32,
+    pub item: u32,
+}
+
+impl UnitAuras {
+    /** @brief An empty aura state for a unit. */
+    pub fn new(guid: u64, level: u32, is_player: bool) -> Self {
+        Self {
+            guid,
+            level,
+            is_player,
+            holders: Vec::new(),
+            field_aura: [0; MAX_AURAS],
+            field_flags: [0; 6],
+            field_levels: [0; 12],
+            field_applications: [0; 12],
+            flag_auras_visible: false,
+            spell_mods: vec![Vec::new(); MAX_SPELLMOD as usize],
+            events: Vec::new(),
+            next_serial: 0,
+        }
+    }
+
+    fn serial(&mut self) -> u64 {
+        self.next_serial += 1;
+        self.next_serial
+    }
+
+    /** @brief `ApplySpellMod`: flat sum plus percent of the base, in float as C++. */
+    pub fn apply_spell_mod_i32(&self, data: &AuraData, spell: &SpellEntry, op: u32, base: &mut i32) {
+        if spell.attributes_ex3 & SPELL_ATTR_EX3_IGNORE_CASTER_MODIFIERS != 0 {
+            return;
+        }
+        let (mut pct, mut flat) = (0i32, 0i32);
+        for m in &self.spell_mods[op as usize] {
+            if !self.mod_affects(data, m, spell) {
+                continue;
+            }
+            if m.kind == SPELL_AURA_ADD_FLAT_MODIFIER {
+                flat += m.value;
+            } else {
+                if *base == 0 {
+                    continue;
+                }
+                if m.op == SPELLMOD_CASTING_TIME && *base >= 10_000 && m.value <= -100 {
+                    continue;
+                }
+                pct += m.value;
+            }
+            if m.op == SPELLMOD_CASTING_TIME && m.kind == SPELL_AURA_ADD_PCT_MODIFIER && m.value == -100 {
+                pct = -100;
+                flat = 0;
+                break;
+            }
+        }
+        let diff = *base as f32 * pct as f32 / 100.0 + flat as f32;
+        *base = (*base as f32 + diff) as i32;
+    }
+
+    /** @brief `SpellModifier::isAffectedOnSpell`. */
+    fn mod_affects(&self, data: &AuraData, m: &SpellMod, spell: &SpellEntry) -> bool {
+        let Some(owner) = data.spells.get(m.spell) else { return false };
+        if owner.spell_family_name != spell.spell_family_name {
+            return false;
+        }
+        // Arcane Potency on arcane mage spells (HasOverrideAttributes).
+        if m.op == SPELLMOD_CRIT_DAMAGE_BONUS
+            && spell.spell_family_name == SPELLFAMILY_MAGE
+            && owner.spell_icon_id == 1708
+            && spell.school == crate::defines::school::SPELL_SCHOOL_ARCANE
+        {
+            return true;
+        }
+        spell.spell_family_flags & m.mask != 0
+    }
+
+    /** @brief `CalculateSpellDamage` for an effect cast by this unit (no combo points, no random roll for
+     * one-sided dice). Returns None when the C++ would draw a random number (not reproduced here yet). */
+    pub fn effect_value(&self, data: &AuraData, s: &SpellEntry, i: usize, base_points: Option<i32>) -> i32 {
+        let mut level = self.level as i32;
+        if level > s.max_level as i32 && s.max_level > 0 {
+            level = s.max_level as i32;
+        } else if level < s.base_level as i32 {
+            level = s.base_level as i32;
+        }
+        level -= s.spell_level as i32;
+        let base_dice = s.effect_base_dice[i] as i32;
+        let mut base = match base_points {
+            Some(bp) => bp - base_dice,
+            None => s.effect_base_points[i],
+        };
+        base += (level as f32 * s.effect_real_points_per_level[i]) as i32;
+        let random = (s.effect_die_sides[i] as f32 + level as f32 * s.effect_dice_per_level[i]) as i32;
+        match random {
+            0 | 1 => base += base_dice,
+            // The C++ draws irand(min(dice, random), max(...)); login passives use one-sided dice.
+            _ => base += base_dice.min(random),
+        }
+        let mut value = base;
+        if self.is_player {
+            self.apply_spell_mod_i32(data, s, SPELLMOD_ALL_EFFECTS, &mut value);
+            if i == 2 && s.fits_family(SPELLFAMILY_ROGUE, 1u64 << CF_ROGUE_HEMORRHAGE) {
+                self.apply_spell_mod_i32(data, s, SPELLMOD_EFFECT_PAST_FIRST, &mut value);
+            }
+            if matches!(
+                s.effect_apply_aura_name[i],
+                SPELL_AURA_MOD_INCREASE_SPEED
+                    | SPELL_AURA_MOD_SPEED_ALWAYS
+                    | SPELL_AURA_MOD_SPEED_NOT_STACK
+                    | SPELL_AURA_MOD_DECREASE_SPEED
+            ) {
+                self.apply_spell_mod_i32(data, s, SPELLMOD_SPEED, &mut value);
+            }
+        }
+        if s.attributes & SPELL_ATTR_LEVEL_DAMAGE_CALCULATION != 0
+            && s.spell_level != 0
+            && s.effect[i] != SPELL_EFFECT_WEAPON_PERCENT_DAMAGE
+            && s.effect[i] != SPELL_EFFECT_KNOCK_BACK
+            && (s.effect[i] != SPELL_EFFECT_APPLY_AURA || s.effect_apply_aura_name[i] != SPELL_AURA_MOD_DECREASE_SPEED)
+        {
+            let e = (self.level as f32 * (70 - s.spell_level as i32) as f32 / 1000.0).exp();
+            value = (value as f32 * 0.25 * e) as i32;
+        }
+        value
+    }
+
+    /** @brief `SpellAuraHolder` constructor: passive flag, duration with mods, charges. */
+    fn new_holder(&mut self, data: &AuraData, s: &SpellEntry, caster: u64, item: u64, caster_is_self: bool) -> Holder {
+        let passive = s.is_passive() || (s.attributes == SPELL_ATTR_HIDDEN_CLIENTSIDE && s.duration_index == 21);
+        let mut duration = data.rules.duration(s);
+        if duration != -1 && caster_is_self && self.is_player {
+            self.apply_spell_mod_i32(data, s, SPELLMOD_DURATION, &mut duration);
+            if duration < 0 {
+                duration = 0;
+            }
+        }
+        let mut max_duration = duration;
+        if max_duration > 0 {
+            let mechanics = mechanic_mask(s);
+            if mechanics != 0 {
+                for h in &self.holders {
+                    for a in h.auras.iter().flatten() {
+                        if a.aura_type == SPELL_AURA_MOD_MECHANIC_DURATION {
+                            let m = a.misc as u32;
+                            if m != 0 && mechanics & (1 << (m - 1)) != 0 {
+                                max_duration += max_duration * a.amount / 100;
+                                if max_duration < 0 {
+                                    max_duration = 0;
+                                }
+                            }
+                        }
+                    }
+                }
+                duration = max_duration;
+            }
+        }
+        let mut permanent = false;
+        if max_duration == -1 || (passive && s.duration_index == 0) {
+            permanent = true;
+        } else if max_duration < 200 {
+            duration = 300;
+            max_duration = 300;
+        }
+        let mut charges = s.proc_charges as i32;
+        if caster_is_self && self.is_player {
+            self.apply_spell_mod_i32(data, s, SPELLMOD_CHARGES, &mut charges);
+        }
+        let stack = if matches!(s.id, 24575 | 24659 | 24662 | 26464) { s.stack_amount } else { 1 };
+        Holder {
+            spell: s.id,
+            caster,
+            cast_item: item,
+            stack,
+            charges: charges as u32,
+            slot: NULL_AURA_SLOT,
+            duration,
+            max_duration,
+            passive,
+            permanent,
+            auras: [None, None, None],
+            serial: self.serial(),
+        }
+    }
+
+    /** @brief `Aura` constructor for an effect: amount, misc value, amplitude with mods. */
+    fn new_aura(&self, data: &AuraData, s: &SpellEntry, i: usize, stack: u32, base_points: Option<i32>) -> Aura {
+        let amount = self.effect_value(data, s, i, base_points).wrapping_mul(stack as i32);
+        let mut periodic = s.effect_amplitude[i] as i32;
+        if is_periodic_aura(s.effect_apply_aura_name[i]) && periodic != 0 && self.is_player {
+            self.apply_spell_mod_i32(data, s, SPELLMOD_ACTIVATION_TIME, &mut periodic);
+        }
+        Aura {
+            eff: i,
+            aura_type: s.effect_apply_aura_name[i],
+            amount,
+            misc: s.effect_misc_value[i],
+            periodic,
+            positive: s.is_positive_effect(i, data.spells),
+            spell_mod: None,
+        }
+    }
+
+    /** @brief A triggered cast of `spell` by this unit on itself: one holder with every aura effect that
+     * targets the caster, added with the stacking rules. Non-aura effects are the caller's business. */
+    pub fn cast_self(&mut self, data: &AuraData, spell: u32, item: u64) {
+        let Some(s) = data.spells.get(spell) else { return };
+        let mask = self_effect_mask(s);
+        let applies = (0..MAX_EFFECT_INDEX)
+            .any(|i| mask & (1 << i) != 0 && is_effect_applies_aura(s.effect[i]) && s.effect_apply_aura_name[i] != 0);
+        if !applies {
+            return;
+        }
+        let mut h = self.new_holder(data, s, self.guid, item, true);
+        for i in 0..MAX_EFFECT_INDEX {
+            if mask & (1 << i) == 0 || !is_effect_applies_aura(s.effect[i]) || s.effect_apply_aura_name[i] == 0 {
+                continue;
+            }
+            h.auras[i] = Some(self.new_aura(data, s, i, h.stack, Some(s.simple_value(i))));
+        }
+        if !h.is_empty() {
+            self.add_holder(data, h);
+        }
+    }
+
+    /** @brief `Player::LoadAura`: a saved holder with its stored amounts, duration, stack and charges. */
+    #[allow(clippy::too_many_arguments)]
+    pub fn load_saved(
+        &mut self,
+        data: &AuraData,
+        spell: u32,
+        caster: u64,
+        item_low: u32,
+        mut stack: u32,
+        mut charges: u32,
+        damage: [i32; 3],
+        periodic: [u32; 3],
+        max_duration: i32,
+        remain: i32,
+        eff_mask: u32,
+    ) {
+        let Some(s) = data.spells.get(spell) else { return };
+        if s.proc_charges == 0 {
+            charges = 0;
+        }
+        if s.stack_amount == 0 {
+            stack = 1;
+        } else if s.stack_amount < stack {
+            stack = s.stack_amount;
+        } else if stack == 0 {
+            stack = 1;
+        }
+        let mut h = self.new_holder(data, s, self.guid, 0, false);
+        // SetLoadedState
+        h.caster = if caster != 0 { caster } else { self.guid };
+        h.cast_item = if item_low != 0 { (0x4000u64 << 48) | u64::from(item_low) } else { 0 };
+        h.stack = stack;
+        h.charges = charges;
+        h.max_duration = max_duration;
+        h.duration = remain;
+        for i in 0..MAX_EFFECT_INDEX {
+            if eff_mask & (1 << i) == 0 || s.effect_apply_aura_name[i] == 0 {
+                continue;
+            }
+            // CreateAura with no caster: the base value times the stack SetLoadedState just set.
+            let mut a = Aura {
+                eff: i,
+                aura_type: s.effect_apply_aura_name[i],
+                amount: s.simple_value(i).wrapping_mul(stack as i32),
+                misc: s.effect_misc_value[i],
+                periodic: s.effect_amplitude[i] as i32,
+                positive: s.is_positive_effect(i, data.spells),
+                spell_mod: None,
+            };
+            if damage[i] != 0 {
+                a.amount = damage[i];
+            }
+            a.periodic = periodic[i] as i32;
+            h.auras[i] = Some(a);
+        }
+        if !h.is_empty() {
+            self.add_holder(data, h);
+        }
+    }
+
+    fn holder_index(&self, serial: u64) -> Option<usize> {
+        self.holders.iter().position(|h| h.serial == serial)
+    }
+
+    /** @brief `Unit::AddSpellAuraHolder`; returns false when the holder was not added. */
+    pub fn add_holder(&mut self, data: &AuraData, holder: Holder) -> bool {
+        let Some(s) = data.spells.get(holder.spell) else { return false };
+        let persistent = false;
+        let area = s.effect.iter().any(|&e| crate::spell::is_area_aura_effect(e));
+        if (!holder.passive && !persistent) || area {
+            let same: Vec<u64> = self.holders.iter().filter(|h| h.spell == holder.spell).map(|h| h.serial).collect();
+            for serial in same {
+                let Some(idx) = self.holder_index(serial) else { continue };
+                let found = self.holders[idx].clone();
+                if (found.caster == holder.caster && found.cast_item == holder.cast_item)
+                    || s.custom & SPELL_CUSTOM_ALLOW_STACK_BETWEEN_CASTER != 0
+                {
+                    // Refresh and weapon-buff coexistence are not needed at login; stacking is.
+                    if s.stack_amount != 0 {
+                        let h = &mut self.holders[idx];
+                        h.caster = holder.caster;
+                        h.stack = (h.stack + holder.stack).min(s.stack_amount.max(1));
+                        return false;
+                    }
+                    self.remove_holder(data, serial);
+                    break;
+                }
+                if s.attributes_ex & (SPELL_ATTR_EX_CHANNELED_1 | SPELL_ATTR_EX_CHANNELED_2) != 0 {
+                    continue;
+                }
+                let mut stop = false;
+                for i in 0..MAX_EFFECT_INDEX {
+                    if found.auras[i].is_none() || holder.auras[i].is_none() {
+                        continue;
+                    }
+                    if s.id == 20007 {
+                        break;
+                    }
+                    match s.effect_apply_aura_name[i] {
+                        SPELL_AURA_DUMMY
+                        | SPELL_AURA_PERIODIC_DAMAGE
+                        | SPELL_AURA_PERIODIC_DAMAGE_PERCENT
+                        | SPELL_AURA_PERIODIC_LEECH
+                        | SPELL_AURA_PERIODIC_HEAL
+                        | SPELL_AURA_OBS_MOD_HEALTH
+                        | SPELL_AURA_PERIODIC_MANA_LEECH
+                        | SPELL_AURA_OBS_MOD_MANA
+                        | SPELL_AURA_POWER_BURN_MANA
+                        | SPELL_AURA_CHANNEL_DEATH_ITEM => {}
+                        _ => stop = s.attributes_ex3 & SPELL_ATTR_EX3_DOT_STACKING_RULE == 0,
+                    }
+                    if stop {
+                        break;
+                    }
+                }
+                if stop {
+                    self.remove_holder(data, serial);
+                    break;
+                }
+            }
+        }
+        if s.internal & SPELL_INTERNAL_PASSIVE_STACK_WITH_RANKS == 0 && !self.remove_no_stack(data, &holder) {
+            return false;
+        }
+        // Insert at the end of its spell id (multimap insert).
+        let pos = self.holders.partition_point(|h| h.spell <= holder.spell);
+        let serial = holder.serial;
+        self.holders.insert(pos, holder);
+        self.place_in_slot(data, serial);
+        self.apply_modifiers(data, serial, true);
+        true
+    }
+
+    /** @brief `_AddSpellAuraHolder`: visible slot and the aura fields. */
+    fn place_in_slot(&mut self, data: &AuraData, serial: u64) {
+        let Some(idx) = self.holder_index(serial) else { return };
+        let h = &self.holders[idx];
+        let Some(s) = data.spells.get(h.spell) else { return };
+        let mut slot = NULL_AURA_SLOT;
+        if need_visible_slot(s, h.passive) {
+            if !h.is_positive() {
+                if let Some(i) = (MAX_POSITIVE_AURAS..MAX_AURAS).find(|&i| self.field_aura[i] == 0) {
+                    slot = i as u8;
+                } else {
+                    self.flag_auras_visible = true;
+                }
+            }
+            if slot == NULL_AURA_SLOT
+                && let Some(i) = (0..MAX_POSITIVE_AURAS).find(|&i| self.field_aura[i] == 0)
+            {
+                slot = i as u8;
+            }
+        }
+        let positive = h.is_positive();
+        let spell = h.spell;
+        let level = self.level;
+        self.holders[idx].slot = slot;
+        if (slot as usize) < MAX_AURAS {
+            let slot = slot as usize;
+            self.field_aura[slot] = spell;
+            let flags = if positive {
+                (if s.attributes & SPELL_ATTR_CANT_CANCEL == 0 { AFLAG_CANCELABLE } else { 0 }) | AFLAG_UNK3
+            } else {
+                AFLAG_UNK4
+            };
+            let (fi, fb) = (slot >> 3, (slot & 7) << 2);
+            self.field_flags[fi] = (self.field_flags[fi] & !(0xF << fb)) | (flags << fb);
+            let (li, lb) = (slot / 4, (slot % 4) * 8);
+            self.field_levels[li] = (self.field_levels[li] & !(0xFF << lb)) | (level << lb);
+            self.update_application(idx);
+        }
+    }
+
+    /** @brief `UpdateAuraApplication`: stack (or charges x stack) - 1 in the slot's byte. */
+    fn update_application(&mut self, idx: usize) {
+        let h = &self.holders[idx];
+        if h.slot as usize >= MAX_AURAS {
+            return;
+        }
+        let count = if h.charges > 0 { h.charges * h.stack } else { h.stack };
+        let slot = h.slot as usize;
+        let (i, b) = (slot / 4, (slot % 4) * 8);
+        let v = if count <= 255 { count.wrapping_sub(1) as u8 } else { 254 };
+        self.field_applications[i] = (self.field_applications[i] & !(0xFF << b)) | (u32::from(v) << b);
+    }
+
+    /** @brief `RemoveSpellAuraHolder`: modifiers off, slot cleared, holder gone. */
+    pub fn remove_holder(&mut self, data: &AuraData, serial: u64) {
+        if self.holder_index(serial).is_none() {
+            return;
+        }
+        self.apply_modifiers(data, serial, false);
+        let Some(idx) = self.holder_index(serial) else { return };
+        let h = self.holders.remove(idx);
+        let slot = h.slot as usize;
+        if slot < MAX_AURAS && self.field_aura[slot] != 0 {
+            self.field_aura[slot] = 0;
+            let (fi, fb) = (slot >> 3, (slot & 7) << 2);
+            self.field_flags[fi] &= !(0xF << fb);
+            let (li, lb) = (slot / 4, (slot % 4) * 8);
+            self.field_levels[li] &= !(0xFF << lb);
+            // UpdateAuraApplication with stack reset to 1 writes 0.
+            let (ai, ab) = (slot / 4, (slot % 4) * 8);
+            self.field_applications[ai] &= !(0xFF << ab);
+        }
+    }
+
+    /** @brief `RemoveAurasDueToSpell`: every holder of the spell. */
+    pub fn remove_spell(&mut self, data: &AuraData, spell: u32) {
+        let serials: Vec<u64> = self.holders.iter().filter(|h| h.spell == spell).map(|h| h.serial).collect();
+        for s in serials {
+            self.remove_holder(data, s);
+        }
+    }
+
+    /** @brief `RemoveAurasByCasterSpell`. */
+    fn remove_spell_by_caster(&mut self, data: &AuraData, spell: u32, caster: u64) {
+        let serials: Vec<u64> =
+            self.holders.iter().filter(|h| h.spell == spell && h.caster == caster).map(|h| h.serial).collect();
+        for s in serials {
+            self.remove_holder(data, s);
+        }
+    }
+
+    /** @brief Applies or removes every aura of a holder (`ApplyAuraModifiers`). Spell mods are handled here;
+     * other modifiers become events for the stat system. */
+    fn apply_modifiers(&mut self, data: &AuraData, serial: u64, apply: bool) {
+        for i in 0..MAX_EFFECT_INDEX {
+            let Some(idx) = self.holder_index(serial) else { return };
+            let h = &self.holders[idx];
+            let Some(a) = h.auras[i].clone() else { continue };
+            let (spell, item) = (h.spell, h.cast_item);
+            match a.aura_type {
+                SPELL_AURA_ADD_FLAT_MODIFIER | SPELL_AURA_ADD_PCT_MODIFIER => {
+                    if !self.is_player || a.misc as u32 >= MAX_SPELLMOD {
+                        continue;
+                    }
+                    let Some(s) = data.spells.get(spell) else { continue };
+                    if apply {
+                        let charges = if s.stack_amount > 1 { 0 } else { self.holders[idx].charges as i32 };
+                        let m = SpellMod {
+                            op: a.misc as u32,
+                            kind: a.aura_type,
+                            value: a.amount,
+                            mask: data.rules.affect_mask(s, i),
+                            spell,
+                            charges,
+                            serial: self.serial(),
+                        };
+                        self.spell_mods[m.op as usize].push(m);
+                        if let Some(aa) = self.holders[idx].auras[i].as_mut() {
+                            aa.spell_mod = Some(m);
+                        }
+                    } else if let Some(m) = a.spell_mod {
+                        self.spell_mods[m.op as usize].retain(|x| x.serial != m.serial);
+                        if let Some(aa) = self.holders[idx].auras[i].as_mut() {
+                            aa.spell_mod = None;
+                        }
+                    }
+                    self.events.push(AuraEvent { apply, spell, aura: a.clone(), cast_item: item });
+                    // Spell mods with charges keep their original value (no reapply).
+                    if s.proc_charges == 0 {
+                        self.reapply_affected_passives(data, spell, i);
+                    }
+                }
+                _ => self.events.push(AuraEvent { apply, spell, aura: a, cast_item: item }),
+            }
+        }
+    }
+
+    /** @brief `Aura::ReapplyAffectedPassiveAuras`: own permanent passives the spell mod affects are removed
+     * and cast again, in spell id order. */
+    fn reapply_affected_passives(&mut self, data: &AuraData, mod_spell: u32, eff: usize) {
+        let Some(ms) = data.spells.get(mod_spell) else { return };
+        let mask = data.rules.affect_mask(ms, eff);
+        let mut affected: std::collections::BTreeMap<u32, u64> = std::collections::BTreeMap::new();
+        for h in &self.holders {
+            if !(h.passive && h.permanent && h.spell != mod_spell && h.caster == self.guid) {
+                continue;
+            }
+            let Some(s) = data.spells.get(h.spell) else { continue };
+            if s.spell_family_name == ms.spell_family_name && s.spell_family_flags & mask != 0 {
+                affected.insert(h.spell, h.cast_item);
+            }
+        }
+        for (spell, item) in affected {
+            self.remove_spell(data, spell);
+            self.cast_self(data, spell, item);
+        }
+    }
+
+    /** @brief `Unit::RemoveNoStackAurasDueToAuraHolder` (spell family exception table of
+     * `IsNoStackSpellDueToSpell` reduced to its generic rules). */
+    fn remove_no_stack(&mut self, data: &AuraData, holder: &Holder) -> bool {
+        let Some(sp) = data.spells.get(holder.spell) else { return false };
+        let spell_id = sp.id;
+        if sp.attributes & (SPELL_ATTR_PASSIVE | SPELL_ATTR_HIDDEN_CLIENTSIDE) != 0
+            && sp.internal & SPELL_INTERNAL_PASSIVE_STACK_WITH_RANKS != 0
+        {
+            return true;
+        }
+        let mut first_in_chain = 0;
+        let mut dmg_periodic = false;
+        for a in holder.auras.iter().flatten() {
+            match a.aura_type {
+                SPELL_AURA_PERIODIC_HEAL | SPELL_AURA_OBS_MOD_HEALTH => {
+                    first_in_chain = data.maps.first_in_chain(spell_id);
+                }
+                SPELL_AURA_PERIODIC_DAMAGE | SPELL_AURA_PERIODIC_DAMAGE_PERCENT | SPELL_AURA_PERIODIC_LEECH => {
+                    dmg_periodic = true
+                }
+                _ => {}
+            }
+            if first_in_chain != 0 {
+                break;
+            }
+        }
+        let spec = data.rules.spell_specific(sp);
+        let is_area = sp.effect.contains(&SPELL_EFFECT_APPLY_AREA_AURA_PARTY);
+        let mut i = 0;
+        let mut guard = 0;
+        let max_count = self.holders.len() * 2;
+        while i < self.holders.len() {
+            guard += 1;
+            if guard >= max_count.max(1) {
+                return false;
+            }
+            let other = self.holders[i].clone();
+            let Some(os) = data.spells.get(other.spell) else {
+                i += 1;
+                continue;
+            };
+            let oid = os.id;
+            if os.effect_trigger_spell.contains(&spell_id) || sp.effect_trigger_spell.contains(&oid) {
+                i += 1;
+                continue;
+            }
+            if os.attributes & (SPELL_ATTR_PASSIVE | SPELL_ATTR_HIDDEN_CLIENTSIDE) != 0 {
+                if holder.caster != other.caster && !is_area && !os.effect.contains(&SPELL_EFFECT_APPLY_AREA_AURA_PARTY)
+                {
+                    i += 1;
+                    continue;
+                }
+                if is_rank_spell_due_to_spell(data.maps, sp, os) {
+                    if compare_aura_ranks(sp, os) < 0 {
+                        return false;
+                    }
+                } else {
+                    i += 1;
+                    continue;
+                }
+            }
+            if oid == spell_id {
+                if first_in_chain != 0 {
+                    self.remove_spell(data, oid);
+                } else if matches!(spell_id, 19977 | 19978 | 19979 | 25890) {
+                    self.remove_spell(data, spell_id);
+                }
+                i += 1;
+                continue;
+            }
+            let (rule, group) = data.rules.group_stack_rule(data.maps, oid, spell_id);
+            if rule != StackRule::Default {
+                if rule == StackRule::PowerfulChain && data.rules.is_more_powerful(oid, spell_id, group) {
+                    return false;
+                }
+                self.remove_spell(data, oid);
+                i = 0;
+                continue;
+            }
+            if os.has_aura(SPELL_AURA_CHANNEL_DEATH_ITEM) {
+                i += 1;
+                continue;
+            }
+            let ospec = data.rules.spell_specific(os);
+            let per_caster = single_per_target_per_caster(spec, ospec);
+            let mut per_target = single_per_target(spec, ospec);
+            if !per_target && first_in_chain != 0 && first_in_chain == data.maps.first_in_chain(oid) {
+                per_target = true;
+            }
+            if (per_target || (per_caster && holder.caster == other.caster))
+                && sp.custom & SPELL_CUSTOM_STACK_WITH_SPELL_SPECIFIC == 0
+            {
+                if matches!(spec, SpellSpecific::Snare | SpellSpecific::NegativeHaste) && !compare_specific_auras(data, sp, os) {
+                    return false;
+                }
+                if is_rank_spell_due_to_spell(data.maps, sp, os) && compare_aura_ranks(sp, os) < 0 {
+                    return false;
+                }
+                self.remove_spell(data, oid);
+                i = 0;
+                continue;
+            }
+            if single_ranks_per_target(spec, ospec)
+                && holder.caster != other.caster
+                && is_rank_spell_due_to_spell(data.maps, sp, os)
+            {
+                if compare_aura_ranks(sp, os) < 0 {
+                    return false;
+                }
+                self.remove_spell(data, oid);
+                i = 0;
+                continue;
+            }
+            if dmg_periodic && holder.caster != other.caster && is_rank_spell_due_to_spell(data.maps, sp, os) {
+                i += 1;
+                continue;
+            }
+            if !per_caster && !per_target && is_no_stack_spell_due_to_spell(data, sp, os) {
+                if is_rank_spell_due_to_spell(data.maps, sp, os) && compare_aura_ranks(sp, os) < 0 {
+                    return false;
+                }
+                self.remove_spell_by_caster(data, oid, other.caster);
+                i = 0;
+                continue;
+            }
+            i += 1;
+        }
+        true
+    }
+}
+
+/** @brief `Spells::CompareSpellSpecificAuras`. */
+fn compare_specific_auras(data: &AuraData, a: &SpellEntry, b: &SpellEntry) -> bool {
+    if a.id == b.id {
+        return false;
+    }
+    for i in 0..MAX_EFFECT_INDEX {
+        for j in 0..MAX_EFFECT_INDEX {
+            if a.effect[i] == SPELL_EFFECT_APPLY_AURA && a.effect_apply_aura_name[i] == b.effect_apply_aura_name[j] {
+                let (x, y) = (a.effect_base_points[i], b.effect_base_points[j]);
+                if (x < y && y < 0) || (x > y && y >= 0) || (x == y && data.rules.duration(a) >= data.rules.duration(b)) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/** @brief `SpellMgr::IsNoStackSpellDueToSpell`, generic part (the per-family exception table is not ported
+ * yet; it only matters for active buffs from casts, M5 step 7). */
+fn is_no_stack_spell_due_to_spell(data: &AuraData, a: &SpellEntry, b: &SpellEntry) -> bool {
+    if data.rules.group_stack_rule(data.maps, a.id, b.id).0 != StackRule::Default {
+        return false;
+    }
+    if a.id == b.id {
+        return false;
+    }
+    if (a.attributes & SPELL_ATTR_PASSIVE) != (b.attributes & SPELL_ATTR_PASSIVE) {
+        return false;
+    }
+    let pos_a = a.internal & SPELL_INTERNAL_POSITIVE != 0;
+    let pos_b = b.internal & SPELL_INTERNAL_POSITIVE != 0;
+    if a.spell_icon_id == b.spell_icon_id
+        && a.spell_icon_id != 0
+        && a.spell_icon_id != 1
+        && a.spell_family_name == b.spell_family_name
+        && a.spell_visual == b.spell_visual
+        && a.spell_icon_id != 516
+        && pos_a == pos_b
+    {
+        let modifier = (0..MAX_EFFECT_INDEX).any(|i| {
+            matches!(a.effect_apply_aura_name[i], SPELL_AURA_ADD_FLAT_MODIFIER | SPELL_AURA_ADD_PCT_MODIFIER)
+                || matches!(b.effect_apply_aura_name[i], SPELL_AURA_ADD_FLAT_MODIFIER | SPELL_AURA_ADD_PCT_MODIFIER)
+        });
+        if !modifier {
+            return true;
+        }
+    }
+    if is_rank_spell_due_to_spell(data.maps, a, b) {
+        return true;
+    }
+    if a.spell_family_name == 0 || b.spell_family_name == 0 || a.spell_family_name != b.spell_family_name {
+        return false;
+    }
+    if pos_a != pos_b || a.spell_family_name == SPELLFAMILY_POTION {
+        return false;
+    }
+    let mut dummy_only = true;
+    for i in 0..MAX_EFFECT_INDEX {
+        if a.effect[i] != b.effect[i]
+            || a.effect_item_type[i] != b.effect_item_type[i]
+            || a.effect_misc_value[i] != b.effect_misc_value[i]
+            || a.effect_apply_aura_name[i] != b.effect_apply_aura_name[i]
+        {
+            return false;
+        }
+        if a.effect[i] != 0 && a.effect[i] != SPELL_EFFECT_DUMMY && a.effect_apply_aura_name[i] != SPELL_AURA_DUMMY {
+            dummy_only = false;
+        }
+    }
+    !dummy_only
+}
+
+/** @brief `IsNeedVisibleSlot` for a unit caster that is not a totem. */
+fn need_visible_slot(s: &SpellEntry, passive: bool) -> bool {
+    if s.id == 22650 {
+        return true;
+    }
+    if s.attributes & SPELL_ATTR_HIDDEN_CLIENTSIDE != 0 || s.internal & SPELL_INTERNAL_CUSTOM != 0 {
+        return false;
+    }
+    !passive || (s.spell_visual != 0 && s.spell_icon_id != 1)
+}
+
+/** @brief `GetAllSpellMechanicMask`. */
+fn mechanic_mask(s: &SpellEntry) -> u32 {
+    let mut mask = 0;
+    if s.mechanic != 0 {
+        mask |= 1 << (s.mechanic - 1);
+    }
+    for &m in &s.effect_mechanic {
+        if m != 0 {
+            mask |= 1 << (m - 1);
+        }
+    }
+    mask
+}
+
+/** @brief Aura types `CalculatePeriodic` treats as periodic. */
+fn is_periodic_aura(a: u32) -> bool {
+    matches!(
+        a,
+        SPELL_AURA_PERIODIC_DAMAGE
+            | SPELL_AURA_PERIODIC_HEAL
+            | SPELL_AURA_PERIODIC_ENERGIZE
+            | SPELL_AURA_OBS_MOD_HEALTH
+            | SPELL_AURA_PERIODIC_LEECH
+            | SPELL_AURA_PERIODIC_HEALTH_FUNNEL
+            | SPELL_AURA_PERIODIC_MANA_LEECH
+            | SPELL_AURA_PERIODIC_DAMAGE_PERCENT
+            | SPELL_AURA_POWER_BURN_MANA
+            | SPELL_AURA_PERIODIC_TRIGGER_SPELL
+    )
+}
+
+/** @brief Effects of a self cast that land on the caster: targets that resolve to the caster, or none. */
+pub fn self_effect_mask(s: &SpellEntry) -> u32 {
+    use crate::defines::target::*;
+    let mut mask = 0;
+    for i in 0..MAX_EFFECT_INDEX {
+        if s.effect[i] == 0 {
+            continue;
+        }
+        let a = s.effect_implicit_target_a[i];
+        let on_self = matches!(
+            a,
+            TARGET_NONE
+                | TARGET_UNIT_CASTER
+                | TARGET_ENUM_UNITS_PARTY_WITHIN_CASTER_RANGE
+                | TARGET_ENUM_UNITS_RAID_WITHIN_CASTER_RANGE
+                | TARGET_UNIT_FRIEND
+                | TARGET_UNIT
+                | TARGET_UNIT_PARTY
+                | TARGET_UNIT_RAID
+                | TARGET_UNIT_RAID_AND_CLASS
+                | TARGET_UNIT_FRIEND_AND_PARTY
+        );
+        if on_self {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}

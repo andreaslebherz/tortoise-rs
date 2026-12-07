@@ -105,6 +105,8 @@ pub struct SpellBook {
     pub free_primary_professions: u32,
     /** @brief Spells cast on the player while learning (for the aura system), in cast order. */
     pub casts: Vec<u32>,
+    /** @brief How many of `casts` happened while loading skills (before saved auras are loaded). */
+    pub skill_casts: usize,
 }
 
 /** @brief `GetSkillRangeType`. */
@@ -147,6 +149,7 @@ impl SpellBook {
             free_talent_points: 0,
             free_primary_professions: 0,
             casts: Vec::new(),
+            skill_casts: 0,
         }
     }
 
@@ -695,6 +698,7 @@ impl SpellBook {
         self.free_primary_professions = MAX_PRIMARY_TRADE_SKILL;
         // InitStatsForLevel -> UpdateSkillsForLevel runs before any skill is loaded.
         self.load_skills(data, skills, skill_order);
+        self.skill_casts = self.casts.len();
         for &(skill, value) in forgotten {
             if data.maps.skill_lines.contains_key(&u32::from(skill)) {
                 self.forgotten_skills.insert(u32::from(skill), value);
