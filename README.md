@@ -10,7 +10,7 @@ Plan: https://claude.ai/artifact/23yAF3QrrMWWXSGBgRatAS
 | Path | What |
 |---|---|
 | `crates/tw-testkit` | replay traces, `digest-diff` (first tick where two runs differ) |
-| `docs/` | formats and design notes |
+| `docs/` | formats and design notes; `docs/book/` holds the documentation site settings |
 | `devlog/` | dated journal of the port, raw material for the blog and the talk |
 | `../oracle/` | C++ reference build (git worktrees, branch `oracle`), never installed into `../server` |
 
@@ -23,6 +23,12 @@ export PATH=$HOME/.cargo/bin:$PATH
 cargo test
 cargo run -p tw-testkit --bin digest-diff -- a.trace b.trace
 ```
+
+## Documentation
+
+The design notes and the devlog are also a website (mdBook, static HTML): `tools/docs/build.sh` builds it
+into `target/docs/index.html`; `tools/docs/build.sh serve` serves it on http://localhost:3000. The sidebar
+picks up new devlog entries by itself. mdBook comes from `cargo install mdbook --locked`.
 
 ## Database
 

@@ -1,0 +1,14 @@
+# mdBook settings of the project documentation. tools/docs/build.sh assembles the pages into
+# target/docs-src (book.toml, SUMMARY.md, README, docs/*.md, devlog/*.md) and builds target/docs.
+[book]
+title = "Tortoise RS"
+language = "en"
+src = "."
+
+[build]
+build-dir = "../docs"
+create-missing = false
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
