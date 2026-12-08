@@ -55,6 +55,42 @@ impl FieldStore for Fs<'_> {
     fn set(&mut self, _index: u16, _value: u32) {}
 }
 
+/** @brief A `faction_template` row as hostility needs it (`FactionTemplateEntry`). */
+#[derive(Clone, Debug, Default)]
+pub struct FactionTemplate {
+    pub faction: u32,
+    pub our_mask: u32,
+    pub hostile_mask: u32,
+    pub enemies: [u32; 4],
+    pub friends: [u32; 4],
+}
+
+/** @brief Loads `faction_template` (`ObjectMgr::LoadFactionTemplates`). */
+pub fn load_faction_templates(world: &Pool) -> std::collections::HashMap<u32, FactionTemplate> {
+    use tw_db::mysql::prelude::Queryable;
+    let Ok(mut c) = world.get_conn() else { return Default::default() };
+    let rows: Vec<tw_db::mysql::Row> = c
+        .query(
+            "SELECT id, faction_id, our_mask, hostile_mask, enemy_faction1, enemy_faction2, enemy_faction3, \
+             enemy_faction4, friend_faction1, friend_faction2, friend_faction3, friend_faction4 FROM faction_template",
+        )
+        .unwrap_or_default();
+    rows.into_iter()
+        .map(|mut r| {
+            let mut v = |i: usize| r.take_opt::<u32, _>(i).and_then(Result::ok).unwrap_or(0);
+            let id = v(0);
+            let t = FactionTemplate {
+                faction: v(1),
+                our_mask: v(2),
+                hostile_mask: v(3),
+                enemies: [v(4), v(5), v(6), v(7)],
+                friends: [v(8), v(9), v(10), v(11)],
+            };
+            (id, t)
+        })
+        .collect()
+}
+
 /** @brief Combat state of a player. */
 #[derive(Clone, Debug, Default)]
 pub struct PlayerCombat {
@@ -166,7 +202,7 @@ fn attack_stop(attacker: u64, victim: u64) -> Packet {
     Packet::new(op::SMSG_ATTACKSTOP, b)
 }
 
-/** @brief SMSG_MONSTER_MOVE for a linear path (`WriteMonsterMove` + `WriteLinearPath`, first packet). */
+/** @brief SMSG_MONSTER_MOVE for a linear path (`WriteMonsterMove` + `WriteLinearPath`, first packet): count - 1 offsets. */
 fn monster_move(guid: u64, m: &crate::creatures::Motion) -> Packet {
     let mut b = Vec::new();
     let f3 = |b: &mut Vec<u8>, v: [f32; 3]| v.iter().for_each(|x| b.extend_from_slice(&x.to_le_bytes()));
@@ -191,8 +227,9 @@ fn monster_move(guid: u64, m: &crate::creatures::Motion) -> Packet {
     b.extend_from_slice(&(last_idx as u32 + 1).to_le_bytes());
     let dest = real_path[last_idx];
     f3(&mut b, dest);
-    // C++ writes the offsets only past two segments, so a three point path carries none.
-    if last_idx > 1 {
+    // Every point between start and destination, as packed offsets from the destination. (The C++ source
+    // reads as if a three point path carried none, but its packets carry one: the client needs count - 1.)
+    {
         for p in &real_path[..last_idx] {
             let mut o = [dest[0] - p[0], dest[1] - p[1], dest[2] - p[2]];
             // [-ZERO] The client freezes on a zero offset.
@@ -336,6 +373,8 @@ impl World {
         let dest = c.motion.as_ref().map(|m| m.destination());
         let c_bounding = bounding(&c.fields);
         let max_chase = melee_reach(&c.fields) + BASE_MELEERANGE_OFFSET;
+        // CanReachWithMeleeAutoAttack, the reach the unreachable-target timer asks about.
+        let in_reach = in_melee(&c.fields, c_pos, &p.fields, p_pos);
         let Some(f) = &mut c.fight else { return };
 
         let mut interrupted = false;
@@ -360,8 +399,7 @@ impl World {
                 }
             }
         }
-        // Unreachable: the last path did not reach and the target is out of reach (LOS stands in for reach).
-        let in_reach = dist(c_pos, p_pos) <= max_chase + p_bounding;
+        // Unreachable: the last path did not reach and the target is out of melee reach.
         if !f.reachable && !in_reach {
             f.unreachable_ms += dt;
         } else {
@@ -635,22 +673,8 @@ impl World {
                 f.leash_ext = now;
             }
             if c.fight.is_none() && health > 0 {
-                // AttackedBy: the creature turns on its attacker; the threat area is around where this happens.
-                let start = c.pos;
-                c.fight = Some(Fight {
-                    target: attacker.guid,
-                    recalc: true,
-                    need_path: true,
-                    combat_start: [start[0], start[1], start[2]],
-                    leash_ext: now,
-                    reachable: true,
-                    ..Default::default()
-                });
-                let flags = c.fields.get(UNIT_FIELD_FLAGS) | UNIT_FLAG_IN_COMBAT;
-                c.fields.set(UNIT_FIELD_FLAGS, flags);
-                c.fields.set(UNIT_FIELD_TARGET, attacker.guid as u32);
-                c.fields.set(UNIT_FIELD_TARGET + 1, (attacker.guid >> 32) as u32);
-                self.send_to_viewers(victim.guid, &attack_start(victim.guid, attacker.guid));
+                // AttackedBy: the creature turns on its attacker.
+                self.creature_attack_start(index, attacker.guid, now);
             }
             if health == 0 {
                 self.creature_died(index, account, now);
@@ -742,6 +766,124 @@ impl World {
             self.refresh_views();
         }
         self.flush_values(&changed_creatures);
+    }
+
+    /** @brief `AttackStart` of a creature on a player: fight state, combat flag, target, SMSG_ATTACKSTART; the
+     * threat area is around where the creature stands now. */
+    fn creature_attack_start(&mut self, index: usize, target: u64, now: i64) {
+        let ms = self.world_ms();
+        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let start = c.position(ms);
+        c.fight = Some(Fight {
+            target,
+            recalc: true,
+            need_path: true,
+            combat_start: [start[0], start[1], start[2]],
+            leash_ext: now,
+            reachable: true,
+            ..Default::default()
+        });
+        let flags = c.fields.get(UNIT_FIELD_FLAGS) | UNIT_FLAG_IN_COMBAT;
+        c.fields.set(UNIT_FIELD_FLAGS, flags);
+        c.fields.set(UNIT_FIELD_TARGET, target as u32);
+        c.fields.set(UNIT_FIELD_TARGET + 1, (target >> 32) as u32);
+        self.pending_values.insert(index);
+        self.send_to_viewers(guid, &attack_start(guid, target));
+    }
+
+    /**
+     * @brief `AggressorAI::MoveInLineOfSight` for every living player and the creatures it sees: an idle,
+     * hostile creature within its attack distance (aggro radius by level difference), at most 3 yards
+     * above or below, with line of sight, attacks.
+     */
+    pub(super) fn update_aggro(&mut self) {
+        let now = unix_now();
+        let ms = self.world_ms();
+        let mut starts: Vec<(usize, u64)> = Vec::new();
+        for s in self.sessions.values() {
+            let Some(p) = &s.player else { continue };
+            if p.combat.dead || p.death.phase != super::death::Phase::Alive || p.death.teleport.is_some() {
+                continue;
+            }
+            let p_pos = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
+            let p_level = p.fields.get(UNIT_FIELD_LEVEL) as i32;
+            let p_faction = p.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
+            let p_flags = p.fields.get(UNIT_FIELD_FLAGS);
+            // IsTargetable(forAttack) of the player.
+            if p_flags & (0x0200_0000 | 0x2 | 0x0010_0000 | 0x0001_0000 | 0x200) != 0 {
+                continue;
+            }
+            for &g in &p.visible {
+                let Some(index) = self.creatures.index_of(g) else { continue };
+                if starts.iter().any(|&(i, _)| i == index) {
+                    continue;
+                }
+                let Some(c) = self.creatures.unit(index) else { continue };
+                // Busy, dead, or running home after an evade.
+                if c.fight.is_some() || c.died_at.is_some() || c.waiting || c.motion.as_ref().is_some_and(|m| m.facing.is_some()) {
+                    continue;
+                }
+                let Some(t) = self.creatures.data().template(c.entry) else { continue };
+                let flags = c.fields.get(UNIT_FIELD_FLAGS);
+                // CanInitiateAttack.
+                if flags & (0x2 | 0x0200_0000 | 0x200) != 0 || t.flags_extra & 0x2 != 0 {
+                    continue;
+                }
+                if !self.factions_hostile(c.fields.get(UNIT_FIELD_FACTIONTEMPLATE), p_faction) {
+                    continue;
+                }
+                // Idle creatures stand where their last move ended.
+                let c_pos = [c.pos[0], c.pos[1], c.pos[2]];
+                if t.inhabit_type & 4 == 0 && (c_pos[2] - p_pos[2]).abs() > 3.0 {
+                    continue;
+                }
+                // GetAttackDistance: detection range minus the level difference (capped at 25 under), at least 5.
+                let diff = (p_level - c.fields.get(UNIT_FIELD_LEVEL) as i32).max(-25);
+                let detection = t.detection_range;
+                if detection < 1.0 {
+                    continue;
+                }
+                let radius = (detection - diff as f32).max(detection.min(5.0));
+                if dist(c_pos, p_pos) > radius {
+                    continue;
+                }
+                starts.push((index, p.guid));
+            }
+        }
+        for (index, target) in starts {
+            let map = self.creatures.spawn(index).map;
+            let Some(c_pos) = self.creatures.unit_mut(index).map(|c| c.position(ms)) else { continue };
+            let Some(p_pos) = self
+                .sessions
+                .values()
+                .filter_map(|s| s.player.as_ref())
+                .find(|p| p.guid == target)
+                .map(|p| [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]])
+            else {
+                continue;
+            };
+            let c3 = [c_pos[0], c_pos[1], c_pos[2]];
+            let terrain = terrain_around(&mut self.terrain, &self.data_dir, map, &[c3, p_pos]);
+            if !los(terrain, c3, p_pos) {
+                continue;
+            }
+            self.creature_attack_start(index, target, now);
+        }
+    }
+
+    /** @brief `FactionTemplateEntry::IsHostileTo` (enemy and friend faction lists, then the masks). */
+    fn factions_hostile(&self, a: u32, b: u32) -> bool {
+        let (Some(fa), Some(fb)) = (self.faction_templates.get(&a), self.faction_templates.get(&b)) else { return false };
+        if fb.faction != 0 {
+            if fa.enemies.contains(&fb.faction) {
+                return true;
+            }
+            if fa.friends.contains(&fb.faction) {
+                return false;
+            }
+        }
+        fa.hostile_mask & fb.our_mask != 0
     }
 
     /** @brief A creature gives up: full health, out of combat, no target. */

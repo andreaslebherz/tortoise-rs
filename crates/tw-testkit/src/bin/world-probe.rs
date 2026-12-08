@@ -163,6 +163,15 @@ fn run(args: &[String]) -> Result<(), String> {
     }
     // Optional fight (PROBE_FIGHT=1): walk next to the nearest creature without NPC flags and auto attack it,
     // then report swings, kill XP and level ups.
+    // Optional watch (PROBE_WATCH="x,y,z"): stand there and record everything for `seconds`.
+    if let Ok(at) = std::env::var("PROBE_WATCH") {
+        let v: Vec<f32> = at.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+        world.send(op::MSG_MOVE_HEARTBEAT, heartbeat([v[0], v[1], v[2], 0.0]))?;
+        println!("watching at ({}, {}, {}) for {seconds} s", v[0], v[1], v[2]);
+        let packets = world.collect(Duration::from_secs(seconds));
+        println!("{} packets", packets.len());
+        return Ok(());
+    }
     if std::env::var_os("PROBE_FIGHT").is_some() {
         return fight(&mut world, &character, seconds);
     }

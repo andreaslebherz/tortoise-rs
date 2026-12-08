@@ -116,6 +116,8 @@ pub struct World {
     loot_tables: tw_world::loot::LootTables,
     /** @brief Corpse decay settings. */
     corpse_decay: CorpseDecay,
+    /** @brief Faction templates for hostility (aggro). */
+    faction_templates: std::collections::HashMap<u32, combat::FactionTemplate>,
     /** @brief `Death.Ghost.RunSpeed.World`. */
     ghost_run_speed: f32,
     /** @brief Last corpse low GUID handed out. */
@@ -177,6 +179,7 @@ impl World {
             corpse_decay: setup.corpse_decay,
             pending_values: BTreeSet::new(),
             corpse_counter: 0,
+            faction_templates: combat::load_faction_templates(&setup.world_db),
             ghost_run_speed: setup.ghost_run_speed,
             graveyards: setup.graveyards,
             world_db: setup.world_db,
@@ -278,6 +281,7 @@ impl World {
                 }
             }
         }
+        self.update_aggro();
         self.update_combat();
         self.update_death();
         self.update_visibility();
