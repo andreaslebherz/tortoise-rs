@@ -32,7 +32,7 @@ Checks what the Rust server can do now, on the real 1.12 client. Updated with ea
 | B1 | Auto attack a mob of your level | Rage bar fills on your hits and on hits you take (about 1-3 rage per hit at 60) |
 | B2 | Watch combat text when the mob dodges or you get parried | Small rage gain also on your dodged swings |
 | B3 | Keep fighting (Lixxi after setup step 3) | "Your skill in Daggers has increased to ..." and Defense skill-ups; values survive logout/login |
-| B4 | Switch stances (Battle / Defensive / Berserker) | Stance bar changes, buff icon changes, 1 s global cooldown |
+| B4 | Switch stances (Battle / Defensive / Berserker) | Stance bar changes, buff icon changes, 1 s shared stance cooldown |
 | B5 | Optional: fight an elemental mob (fire/frost hitting) | Combat log shows partial "(x resisted)" on some hits |
 
 Known missing: rage does not decay out of combat; Heroic Strike, Rend and other abilities only use rage, no
@@ -48,7 +48,7 @@ effect yet; no daze; no durability loss.
 | C4 | Start Smite, then move | Cast interrupted, "Interrupted" message, no mana spent |
 | C5 | Smite a mob 50 yards away / behind a wall | "Out of range" / "Target not in line of sight" |
 | C6 | In Shadowform, cast Smite | "Can't do that while shapeshifted" |
-| C7 | Cast a self buff with a cooldown (for example Fade) | Works once, then "not ready" until the cooldown ends |
+| C7 | Cast Fade | Works once, then "not ready" for 30 s |
 
 Known missing: no damage, heal or debuff on other units (S4), no mana regeneration (S7), buffs on targets
 other than yourself do nothing, buffs do not expire on time yet (S6).
