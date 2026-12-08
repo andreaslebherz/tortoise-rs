@@ -4,6 +4,7 @@
 
 #[allow(clippy::all)]
 pub mod aura;
+pub mod cast;
 pub mod data;
 pub mod defines;
 pub mod inventory;

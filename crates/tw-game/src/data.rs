@@ -60,6 +60,8 @@ pub struct GameData {
     pub shapeshift_creature_type: HashMap<u32, i32>,
     /** @brief ChrRaces.dbc creatureType per race. */
     pub race_creature_type: HashMap<u32, u32>,
+    /** @brief Cast times, ranges and radii. */
+    pub cast: crate::cast::CastData,
 }
 
 impl GameData {
@@ -129,6 +131,7 @@ impl GameData {
             shapeshift_flags,
             shapeshift_creature_type,
             race_creature_type,
+            cast: crate::cast::CastData::load(dbc_dir)?,
         })
     }
 
