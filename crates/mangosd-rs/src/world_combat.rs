@@ -32,8 +32,12 @@ const MOVEFLAG_MASK_MOVING: u32 = 0x0400_60CF;
 const LOS_HEIGHT: f32 = 2.0;
 /** @brief `Movement.MaxPointsPerPacket`: path points one SMSG_MONSTER_MOVE carries. */
 const MAX_POINTS_PER_PACKET: usize = 80;
-/** @brief A creature gives up when it is this far from its spawn point. */
-const LEASH: f32 = 40.0;
+/** @brief `ThreatRadius`: the least threat area radius around the combat start. */
+const THREAT_RADIUS: f32 = 50.0;
+/** @brief Seconds without a leash extension before a creature out of its threat area evades. */
+const LEASH_EXTENSION_SECS: i64 = 12;
+/** @brief Ms an unreachable target is chased before the creature evades. */
+const UNREACHABLE_EVADE_MS: i32 = 24_000;
 /** @brief `baseMoveSpeed[MOVE_RUN]`. */
 const BASE_RUN_SPEED: f32 = 7.0;
 /** @brief MoveSplineFlag::Runmode, which C++ adds to every monster move. */
@@ -82,6 +86,32 @@ fn in_melee(a: &Fields, a_pos: [f32; 3], b: &Fields, b_pos: [f32; 3]) -> bool {
     let reach = (melee_reach(a) + melee_reach(b) + BASE_MELEERANGE_OFFSET).max(ATTACK_DISTANCE);
     let (dx, dy, dz) = (a_pos[0] - b_pos[0], a_pos[1] - b_pos[1], a_pos[2] - b_pos[2]);
     dx * dx + dy * dy < reach * reach && dz * dz < MELEE_Z_LIMIT
+}
+
+/**
+ * @brief `ExtrapolateMovement` for straight moves: where a player moving by its flags will be after `ms`
+ * (forward, backward and strafing; jumps, turns, pitch and swimming are not extrapolated).
+ */
+fn extrapolate(m: &MovementInfo, ms: u32) -> [f32; 3] {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+    let f = m.flags;
+    let pos = [m.pos[0], m.pos[1], m.pos[2]];
+    // Root, jumping, falling, pitching, turning and swimming keep the plain position.
+    if f & (0x0800 | 0x2000 | 0x4000 | 0x40 | 0x80 | 0x10 | 0x20 | 0x0020_0000) != 0 || f & 0x0F == 0 {
+        return pos;
+    }
+    let walk = f & 0x100 != 0;
+    let speed = if f & 0x02 != 0 { 4.5 } else if walk { 2.5 } else { 7.0 };
+    let mut o = m.pos[3];
+    if f & 0x02 != 0 {
+        o += PI;
+    } else if f & 0x04 != 0 {
+        o += if f & 0x01 != 0 { FRAC_PI_4 } else { FRAC_PI_2 };
+    } else if f & 0x08 != 0 {
+        o -= if f & 0x01 != 0 { FRAC_PI_4 } else { FRAC_PI_2 };
+    }
+    let d = speed * ms as f32 / 1000.0;
+    [pos[0] + d * o.cos(), pos[1] + d * o.sin(), pos[2]]
 }
 
 /** @brief `GetAngle`: direction from `from` to `to` in [0, 2 pi). */
@@ -330,9 +360,23 @@ impl World {
                 }
             }
         }
+        // Unreachable: the last path did not reach and the target is out of reach (LOS stands in for reach).
+        let in_reach = dist(c_pos, p_pos) <= max_chase + p_bounding;
+        if !f.reachable && !in_reach {
+            f.unreachable_ms += dt;
+        } else {
+            f.unreachable_ms = 0;
+        }
         if !moving || interrupted {
             c.pos[3] = angle_to(c_pos, p_pos);
+            // A chaser that stands keeps its leash: mobs chase forever if you stop now and then.
+            f.leash_timer_ms -= dt;
+            if f.leash_timer_ms <= 0 {
+                f.leash_timer_ms = 5000;
+                f.leash_ext = unix_now();
+            }
         } else if f.recalc {
+            f.leash_timer_ms = 5000;
             f.need_path = true;
         }
         let need = std::mem::take(&mut f.need_path) && f.recalc;
@@ -349,6 +393,7 @@ impl World {
         let ms = self.world_ms();
         let Some(p) = self.sessions.get(&account).and_then(|s| s.player.as_ref()) else { return };
         let (p_pos, p_guid) = ([p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]], p.guid);
+        let p_move = p.movement;
         let p_moving = p.movement.flags & MOVEFLAG_MASK_MOVING != 0;
         let p_bounding = bounding(&p.fields);
         let map = self.creatures.spawn(index).map;
@@ -376,15 +421,17 @@ impl World {
             angle += ((std::f32::consts::FRAC_PI_2 - std::f32::consts::PI * r) * n as f32 / size) * 0.3;
         }
         let spot = c_bounding + p_bounding + self.rng.exc() as f32 * (c_reach - c_bounding);
-        let d = ((p_pos[0] - c_pos[0]).powi(2) + (p_pos[1] - c_pos[1]).powi(2) + (p_pos[2] - c_pos[2]).powi(2)).sqrt();
+        // A moving player is aimed at where it will be in 200 ms.
+        let base = if p_moving { extrapolate(&p_move, 200) } else { p_pos };
+        let d = ((base[0] - c_pos[0]).powi(2) + (base[1] - c_pos[1]).powi(2) + (base[2] - c_pos[2]).powi(2)).sqrt();
         let point = if spot > d {
             c_pos
         } else {
-            let nz = (c_pos[2] - p_pos[2]) / d;
+            let nz = (c_pos[2] - base[2]) / d;
             let nxy = (1.0 - nz * nz).sqrt();
-            let want = [p_pos[0] + spot * angle.cos() * nxy, p_pos[1] + spot * angle.sin() * nxy, p_pos[2] + spot * nz];
+            let want = [base[0] + spot * angle.cos() * nxy, base[1] + spot * angle.sin() * nxy, base[2] + spot * nz];
             let walk = nav::GROUND | nav::WATER | nav::MAGMA | nav::SLIME;
-            terrain.and_then(|t| t.walk_hit_position(p_pos, want, walk, 20.0, true)).unwrap_or(p_pos)
+            terrain.and_then(|t| t.walk_hit_position(base, want, walk, 20.0, true)).unwrap_or(p_pos)
         };
 
         if let Some(f) = self.creatures.unit_mut(index).and_then(|c| c.fight.as_mut()) {
@@ -393,6 +440,9 @@ impl World {
         let path = self.path_to(index, point, false);
         let kind = path.path_type();
         let reachable = kind & (path_type::NORMAL | path_type::DEST_FORCED) != 0;
+        if let Some(f) = self.creatures.unit_mut(index).and_then(|c| c.fight.as_mut()) {
+            f.reachable = reachable;
+        }
         if kind == path_type::NOPATH {
             return;
         }
@@ -580,9 +630,22 @@ impl World {
             let health = c.fields.get(UNIT_FIELD_HEALTH).saturating_sub(r.damage);
             c.fields.set(UNIT_FIELD_HEALTH, health);
             changed_creatures.insert(index);
+            // SetInCombatWith: every hit extends the creature's leash.
+            if let Some(f) = &mut c.fight {
+                f.leash_ext = now;
+            }
             if c.fight.is_none() && health > 0 {
-                // AttackedBy: the creature turns on its attacker.
-                c.fight = Some(Fight { target: attacker.guid, recalc: true, need_path: true, ..Default::default() });
+                // AttackedBy: the creature turns on its attacker; the threat area is around where this happens.
+                let start = c.pos;
+                c.fight = Some(Fight {
+                    target: attacker.guid,
+                    recalc: true,
+                    need_path: true,
+                    combat_start: [start[0], start[1], start[2]],
+                    leash_ext: now,
+                    reachable: true,
+                    ..Default::default()
+                });
                 let flags = c.fields.get(UNIT_FIELD_FLAGS) | UNIT_FLAG_IN_COMBAT;
                 c.fields.set(UNIT_FIELD_FLAGS, flags);
                 c.fields.set(UNIT_FIELD_TARGET, attacker.guid as u32);
@@ -622,8 +685,17 @@ impl World {
             let p = self.sessions[&account].player.as_ref().expect("player");
             let p_pos3 = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
             let p_pos4 = p.movement.pos;
-            if dist([c_pos[0], c_pos[1], c_pos[2]], [home[0], home[1], home[2]]) > LEASH
-                || dist(p_pos3, [home[0], home[1], home[2]]) > LEASH + 10.0
+            let _ = home;
+            // IsOutOfThreatArea: both out of the radius around the combat start (each with its own size),
+            // and nothing extended the leash for 12 s; or the target stayed unreachable for 24 s.
+            let level_diff = (p.fields.get(UNIT_FIELD_LEVEL) as i32 - c.fields.get(UNIT_FIELD_LEVEL) as i32).max(-25);
+            let attack_distance = (20.0 - level_diff as f32).max(5.0);
+            let radius = (attack_distance * 1.5).max(THREAT_RADIUS);
+            let start = fight.combat_start;
+            let creature_in = dist([c_pos[0], c_pos[1], c_pos[2]], start) < radius + bounding(&c.fields);
+            let target_in = dist(p_pos3, start) < radius + bounding(&p.fields);
+            if (!creature_in && !target_in && fight.leash_ext + LEASH_EXTENSION_SECS < now)
+                || fight.unreachable_ms > UNREACHABLE_EVADE_MS
             {
                 self.evade(index);
                 changed_creatures.insert(index);

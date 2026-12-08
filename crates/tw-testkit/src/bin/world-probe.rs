@@ -248,9 +248,20 @@ fn fight(
     let mut packets = Vec::new();
     if let Some(yards) = std::env::var("PROBE_KITE").ok().and_then(|v| v.parse::<f32>().ok()) {
         packets = world.collect(Duration::from_secs(3));
-        let back = [pos[0] + yards, pos[1], pos[2], pos[3]];
-        world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(back))?;
-        println!("stepped back {yards} yards to ({:.1}, {:.1}, {:.1})", back[0], back[1], back[2]);
+        if std::env::var_os("PROBE_KITE_RUN").is_some() {
+            // Run away at 7 yards/s for `yards` yards: a heartbeat every 250 ms.
+            let steps = (yards / 1.75) as usize;
+            for k in 1..=steps {
+                let at = [pos[0] + 1.75 * k as f32, pos[1], pos[2], 0.0];
+                world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(at))?;
+                packets.extend(world.collect(Duration::from_millis(250)));
+            }
+            println!("ran {yards} yards");
+        } else {
+            let back = [pos[0] + yards, pos[1], pos[2], pos[3]];
+            world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(back))?;
+            println!("stepped back {yards} yards to ({:.1}, {:.1}, {:.1})", back[0], back[1], back[2]);
+        }
     }
     packets.extend(world.collect(Duration::from_secs(seconds)));
     let moves: Vec<tw_proto::Packet> = packets

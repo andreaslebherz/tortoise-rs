@@ -242,3 +242,23 @@ impl PathEnv for TerrainEnv<'_> {
         false
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    /** @brief Brill: ground tiles load around a point and give a plausible height (skipped without data). */
+    fn brill_height() {
+        let dir = "/home/dandyman/tortoise-wow/server/data";
+        if !Path::new(dir).join("maps").exists() {
+            return;
+        }
+        let mut t = TerrainInfo::open(dir, 0).expect("open");
+        t.ensure_around(2253.0, 260.0);
+        let grid = t.grid(2253.0, 260.0).map(|g| g.height(2253.0, 260.0));
+        let h = t.height(2253.0, 260.0, 60.0);
+        assert!(grid.is_some(), "no ground tile loaded");
+        assert!((20.0..80.0).contains(&h), "height {h}, grid {grid:?}");
+    }
+}

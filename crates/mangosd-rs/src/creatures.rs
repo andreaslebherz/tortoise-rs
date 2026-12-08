@@ -128,6 +128,16 @@ pub struct Fight {
     pub recalc: bool,
     /** @brief Chase: build the path on this update (`SetNeedAsyncUpdate`). */
     pub need_path: bool,
+    /** @brief Where the creature stood when combat began (`m_combatStart*`). */
+    pub combat_start: [f32; 3],
+    /** @brief Last leash extension (unix seconds). */
+    pub leash_ext: i64,
+    /** @brief Ms until a standing chaser extends its leash again (`m_leashExtensionTimer`). */
+    pub leash_timer_ms: i32,
+    /** @brief The last chase path reached the target (`IsReachable`). */
+    pub reachable: bool,
+    /** @brief Ms the target has been unreachable (`m_TargetNotReachableTimer`). */
+    pub unreachable_ms: i32,
 }
 
 /** @brief Spawns by map and the creatures built from them. */
