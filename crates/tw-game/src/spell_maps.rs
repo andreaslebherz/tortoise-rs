@@ -481,6 +481,11 @@ impl SpellMaps {
         self.abilities_by_spell.get(&spell).into_iter().flatten().map(|&i| &self.abilities[i])
     }
 
+    /** @brief The skill of a spell's first skill line ability (`Player::GetSpellRank` uses its value). */
+    pub fn skill_line_of_spell(&self, spell: u32) -> Option<u32> {
+        self.abilities_of_spell(spell).next().map(|a| a.skill_id)
+    }
+
     /** @brief Skill line abilities of a skill, in C++ multimap order. */
     pub fn abilities_of_skill(&self, skill: u32) -> impl Iterator<Item = &SkillLineAbility> {
         self.abilities_by_skill.get(&skill).into_iter().flatten().map(|&i| &self.abilities[i])

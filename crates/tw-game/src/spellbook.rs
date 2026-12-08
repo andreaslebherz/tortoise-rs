@@ -211,6 +211,11 @@ impl SpellBook {
         self.spells.get(&id).is_some_and(|s| s.state != PLAYERSPELL_REMOVED && !s.disabled)
     }
 
+    /** @brief `HasActiveSpell`: known, not removed, active and not disabled. */
+    pub fn has_active_spell(&self, id: u32) -> bool {
+        self.spells.get(&id).is_some_and(|s| s.state != PLAYERSPELL_REMOVED && s.active && !s.disabled)
+    }
+
     /** @brief `HasSkill`. */
     pub fn has_skill(&self, id: u32) -> bool {
         self.skill_status.get(&id).is_some_and(|&(_, st)| st != SKILL_DELETED)

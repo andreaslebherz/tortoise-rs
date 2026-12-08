@@ -155,3 +155,181 @@ pub fn power_cost(s: &SpellEntry, i: &PowerInputs, spell_mod: &mut dyn FnMut(u32
     cost = (cost as f32 * (1.0 + i.cost_multiplier[school])) as i32;
     Some(cost.max(0) as u32)
 }
+
+use crate::defines::target_flag::*;
+
+/** @brief `SpellCastTargets` as the client sends and the server echoes them. */
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CastTargets {
+    pub mask: u32,
+    pub unit: u64,
+    pub object: u64,
+    pub item: u64,
+    pub corpse: u64,
+    pub src: Option<[f32; 3]>,
+    pub dest: Option<[f32; 3]>,
+    pub string: Option<String>,
+}
+
+/** @brief A little-endian cursor over a packet body. */
+struct Cursor<'a>(&'a [u8]);
+
+impl Cursor<'_> {
+    fn take(&mut self, n: usize) -> Option<&[u8]> {
+        if self.0.len() < n {
+            return None;
+        }
+        let (a, b) = self.0.split_at(n);
+        self.0 = b;
+        Some(a)
+    }
+    fn u8(&mut self) -> Option<u8> {
+        self.take(1).map(|b| b[0])
+    }
+    fn f32(&mut self) -> Option<f32> {
+        self.take(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+    fn packed(&mut self) -> Option<u64> {
+        let mask = self.u8()?;
+        let mut g = 0u64;
+        for i in 0..8 {
+            if mask & (1 << i) != 0 {
+                g |= u64::from(self.u8()?) << (8 * i);
+            }
+        }
+        Some(g)
+    }
+    fn xyz(&mut self) -> Option<[f32; 3]> {
+        Some([self.f32()?, self.f32()?, self.f32()?])
+    }
+}
+
+impl CastTargets {
+    /**
+     * @brief `SpellCastTargets::read` from the bytes after the spell id; returns the targets and the bytes
+     * used. A self mask (0) means the caster: the caller fills the unit and destination.
+     */
+    pub fn read(body: &[u8]) -> Option<(Self, usize)> {
+        let mut c = Cursor(body);
+        let mask = u32::from(u16::from_le_bytes(c.take(2)?.try_into().ok()?));
+        let mut t = Self { mask, ..Self::default() };
+        if mask == TARGET_FLAG_SELF {
+            return Some((t, body.len() - c.0.len()));
+        }
+        if mask & (TARGET_FLAG_UNIT | TARGET_FLAG_UNK2) != 0 {
+            t.unit = c.packed()?;
+        }
+        if mask & (TARGET_FLAG_OBJECT | TARGET_FLAG_OBJECT_UNK) != 0 {
+            t.object = c.packed()?;
+        }
+        if mask & (TARGET_FLAG_ITEM | TARGET_FLAG_TRADE_ITEM) != 0 {
+            t.item = c.packed()?;
+        }
+        if mask & TARGET_FLAG_SOURCE_LOCATION != 0 {
+            t.src = Some(c.xyz()?);
+        }
+        if mask & TARGET_FLAG_DEST_LOCATION != 0 {
+            t.dest = Some(c.xyz()?);
+        }
+        if mask & TARGET_FLAG_STRING != 0 {
+            let end = c.0.iter().position(|&b| b == 0)?;
+            t.string = Some(String::from_utf8_lossy(&c.0[..end]).into_owned());
+            c.take(end + 1)?;
+        }
+        if mask & (TARGET_FLAG_CORPSE | TARGET_FLAG_PVP_CORPSE) != 0 {
+            t.corpse = c.packed()?;
+        }
+        Some((t, body.len() - c.0.len()))
+    }
+
+    /** @brief `SpellCastTargets::write` (a unit target the server could not find goes out as guid 0). */
+    pub fn write(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&(self.mask as u16).to_le_bytes());
+        let m = self.mask;
+        if m & (TARGET_FLAG_UNIT | TARGET_FLAG_PVP_CORPSE | TARGET_FLAG_OBJECT | TARGET_FLAG_CORPSE | TARGET_FLAG_UNK2) != 0 {
+            let g = if m & TARGET_FLAG_UNIT != 0 {
+                self.unit
+            } else if m & (TARGET_FLAG_OBJECT | TARGET_FLAG_OBJECT_UNK) != 0 {
+                self.object
+            } else if m & (TARGET_FLAG_CORPSE | TARGET_FLAG_PVP_CORPSE) != 0 {
+                self.corpse
+            } else {
+                0
+            };
+            crate::melee::write_packed_guid(out, g);
+        }
+        if m & (TARGET_FLAG_ITEM | TARGET_FLAG_TRADE_ITEM) != 0 {
+            crate::melee::write_packed_guid(out, self.item);
+        }
+        for p in [(TARGET_FLAG_SOURCE_LOCATION, self.src), (TARGET_FLAG_DEST_LOCATION, self.dest)] {
+            if m & p.0 != 0 {
+                for v in p.1.unwrap_or_default() {
+                    out.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+        }
+        if m & TARGET_FLAG_STRING != 0 {
+            out.extend_from_slice(self.string.as_deref().unwrap_or("").as_bytes());
+            out.push(0);
+        }
+    }
+}
+
+/** @brief SMSG_SPELL_START payload (no ammo). */
+pub fn spell_start(caster: u64, spell: u32, cast_flags: u32, timer: u32, targets: &CastTargets) -> Vec<u8> {
+    let mut b = Vec::with_capacity(32);
+    crate::melee::write_packed_guid(&mut b, caster);
+    crate::melee::write_packed_guid(&mut b, caster);
+    b.extend_from_slice(&spell.to_le_bytes());
+    b.extend_from_slice(&(cast_flags as u16).to_le_bytes());
+    b.extend_from_slice(&timer.to_le_bytes());
+    targets.write(&mut b);
+    b
+}
+
+/** @brief SMSG_SPELL_GO payload: hit guids, then (guid, miss reason) pairs, then the targets (no ammo). */
+pub fn spell_go(caster: u64, spell: u32, cast_flags: u32, hits: &[u64], misses: &[(u64, u8)], targets: &CastTargets) -> Vec<u8> {
+    let mut b = Vec::with_capacity(48);
+    crate::melee::write_packed_guid(&mut b, caster);
+    crate::melee::write_packed_guid(&mut b, caster);
+    b.extend_from_slice(&spell.to_le_bytes());
+    b.extend_from_slice(&(cast_flags as u16).to_le_bytes());
+    b.push(hits.len() as u8);
+    for g in hits {
+        b.extend_from_slice(&g.to_le_bytes());
+    }
+    b.push(misses.len() as u8);
+    for (g, reason) in misses {
+        b.extend_from_slice(&g.to_le_bytes());
+        b.push(*reason);
+    }
+    targets.write(&mut b);
+    b
+}
+
+/** @brief SMSG_CAST_RESULT payload: ok (status 0) or failed (status 2 and the reason). */
+pub fn cast_result(spell: u32, result: u32) -> Vec<u8> {
+    let mut b = spell.to_le_bytes().to_vec();
+    if result == crate::defines::cast_result::SPELL_CAST_OK {
+        b.push(0);
+    } else {
+        b.push(2);
+        b.push(result as u8);
+    }
+    b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    /** @brief A unit target round-trips through read and write. */
+    fn unit_target_round_trip() {
+        let t = CastTargets { mask: TARGET_FLAG_UNIT, unit: 0xF130_00F2_BC27_72F7, ..Default::default() };
+        let mut b = Vec::new();
+        t.write(&mut b);
+        let (r, n) = CastTargets::read(&b).expect("read");
+        assert_eq!((r, n), (t, b.len()));
+    }
+}

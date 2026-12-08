@@ -33,6 +33,10 @@ ENUMS = [
     ("Database/DBCEnums.h", "SpellFamily", "family"),
     ("Objects/UnitDefines.h", "UnitModifierType", "unit_mod_type"),
     ("Objects/UnitDefines.h", "UnitMods", "unit_mods"),
+    ("Spells/SpellDefines.h", "SpellCastResult", "cast_result"),
+    ("Spells/SpellDefines.h", "SpellMissInfo", "miss_info"),
+    ("Database/DBCEnums.h", "SpellCastTargetFlags", "target_flag"),
+    ("Spells/Spell.h", "SpellCastFlags", "cast_flag"),
 ]
 
 ENTRY = re.compile(r"^\s*([A-Z][A-Z0-9_]*)\s*(?:=\s*([^,/]+?))?\s*,?\s*(?://.*)?$")

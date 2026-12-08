@@ -175,6 +175,9 @@ fn run(args: &[String]) -> Result<(), String> {
     if std::env::var_os("PROBE_FIGHT").is_some() {
         return fight(&mut world, &character, seconds);
     }
+    if let Ok(script) = std::env::var("PROBE_CAST") {
+        return cast_script(&mut world, &character, &script);
+    }
     println!("in world; listening {seconds} s");
     let histogram = world.listen(Duration::from_secs(seconds));
     let total: u32 = histogram.values().sum();
@@ -214,6 +217,84 @@ fn heartbeat(pos: [f32; 4]) -> Vec<u8> {
     }
     body.extend_from_slice(&0u32.to_le_bytes());
     body
+}
+
+/**
+ * @brief The PROBE_CAST script: comma-separated casts, `<spell>` on self or `<spell>@target` on the nearest
+ * creature without NPC flags (the probe walks to 15 yards of it, facing it). Each cast waits 4 s and prints
+ * the cast packets with their arrival times.
+ */
+fn cast_script(
+    world: &mut tw_testkit::world_client::WorldSession,
+    character: &tw_testkit::world_client::Character,
+    script: &str,
+) -> Result<(), String> {
+    use tw_proto::update_block::{Block, Payload};
+    use tw_proto::update_fields::unit;
+    let packets = world.collect(Duration::from_secs(3));
+    let mut creatures: Vec<(u64, [f32; 4], u32)> = Vec::new();
+    for p in &packets {
+        let Some(data) = tw_proto::update::update_payload(p) else { continue };
+        let Ok(payload) = Payload::read(&data) else { continue };
+        for b in payload.blocks {
+            if let Block::Create { guid, movement, values, .. } = b
+                && guid >> 48 == 0xF130
+                && let Some(living) = movement.living
+            {
+                let fields: std::collections::BTreeMap<usize, u32> = values.fields().collect();
+                if fields.get(&usize::from(unit::UNIT_NPC_FLAGS)).copied().unwrap_or(0) == 0 {
+                    creatures.push((guid, living.info.pos, fields.get(&usize::from(unit::UNIT_FIELD_LEVEL)).copied().unwrap_or(0)));
+                }
+            }
+        }
+    }
+    let me = character.pos;
+    let d = |p: [f32; 4]| ((p[0] - me[0]).powi(2) + (p[1] - me[1]).powi(2)).sqrt();
+    let target = creatures.iter().min_by(|a, b| d(a.1).total_cmp(&d(b.1))).copied();
+    let start = std::time::Instant::now();
+    for step in script.split(',') {
+        let (spell, on_target) = match step.split_once('@') {
+            Some((s, _)) => (s.parse::<u32>().map_err(|e| e.to_string())?, true),
+            None => (step.parse::<u32>().map_err(|e| e.to_string())?, false),
+        };
+        let mut body = spell.to_le_bytes().to_vec();
+        if on_target {
+            let t = target.ok_or("no creature in view")?;
+            // Stand 15 yards from it, facing it.
+            let dx = me[0] - t.1[0];
+            let dy = me[1] - t.1[1];
+            let len = (dx * dx + dy * dy).sqrt().max(0.01);
+            let pos = [t.1[0] + dx / len * 15.0, t.1[1] + dy / len * 15.0, t.1[2], (-dy).atan2(-dx)];
+            world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(pos))?;
+            println!("target {:#x} (level {}) at 15 yards", t.0, t.2);
+            body.extend_from_slice(&0x0002u16.to_le_bytes());
+            let mut packed = vec![0u8];
+            for i in 0..8 {
+                let byte = (t.0 >> (8 * i)) as u8;
+                if byte != 0 {
+                    packed[0] |= 1 << i;
+                    packed.push(byte);
+                }
+            }
+            body.extend_from_slice(&packed);
+        } else {
+            body.extend_from_slice(&0u16.to_le_bytes());
+        }
+        world.send(op::CMSG_CAST_SPELL, body)?;
+        println!("{:6} ms cast {spell}{}", start.elapsed().as_millis(), if on_target { " on target" } else { "" });
+        for p in world.collect(Duration::from_secs(4)) {
+            let t = start.elapsed().as_millis();
+            match p.opcode {
+                op::SMSG_SPELL_START | op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELL_FAILED_OTHER
+                | op::SMSG_SPELL_FAILURE | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_UPDATE_AURA_DURATION => {
+                    let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
+                    println!("{t:6} ms {} {hex}", tw_proto::opcodes::name(p.opcode));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /** @brief The PROBE_FIGHT script. */

@@ -34,6 +34,8 @@ mod combat;
 mod loot;
 #[path = "world_death.rs"]
 mod death;
+#[path = "world_cast.rs"]
+mod cast;
 pub use loot::CorpseDecay;
 
 /** @brief Length of one world tick. */
@@ -74,6 +76,10 @@ struct InWorld {
     auras: tw_game::aura::UnitAuras,
     /** @brief Death, corpse and forced-movement state. */
     death: death::Death,
+    /** @brief The spell book (active spells, skills) from the login. */
+    book: tw_game::spellbook::SpellBook,
+    /** @brief Current cast, cooldowns, global cooldowns. */
+    casting: cast::Casting,
 }
 
 /** @brief One authenticated client. */
@@ -300,6 +306,7 @@ impl World {
                 }
             }
         }
+        self.update_casts();
         self.update_aggro();
         self.update_combat();
         self.update_death();
@@ -379,6 +386,8 @@ impl World {
                 self.loot_open(account, guid)
             }
             op::CMSG_LOOT_MONEY if in_world => self.loot_money(account),
+            op::CMSG_CAST_SPELL if in_world => self.cast_spell_handler(account, &packet.body),
+            op::CMSG_CANCEL_CAST if in_world => self.cancel_cast_handler(account, &packet.body),
             op::CMSG_LOOT_RELEASE if in_world => self.loot_release(account),
             op::CMSG_LOGOUT_REQUEST if in_world => {
                 // Solo server: always the instant logout C++ grants in inns and cities.
@@ -535,7 +544,7 @@ impl World {
             .ok_or("no position")?;
         // Player::LoadFromDB: spell book, skills, auras, items, stats; the aura code's packets
         // (proficiencies, spell modifiers, aura durations) go out first, as C++ sends them while loading.
-        let loaded = {
+        let mut loaded = {
             let ld = tw_world::login_state::LoginData {
                 game: &self.game,
                 player: &self.player_data,
@@ -565,7 +574,7 @@ impl World {
         let tutorials = login::load_tutorials(&self.chars, account).map_err(err)?;
         let rewarded = queries::rewarded_quests(&self.chars, low).map_err(err)?;
         let mut out: Vec<Packet> =
-            loaded.auras.packets.iter().map(|(opcode, body)| Packet::new(*opcode, body.clone())).collect();
+            loaded.auras.packets.drain(..).map(|(opcode, body)| Packet::new(opcode, body)).collect();
         out.extend([login::verify_world(&row), login::account_data_times()]);
         out.extend(login::motd(&self.motd));
         out.extend([
@@ -584,6 +593,13 @@ impl World {
         let pos = [row.pos[0], row.pos[1], row.pos[2], row.orientation];
         let ms = self.started.elapsed().as_millis() as u32;
         out.push(player::self_create_packet(guid, &fields, pos, ms));
+        // SendInitialPacketsAfterAddToMap: the triggered LOGINEFFECT cast (836) on self.
+        let self_target = tw_game::cast::CastTargets {
+            mask: tw_game::defines::target_flag::TARGET_FLAG_UNIT,
+            unit: guid,
+            ..Default::default()
+        };
+        out.push(Packet::new(op::SMSG_SPELL_GO, tw_game::cast::spell_go(guid, 836, 0, &[guid], &[], &self_target)));
         let zone = owned.zone;
         let session = self.sessions.get_mut(&account).ok_or("session gone")?;
         session.tutorials = tutorials;
@@ -610,6 +626,8 @@ impl World {
             loot_guid: None,
             auras: loaded.auras,
             death: death::Death { equipment, expire: death_expire, ..Default::default() },
+            book: loaded.book,
+            casting: cast::Casting::default(),
         });
         Ok(out)
     }

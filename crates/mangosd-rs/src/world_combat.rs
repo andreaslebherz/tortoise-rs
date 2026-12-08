@@ -150,7 +150,7 @@ pub struct PlayerCombat {
     pub skill_ups: BTreeSet<u32>,
 }
 
-fn f32_field(f: &Fields, i: u16) -> f32 {
+pub(super) fn f32_field(f: &Fields, i: u16) -> f32 {
     f32::from_bits(f.get(i))
 }
 
@@ -159,17 +159,17 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 /** @brief `GetCombatReach(true)`: the combat reach field, at least 1.5. */
-fn melee_reach(f: &Fields) -> f32 {
+pub(super) fn melee_reach(f: &Fields) -> f32 {
     f32_field(f, UNIT_FIELD_COMBATREACH).max(1.5)
 }
 
 /** @brief `GetObjectBoundingRadius`. */
-fn bounding(f: &Fields) -> f32 {
+pub(super) fn bounding(f: &Fields) -> f32 {
     f32_field(f, UNIT_FIELD_BOUNDINGRADIUS)
 }
 
 /** @brief `CanReachWithMeleeAutoAttackAtPosition` (leeway for moving targets not yet): in the plane and in height. */
-fn in_melee(a: &Fields, a_pos: [f32; 3], b: &Fields, b_pos: [f32; 3]) -> bool {
+pub(super) fn in_melee(a: &Fields, a_pos: [f32; 3], b: &Fields, b_pos: [f32; 3]) -> bool {
     let reach = (melee_reach(a) + melee_reach(b) + BASE_MELEERANGE_OFFSET).max(ATTACK_DISTANCE);
     let (dx, dy, dz) = (a_pos[0] - b_pos[0], a_pos[1] - b_pos[1], a_pos[2] - b_pos[2]);
     dx * dx + dy * dy < reach * reach && dz * dz < MELEE_Z_LIMIT
@@ -208,7 +208,7 @@ fn angle_to(from: [f32; 3], to: [f32; 3]) -> f32 {
 }
 
 /** @brief Opens a map's terrain on first use and loads the grids around the given points. */
-fn terrain_around<'t>(
+pub(super) fn terrain_around<'t>(
     cache: &'t mut std::collections::HashMap<u32, Option<TerrainInfo>>, data_dir: &std::path::Path, map: u32,
     points: &[[f32; 3]],
 ) -> Option<&'t TerrainInfo> {
@@ -220,12 +220,12 @@ fn terrain_around<'t>(
 }
 
 /** @brief `IsWithinLOSInMap` between two units on static geometry (no terrain: clear). */
-fn los(terrain: Option<&TerrainInfo>, a: [f32; 3], b: [f32; 3]) -> bool {
+pub(super) fn los(terrain: Option<&TerrainInfo>, a: [f32; 3], b: [f32; 3]) -> bool {
     terrain.is_none_or(|t| t.in_line_of_sight([a[0], a[1], a[2] + LOS_HEIGHT], [b[0], b[1], b[2] + LOS_HEIGHT]))
 }
 
 /** @brief Whether the attacker stands in the victim's back half (not in its 180 degree front arc). */
-fn behind(victim_pos: [f32; 4], attacker: [f32; 3]) -> bool {
+pub(super) fn behind(victim_pos: [f32; 4], attacker: [f32; 3]) -> bool {
     let angle = (attacker[1] - victim_pos[1]).atan2(attacker[0] - victim_pos[0]);
     let mut d = angle - victim_pos[3];
     while d > std::f32::consts::PI {
@@ -1244,6 +1244,7 @@ impl World {
         }
         p.fields = fields;
         p.stats = loaded.stats;
+        p.book = loaded.book;
         if let Some(s) = self.sessions.get_mut(&account) {
             s.outbox.push(Packet::new(op::SMSG_LEVELUP_INFO, w.into_bytes()));
         }
