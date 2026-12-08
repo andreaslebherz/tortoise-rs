@@ -56,7 +56,7 @@ def unit(r, player, level, side):
             t.append("boss=1")
         t.append(f"ctype={r.choice([1, 2, 3, 4, 5, 6, 7, 7, 9, 10, 11])}")
         t.append(f"xflags={r.choice([0, 0, 0, 0x4, 0x10, 0x20, 0x2000, 0x34])}")
-        t.append(f"school={r.choice([1] * 8 + [4, 32])}")
+        t.append(f"school={r.choice([1] * 6 + [2, 4, 8, 16, 32, 64])}")
         if r.random() < 0.03:
             t.append(f"immune={r.choice([1, 4, 127])}")
     lo = r.uniform(1, level * 8)
@@ -65,6 +65,9 @@ def unit(r, player, level, side):
         t.append(f"max{i}={lo * r.uniform(1, 2.2):.3f}")
         t.append(f"at{i}={r.choice([1200, 1500, 2000, 2600, 3300, 3800])}")
     t.append(f"armor={r.choice([0, r.randint(0, 6000), r.randint(-200, 300)])}")
+    for school in range(1, 7):
+        if r.random() < 0.3:
+            t.append(f"res{school}={r.choice([r.randint(0, 300), r.randint(-60, 40)])}")
     if r.random() < 0.15:
         t.append("standing=0")
     if r.random() < 0.05:

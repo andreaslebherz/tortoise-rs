@@ -26,6 +26,8 @@ typedef int32_t int32;
 
 #define DEBUG_FILTER_LOG(...) ((void)0)
 #define DEBUG_LOG(...) ((void)0)
+#define DEBUG_UNIT(...) ((void)0)
+#define ASSERT(x) ((void)0)
 
 /** @brief The draw stream of the harness (the server's per-thread MTRand). */
 extern MTRand* katRand;
@@ -103,6 +105,15 @@ enum
 };
 enum { CREATURE_TYPE_TOTEM = 11 };
 enum TypeID { TYPEID_UNIT = 3, TYPEID_PLAYER = 4 };
+enum SpellSchools { SPELL_SCHOOL_NORMAL = 0, MAX_SPELL_SCHOOL = 7 };
+enum { SPELL_SCHOOL_MASK_HOLY = 2 };
+inline SpellSchools GetFirstSchoolInMask(SpellSchoolMask mask)
+{
+    for (int i = 0; i < MAX_SPELL_SCHOOL; ++i)
+        if (mask & (1 << i))
+            return SpellSchools(i);
+    return SPELL_SCHOOL_NORMAL;
+}
 enum { UNIT_STAT_STUNNED = 0x8, UNIT_STAT_PENDING_STUNNED = 0x10000 };
 enum { CURRENT_MELEE_SPELL = 0, CURRENT_GENERIC_SPELL = 1, CURRENT_FIRST_NON_MELEE_SPELL = 1, CURRENT_MAX_SPELL = 4 };
 enum { SKILL_DEFENSE = 95, SKILL_UNARMED = 162, SKILL_FERAL_COMBAT = 134 };
@@ -237,6 +248,7 @@ struct KatData
     uint32 attack_time[3] = {2000, 2000, 2000};
     float total_pct[3] = {1.0f, 1.0f, 1.0f};
     uint32 shield_block_value = 0, immune_mask = 0;
+    int32 resist[7] = {};
     std::vector<std::pair<uint32, Aura>> auras;
 };
 
@@ -328,6 +340,9 @@ public:
         return creatureType ? (1 << (creatureType - 1)) : 0;
     }
     int32 GetArmor() const { return kat.armor; }
+    int32 GetResistance(uint32 school) const { return school == 0 ? kat.armor : kat.resist[school]; }
+    float GetSpellResistChance(Unit const* victim, uint32 schoolMask, bool innateResists) const;
+    float RollMagicResistanceMultiplierOutcomeAgainst(float resistanceChance, SpellSchoolMask schoolMask, DamageEffectType damagetype, SpellEntry const* spellProto) const;
     uint32 GetAttackTime(WeaponAttackType att) const { return kat.attack_time[att]; }
     float GetModifierValue(UnitMods mod, UnitModifierType) const { return kat.total_pct[mod]; }
     uint32 GetShieldBlockValue() const { return kat.shield_block_value; }
@@ -336,10 +351,20 @@ public:
     bool HaveOffhandWeapon() const { return kat.dual_wield; }
     uint32 GetWeaponDamageSchool(WeaponAttackType, uint32) const { return 0; }
     bool IsImmuneToDamage(SpellSchoolMask mask) const { return kat.immune_mask & mask; }
-    void CalculateDamageAbsorbAndResist(WorldObject*, SpellSchoolMask, DamageEffectType, uint32, uint32* absorb, int32* resist, SpellEntry const*)
+    /** @brief The resist part of `CalculateDamageAbsorbAndResist` (no absorb, split or immunity auras). */
+    void CalculateDamageAbsorbAndResist(WorldObject* pCaster, SpellSchoolMask schoolMask, DamageEffectType damagetype, uint32 damage, uint32* absorb, int32* resist, SpellEntry const* spellProto)
     {
         *absorb = 0;
         *resist = 0;
+        if (!pCaster || !damage)
+            return;
+        bool canResist = (schoolMask & SPELL_SCHOOL_MASK_NORMAL) == 0;
+        float const resistanceChance = pCaster->GetSpellResistChance(ToUnit(), schoolMask, true);
+        if (canResist || resistanceChance < 0)
+        {
+            const float multiplier = RollMagicResistanceMultiplierOutcomeAgainst(resistanceChance, schoolMask, damagetype, spellProto);
+            *resist = int32(int64(damage) * multiplier);
+        }
     }
     AuraList const& GetAurasByType(AuraType type) const
     {

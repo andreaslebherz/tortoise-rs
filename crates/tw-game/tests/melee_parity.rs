@@ -102,6 +102,7 @@ fn combatant(s: &Side, other_level: u32) -> Combatant {
         attack_time: std::array::from_fn(|i| s.u(&format!("at{i}"), 2000)),
         damage_total_pct: std::array::from_fn(|i| s.f(&format!("pct{i}"), 1.0)),
         immune_school_mask: s.u("immune", 0),
+        resistances: std::array::from_fn(|i| if i == 0 { s.i("armor") } else { s.i(&format!("res{i}")) }),
         aura_mods: s.auras.clone(),
     }
 }
@@ -141,13 +142,14 @@ fn matches_cpp_melee() {
         let mut rng = MtRand::from_seed(seed);
         let r = melee::calculate(&a, &v, att, from_behind, &mut rng);
         let got = format!(
-            "{} {} {} {} {} {} {} {} {} {} {}",
+            "{} {} {} {} {} {} {} {} {} {} {} {}",
             r.hit_info,
             outcome_index(r.outcome),
             r.damage,
             r.target_state,
             r.blocked,
             r.clean_damage,
+            r.resist,
             hex(melee::miss_chance(&a, &v, att)),
             hex(melee::crit_chance(&a, &v, att)),
             hex(melee::dodge_chance(&v)),

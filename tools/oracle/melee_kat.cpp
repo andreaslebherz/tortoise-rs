@@ -2,7 +2,7 @@
  * @brief L1 melee formula parity: runs the reference `CalculateMeleeDamage` (and the chance functions it uses)
  * on harness units. Input, one swing per line:
  *   <seed> <attack type> <attacker key=value ...> | <victim key=value ...>
- * Keys: see `Set`. Output per line: hit info, outcome, damage, target state, blocked, clean damage, then miss, crit, dodge,
+ * Keys: see `Set`. Output per line: hit info, outcome, damage, target state, blocked, clean damage, resist, then miss, crit, dodge,
  * parry and block chances as float bits.
  */
 
@@ -67,6 +67,7 @@ static void Set(KatData& d, std::string const& key, std::string const& v)
     else if (key == "pct2") d.total_pct[2] = f();
     else if (key == "sbv") d.shield_block_value = u();
     else if (key == "immune") d.immune_mask = u();
+    else if (key.size() == 4 && key.compare(0, 3, "res") == 0) d.resist[key[3] - '0'] = int32(std::stol(v));
     else if (key == "aura")
     {
         // type:misc:amount:spell
@@ -130,8 +131,8 @@ int main()
         katRand = &rand;
         CalcDamageInfo info;
         a.CalculateMeleeDamage(&v, 0, &info, type);
-        std::printf("%u %d %u %u %u %u %08x %08x %08x %08x %08x\n", info.HitInfo, int(info.hitOutCome),
-                    info.totalDamage, info.TargetState, info.blocked_amount, info.cleanDamage, Bits(miss), Bits(crit), Bits(dodge),
+        std::printf("%u %d %u %u %u %u %d %08x %08x %08x %08x %08x\n", info.HitInfo, int(info.hitOutCome),
+                    info.totalDamage, info.TargetState, info.blocked_amount, info.cleanDamage, info.totalResist, Bits(miss), Bits(crit), Bits(dodge),
                     Bits(parry), Bits(block));
     }
 }

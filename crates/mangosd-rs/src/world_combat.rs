@@ -593,6 +593,7 @@ impl World {
             armor: f.get(UNIT_FIELD_RESISTANCES) as i32,
             melee_school_mask: 1,
             creature_type: game.player_creature_type(u32::from(p.race), p.auras.form),
+            resistances: std::array::from_fn(|i| f.get(UNIT_FIELD_RESISTANCES + i as u16) as i32),
             // GetAttackTime: the float fields, truncated.
             attack_time: [
                 f32_field(f, UNIT_FIELD_BASEATTACKTIME) as u32,
@@ -642,6 +643,7 @@ impl World {
             always_crush: flags_extra & 0x2000 != 0,
             melee_school_mask: 1 << template.map_or(0, |t| t.dmg_school),
             creature_type: template.map_or(0, |t| t.creature_type),
+            resistances: std::array::from_fn(|i| f.get(UNIT_FIELD_RESISTANCES + i as u16) as i32),
             // GetAttackTime: the float fields, truncated.
             attack_time: [
                 f32_field(f, UNIT_FIELD_BASEATTACKTIME) as u32,

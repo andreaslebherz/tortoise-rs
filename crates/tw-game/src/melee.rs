@@ -139,6 +139,8 @@ pub struct Combatant {
     pub attack_time: [u32; 3],
     /** @brief `GetModifierValue(UNIT_MOD_DAMAGE_*, TOTAL_PCT)` per attack type. */
     pub damage_total_pct: [f32; 3],
+    /** @brief Resistances per school (`GetResistance`; school 0 is armor). */
+    pub resistances: [i32; 7],
     /** @brief Schools this unit takes no damage from (template mask, damage and school immunities). */
     pub immune_school_mask: u32,
     /** @brief Applied modifiers of the [`MELEE_AURA_TYPES`]. */
@@ -472,6 +474,95 @@ pub fn armor_reduced(a: &Combatant, v: &Combatant, damage: u32) -> u32 {
     d.max(1)
 }
 
+/** @brief `resistValues`: resist100, 75, 50, 25, 0 and the resist chance (percent) per 10 resistance. */
+const RESIST_VALUES: [[u32; 6]; 31] = [
+    [0, 0, 0, 0, 100, 0],
+    [0, 0, 2, 6, 92, 3],
+    [0, 1, 4, 12, 84, 5],
+    [0, 1, 5, 18, 76, 8],
+    [0, 1, 7, 23, 69, 10],
+    [0, 2, 9, 28, 61, 13],
+    [0, 2, 11, 33, 54, 15],
+    [0, 2, 13, 37, 37, 18],
+    [0, 3, 15, 41, 41, 20],
+    [1, 3, 17, 46, 36, 23],
+    [1, 4, 19, 47, 29, 25],
+    [1, 5, 21, 48, 24, 28],
+    [1, 6, 24, 49, 20, 30],
+    [1, 8, 28, 47, 17, 33],
+    [1, 9, 33, 43, 14, 35],
+    [1, 11, 37, 39, 12, 38],
+    [1, 13, 41, 35, 10, 40],
+    [1, 16, 45, 30, 8, 43],
+    [1, 18, 48, 26, 7, 45],
+    [2, 20, 48, 24, 6, 48],
+    [4, 23, 48, 21, 4, 50],
+    [5, 25, 47, 19, 3, 53],
+    [7, 28, 45, 17, 2, 55],
+    [9, 31, 43, 16, 2, 58],
+    [11, 34, 40, 14, 1, 60],
+    [13, 37, 37, 12, 1, 62],
+    [15, 41, 33, 10, 1, 65],
+    [18, 44, 29, 8, 1, 68],
+    [20, 48, 25, 7, 1, 70],
+    [23, 51, 20, 5, 1, 73],
+    [25, 55, 16, 3, 1, 75],
+];
+
+/**
+ * @brief `GetSpellResistChance` with innate resists: the victim's resistance of the first school (armor for
+ * physical) plus the attacker's target-resistance auras, as a 0..0.75 chance; negative totals (when the base
+ * is negative) become a vulnerability fraction. Holy is never resisted.
+ */
+pub fn spell_resist_chance(a: &Combatant, v: &Combatant, school_mask: u32) -> f32 {
+    let school = (0..7).find(|i| school_mask & (1 << i) != 0).unwrap_or(0);
+    let base = v.resistances[school] as f32;
+    let own = a.total_by_misc(SPELL_AURA_MOD_TARGET_RESISTANCE, school_mask) as f32;
+    let mut r = base + own;
+    if r < 0.0 && base >= 0.0 {
+        r = 0.0;
+    }
+    if r < 0.0 {
+        let skill = (a.skill_max() as u16).max(100) as f32;
+        r = (r / skill) * 100.0;
+        return r * 0.01;
+    }
+    if school_mask & 0x2 != 0 {
+        return 0.0;
+    }
+    let level = a.level;
+    if !v.is_player {
+        let lft = |c: &Combatant| if c.level_for_target != 0 { c.level_for_target } else { c.level };
+        let diff = lft(v) as i32 - lft(a) as i32;
+        r += ((8.0 * diff as f32) * level as f32 / 63.0) as i32 as f32;
+    }
+    r *= 0.15f32 / level as f32;
+    r.clamp(0.0, 0.75)
+}
+
+/** @brief `RollMagicResistanceMultiplierOutcomeAgainst` for direct damage: 0, 0.25, 0.5 or 0.75 (one draw). */
+pub fn roll_resist_multiplier(chance: f32, rng: &mut MtRand) -> f32 {
+    if chance < 0.0 {
+        return chance;
+    }
+    let chance = chance * 100.0;
+    let i = (1..31).find(|&i| RESIST_VALUES[i][5] as f32 >= chance).expect("chance at most 75");
+    let (prev, next) = (&RESIST_VALUES[i - 1], &RESIST_VALUES[i]);
+    let coeff = (chance - prev[5] as f32) / (next[5] - prev[5]) as f32;
+    let lerp = |k: usize| prev[k] as i32 as f32 + (next[k] as i32 - prev[k] as i32) as f32 * coeff;
+    let (r100, r75, r50, r25) = (lerp(0), lerp(1), lerp(2), lerp(3));
+    let ran = rng.urand(0, 99) as f32;
+    if ran < r100 + r75 {
+        0.75
+    } else if ran < r100 + r75 + r50 {
+        0.5
+    } else if ran < r100 + r75 + r50 + r25 {
+        0.25
+    } else {
+        0.0
+    }
+}
+
 /** @brief The result of one swing (`CalcDamageInfo` as sent). */
 #[derive(Clone, Debug, PartialEq)]
 pub struct SwingResult {
@@ -481,6 +572,8 @@ pub struct SwingResult {
     pub school_mask: u32,
     pub target_state: u32,
     pub blocked: u32,
+    /** @brief Resisted part (negative: vulnerability bonus). */
+    pub resist: i32,
     /** @brief `cleanDamage`: damage the victim did not take (armor, avoidance, block, glancing); rage uses it. */
     pub clean_damage: u32,
 }
@@ -502,6 +595,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
             school_mask,
             target_state: VICTIMSTATE_IS_IMMUNE,
             blocked: 0,
+            resist: 0,
             clean_damage: 0,
         };
     }
@@ -546,6 +640,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
                 school_mask,
                 target_state: VICTIMSTATE_EVADES,
                 blocked: 0,
+                resist: 0,
                 clean_damage: 0,
             };
         }
@@ -607,10 +702,30 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
             damage += damage / 2;
         }
     }
+    // CalculateDamageAbsorbAndResist (absorb auras need runtime casts; none yet).
+    let mut resist = 0i32;
+    if damage as i32 > 0 {
+        let can_resist = school_mask & 1 == 0;
+        let chance = spell_resist_chance(a, v, school_mask);
+        if can_resist || chance < 0.0 {
+            let multiplier = roll_resist_multiplier(chance, rng);
+            resist = (damage as i64 as f32 * multiplier) as i32;
+        }
+        if resist < 0 {
+            damage += resist.unsigned_abs();
+        }
+        let malus = if resist > 0 { resist as u32 } else { 0 };
+        damage = damage.saturating_sub(malus);
+        if resist != 0 {
+            hit_info |= HITINFO_RESIST;
+        }
+    } else {
+        damage = 0;
+    }
     if damage == 0 && hit_info & (HITINFO_MISS | HITINFO_ABSORB) != 0 {
         hit_info &= !HITINFO_AFFECTS_VICTIM;
     }
-    SwingResult { hit_info, outcome, damage, school_mask, target_state: state, blocked, clean_damage: clean }
+    SwingResult { hit_info, outcome, damage, school_mask, target_state: state, blocked, resist, clean_damage: clean }
 }
 
 /** @brief Appends a packed GUID (mask byte, then the non-zero bytes). */
@@ -640,7 +755,7 @@ pub fn attacker_state_update(attacker: u64, victim: u64, r: &SwingResult) -> Vec
     b.extend_from_slice(&coeff.to_le_bytes());
     b.extend_from_slice(&r.damage.to_le_bytes());
     b.extend_from_slice(&0u32.to_le_bytes()); // absorb
-    b.extend_from_slice(&0i32.to_le_bytes()); // resist
+    b.extend_from_slice(&r.resist.to_le_bytes());
     b.extend_from_slice(&r.target_state.to_le_bytes());
     b.extend_from_slice(&0u32.to_le_bytes());
     b.extend_from_slice(&0u32.to_le_bytes()); // spell id

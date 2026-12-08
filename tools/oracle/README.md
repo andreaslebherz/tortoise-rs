@@ -46,5 +46,6 @@ tools/oracle/melee_kat.sh ~/tortoise-wow/oracle/core < crates/tw-game/tests/mele
 cargo test --release -p tw-game --test melee_parity
 ```
 
-Not covered: absorb and magic resist of elemental melee (stubbed to zero), weapons with a second damage
-school, pet happiness, PvP defense (max skill).
+Resists use the verbatim `GetSpellResistChance` and `RollMagicResistanceMultiplierOutcomeAgainst` inside a stub
+`CalculateDamageAbsorbAndResist` (its absorb, mana shield and split-damage loops need auras the harness has not).
+Not covered: absorb auras, weapons with a second damage school, pet happiness, PvP defense (max skill).

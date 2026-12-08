@@ -18,12 +18,15 @@ X="python3 -I $HERE/extract_functions.py"
     'uint32 Unit::CalculateDamage(' 'float Unit::MeleeMissChanceCalc(' 'float Unit::GetUnitDodgeChance(' \
     'float Unit::GetUnitParryChance(' 'float Unit::GetUnitBlockChance(' 'float Unit::GetUnitCriticalChance(' \
     'uint32 Unit::MeleeDamageBonusTaken(' 'int32 Unit::GetTotalAuraModifier(' 'float Unit::GetTotalAuraMultiplier(' \
-    'int32 Unit::GetTotalAuraModifierByMiscMask(' 'float Unit::GetTotalAuraMultiplierByMiscMask('
+    'int32 Unit::GetTotalAuraModifierByMiscMask(' 'float Unit::GetTotalAuraMultiplierByMiscMask(' \
+    'struct ResistanceValues' 'static ResistanceValues resistValues[]' \
+    'float Unit::RollMagicResistanceMultiplierOutcomeAgainst('
   $X "$CORE/src/game/Objects/Object.cpp" \
     'uint32 WorldObject::MeleeDamageBonusDone(' 'uint32 WorldObject::CalcArmorReducedDamage(' \
     'float WorldObject::GetAPMultiplier(' 'uint32 WorldObject::GetWeaponSkillValue(' \
-    'uint32 WorldObject::GetDefenseSkillValue(' 'uint32 WorldObject::GetLevelForTarget('
-} | sed 's/^int32 Unit::GetTotalAura/int32 WorldObject::GetTotalAura/; s/^float Unit::GetTotalAura/float WorldObject::GetTotalAura/' > "$OUT/melee_ref.cpp"
+    'uint32 WorldObject::GetDefenseSkillValue(' 'uint32 WorldObject::GetLevelForTarget(' \
+    'float WorldObject::GetSpellResistChance('
+} | sed 's/^int32 Unit::GetTotalAura/int32 WorldObject::GetTotalAura/; s/^float Unit::GetTotalAura/float WorldObject::GetTotalAura/; s/^float Unit::RollMagic/float WorldObject::RollMagic/;' | awk '/^\/\/ .*(struct ResistanceValues|resistValues)/{f=1} {print} f && /^}$/{print ";"; f=0}' > "$OUT/melee_ref.cpp"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT/stub" -I"$CORE/dep/include" \
     "$HERE/melee_kat.cpp" "$OUT/melee_ref.cpp" -o "$OUT/melee_kat"
 "$OUT/melee_kat"
