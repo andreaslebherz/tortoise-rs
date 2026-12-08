@@ -163,6 +163,12 @@ fn main() {
         world_db: world_db.clone(),
         ghost_run_speed: config.value("Death.Ghost.RunSpeed.World", 1.0f32),
         world_boss_level_diff: config.value("WorldBossLevelDiff", 3u32),
+        combat_rates: world::CombatRates {
+            rage_income: config.value("Rate.Rage.Income", 1.0f32),
+            durability_loss_damage: config.value("DurabilityLossChance.Damage", 0.5f32),
+            skill_gain_weapon: config.value("SkillGain.Weapon", 1u32),
+            skill_gain_defense: config.value("SkillGain.Defense", 1u32),
+        },
     })
     .run(&events_rx);
 }

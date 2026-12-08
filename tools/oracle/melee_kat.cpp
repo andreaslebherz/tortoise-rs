@@ -2,7 +2,7 @@
  * @brief L1 melee formula parity: runs the reference `CalculateMeleeDamage` (and the chance functions it uses)
  * on harness units. Input, one swing per line:
  *   <seed> <attack type> <attacker key=value ...> | <victim key=value ...>
- * Keys: see `Set`. Output per line: hit info, outcome, damage, target state, blocked, then miss, crit, dodge,
+ * Keys: see `Set`. Output per line: hit info, outcome, damage, target state, blocked, clean damage, then miss, crit, dodge,
  * parry and block chances as float bits.
  */
 
@@ -130,8 +130,8 @@ int main()
         katRand = &rand;
         CalcDamageInfo info;
         a.CalculateMeleeDamage(&v, 0, &info, type);
-        std::printf("%u %d %u %u %u %08x %08x %08x %08x %08x\n", info.HitInfo, int(info.hitOutCome),
-                    info.totalDamage, info.TargetState, info.blocked_amount, Bits(miss), Bits(crit), Bits(dodge),
+        std::printf("%u %d %u %u %u %u %08x %08x %08x %08x %08x\n", info.HitInfo, int(info.hitOutCome),
+                    info.totalDamage, info.TargetState, info.blocked_amount, info.cleanDamage, Bits(miss), Bits(crit), Bits(dodge),
                     Bits(parry), Bits(block));
     }
 }

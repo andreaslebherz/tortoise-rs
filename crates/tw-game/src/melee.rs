@@ -481,6 +481,8 @@ pub struct SwingResult {
     pub school_mask: u32,
     pub target_state: u32,
     pub blocked: u32,
+    /** @brief `cleanDamage`: damage the victim did not take (armor, avoidance, block, glancing); rage uses it. */
+    pub clean_damage: u32,
 }
 
 /** @brief `CalculateMeleeDamage` for a white swing with one weapon damage. */
@@ -500,6 +502,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
             school_mask,
             target_state: VICTIMSTATE_IS_IMMUNE,
             blocked: 0,
+            clean_damage: 0,
         };
     }
     // CalculateDamage
@@ -515,8 +518,11 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
     let mut damage = rng.urand(lo as u32, hi as u32);
     damage = bonus_done(a, v, damage, att);
     damage = bonus_taken(v, a, damage, att);
+    let mut clean = 0u32;
     if school_mask == 1 {
+        let before = damage;
         damage = armor_reduced(a, v, damage);
+        clean = before.wrapping_sub(damage);
     }
     let roll = rng.urand(0, 9999) as i32;
     let mut outcome = roll_outcome(a, v, att, from_behind, roll);
@@ -540,12 +546,14 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
                 school_mask,
                 target_state: VICTIMSTATE_EVADES,
                 blocked: 0,
+                clean_damage: 0,
             };
         }
         Outcome::Miss => {
             hit_info |= HITINFO_MISS;
             state = VICTIMSTATE_UNAFFECTED;
             damage = 0;
+            clean = 0;
         }
         Outcome::Normal => {}
         Outcome::Crit => {
@@ -556,10 +564,12 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
         }
         Outcome::Parry => {
             state = VICTIMSTATE_PARRY;
+            clean = clean.wrapping_add(damage);
             damage = 0;
         }
         Outcome::Dodge => {
             state = VICTIMSTATE_DODGE;
+            clean = clean.wrapping_add(damage);
             damage = 0;
         }
         Outcome::Block => {
@@ -571,6 +581,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
                 blocked = damage;
             }
             damage -= blocked;
+            clean = clean.wrapping_add(blocked);
         }
         Outcome::Glancing => {
             hit_info |= HITINFO_GLANCING;
@@ -588,6 +599,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
             low = low.max(0.01).min(low_cap);
             high = high.max(0.2).min(high_cap);
             let reduce = rng.frand(low, high);
+            clean = clean.wrapping_add(((1.0 - reduce) * damage as f32) as u32);
             damage = (reduce * damage as f32) as u32;
         }
         Outcome::Crushing => {
@@ -598,7 +610,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
     if damage == 0 && hit_info & (HITINFO_MISS | HITINFO_ABSORB) != 0 {
         hit_info &= !HITINFO_AFFECTS_VICTIM;
     }
-    SwingResult { hit_info, outcome, damage, school_mask, target_state: state, blocked }
+    SwingResult { hit_info, outcome, damage, school_mask, target_state: state, blocked, clean_damage: clean }
 }
 
 /** @brief Appends a packed GUID (mask byte, then the non-zero bytes). */

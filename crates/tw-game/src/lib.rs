@@ -14,4 +14,5 @@ pub mod spell_maps;
 pub mod spell_rules;
 pub mod spellbook;
 pub mod stats;
+pub mod swing;
 pub mod xp;

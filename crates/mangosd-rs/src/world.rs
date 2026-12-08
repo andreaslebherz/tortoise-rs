@@ -117,6 +117,7 @@ pub struct World {
     /** @brief Corpse decay settings. */
     corpse_decay: CorpseDecay,
     world_boss_level_diff: u32,
+    combat_rates: CombatRates,
     /** @brief Faction templates for hostility (aggro). */
     faction_templates: std::collections::HashMap<u32, combat::FactionTemplate>,
     /** @brief `Death.Ghost.RunSpeed.World`. */
@@ -155,6 +156,19 @@ pub struct Setup {
     pub ghost_run_speed: f32,
     /** @brief `WorldBossLevelDiff`: world bosses fight as this many levels above their target. */
     pub world_boss_level_diff: u32,
+    pub combat_rates: CombatRates,
+}
+
+/** @brief Config rates the swing aftermath reads. */
+#[derive(Clone, Copy, Debug)]
+pub struct CombatRates {
+    /** @brief `Rate.Rage.Income`. */
+    pub rage_income: f32,
+    /** @brief `DurabilityLossChance.Damage` (percent per hit). */
+    pub durability_loss_damage: f32,
+    /** @brief `SkillGain.Weapon` / `SkillGain.Defense` points per gain. */
+    pub skill_gain_weapon: u32,
+    pub skill_gain_defense: u32,
 }
 
 impl World {
@@ -181,6 +195,7 @@ impl World {
             loot_tables: setup.loot_tables,
             corpse_decay: setup.corpse_decay,
             world_boss_level_diff: setup.world_boss_level_diff,
+            combat_rates: setup.combat_rates,
             pending_values: BTreeSet::new(),
             corpse_counter: 0,
             faction_templates: combat::load_faction_templates(&setup.world_db),
@@ -873,10 +888,13 @@ impl World {
         self.deliver(deliveries);
     }
 
-    /** @brief Saves a character leaving the world (position only in M4). */
+    /** @brief Saves a character leaving the world: position and skills gained in combat. */
     fn save_player(&self, p: &InWorld) {
         if let Err(e) = queries::save_position(&self.chars, p.guid as u32, p.movement.pos, p.zone) {
             eprintln!("mangosd-rs: saving {}: {e}", p.name);
+        }
+        if let Err(e) = self.save_skill_ups(p) {
+            eprintln!("mangosd-rs: saving skills of {}: {e}", p.name);
         }
     }
 

@@ -1005,6 +1005,32 @@ impl PlayerStats {
         self.auras.iter().filter(|t| t.aura_type == ty && t.spell != 2836).map(|t| t.amount).sum()
     }
 
+    /** @brief `UpdateAllCritPercentages` (after a weapon skill gain). */
+    pub fn update_crit_percentages(&mut self, fs: &mut dyn FieldStore) {
+        self.update_all_crit(fs);
+    }
+
+    /** @brief `UpdateDefenseBonusesMod` (after a defense skill gain). */
+    pub fn update_defense_bonuses(&self, fs: &mut dyn FieldStore) {
+        self.update_block(fs);
+        self.update_parry(fs);
+        self.update_dodge(fs);
+    }
+
+    /** @brief No weapon skill gains in feral forms or tree form. */
+    pub fn blocks_weapon_skill_gain(&self) -> bool {
+        self.feral() || self.form == 2
+    }
+
+    /** @brief The skill a weapon attack trains (`GetProficiencySkill`, unarmed for an empty main hand). */
+    pub fn weapon_skill_id(&self, fs: &dyn FieldStore, att: usize) -> Option<u32> {
+        match self.weapon(fs, att, true, true) {
+            Some(w) => Some(w.weapon_skill()),
+            None if att == BASE_ATTACK => Some(SKILL_UNARMED),
+            None => None,
+        }
+    }
+
     /** @brief `GetModifierValue(UNIT_MOD_DAMAGE_*, TOTAL_PCT)` for an attack type. */
     pub fn damage_total_pct(&self, att: usize) -> f32 {
         let um = [UNIT_MOD_DAMAGE_MAINHAND, UNIT_MOD_DAMAGE_OFFHAND, UNIT_MOD_DAMAGE_RANGED][att.min(2)];

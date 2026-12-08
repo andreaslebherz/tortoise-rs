@@ -55,6 +55,55 @@ impl FieldStore for Fs<'_> {
     fn set(&mut self, _index: u16, _value: u32) {}
 }
 
+/** @brief Writable field store view of `tw-kernel` fields. */
+struct FsMut<'a>(&'a mut Fields);
+
+impl FieldStore for FsMut<'_> {
+    fn get(&self, index: u16) -> u32 {
+        self.0.get(index)
+    }
+    fn set(&mut self, index: u16, value: u32) {
+        self.0.set(index, value);
+    }
+}
+
+const POWER_RAGE: u32 = 1;
+const SKILL_DEFENSE: u32 = 95;
+/** @brief `EQUIPMENT_SLOT_END`. */
+const EQUIPMENT_SLOT_END: u32 = 19;
+/** @brief Skill slots in the player fields (`PLAYER_MAX_SKILLS`), three words each. */
+const PLAYER_MAX_SKILLS: u16 = 128;
+
+/** @brief `roll_chance_f`: one draw, true when the chance beats it. */
+fn roll_chance_f(rng: &mut tw_common::rng::MtRand, chance: f32) -> bool {
+    f64::from(chance) > rng.rand_chance()
+}
+
+/**
+ * @brief `Player::UpdateSkill`: raises a skill's value word by `step` up to its max; false when the skill is
+ * missing, unlearned (value or max 0) or already at max.
+ */
+fn update_skill(f: &mut Fields, stats: &mut tw_game::stats::PlayerStats, skill: u32, step: u32) -> bool {
+    let Some(slot) = (0..PLAYER_MAX_SKILLS).find(|i| {
+        let id = f.get(PLAYER_SKILL_INFO_1_1 + i * 3);
+        id != 0 && id & 0xFFFF == skill
+    }) else {
+        return false;
+    };
+    let index = PLAYER_SKILL_INFO_1_1 + slot * 3 + 1;
+    let data = f.get(index);
+    let (value, max) = (data & 0xFFFF, data >> 16);
+    if max == 0 || value == 0 || value >= max {
+        return false;
+    }
+    let new = (value + step).min(max);
+    f.set(index, new | (max << 16));
+    if let Some(e) = stats.skills.get_mut(&skill) {
+        e.0 = new as u16;
+    }
+    true
+}
+
 /** @brief A `faction_template` row as hostility needs it (`FactionTemplateEntry`). */
 #[derive(Clone, Debug, Default)]
 pub struct FactionTemplate {
@@ -97,6 +146,8 @@ pub struct PlayerCombat {
     pub target: Option<u64>,
     pub swing_ms: i32,
     pub dead: bool,
+    /** @brief Skills raised in combat since login, saved at logout. */
+    pub skill_ups: BTreeSet<u32>,
 }
 
 fn f32_field(f: &Fields, i: u16) -> f32 {
@@ -542,10 +593,11 @@ impl World {
             armor: f.get(UNIT_FIELD_RESISTANCES) as i32,
             melee_school_mask: 1,
             creature_type: game.player_creature_type(u32::from(p.race), p.auras.form),
+            // GetAttackTime: the float fields, truncated.
             attack_time: [
-                f.get(UNIT_FIELD_BASEATTACKTIME),
-                f.get(UNIT_FIELD_BASEATTACKTIME + 1),
-                f.get(UNIT_FIELD_RANGEDATTACKTIME),
+                f32_field(f, UNIT_FIELD_BASEATTACKTIME) as u32,
+                f32_field(f, UNIT_FIELD_BASEATTACKTIME + 1) as u32,
+                f32_field(f, UNIT_FIELD_RANGEDATTACKTIME) as u32,
             ],
             damage_total_pct: std::array::from_fn(|att| stats.damage_total_pct(att)),
             immune_school_mask: melee::immune_school_mask(&p.auras),
@@ -590,10 +642,11 @@ impl World {
             always_crush: flags_extra & 0x2000 != 0,
             melee_school_mask: 1 << template.map_or(0, |t| t.dmg_school),
             creature_type: template.map_or(0, |t| t.creature_type),
+            // GetAttackTime: the float fields, truncated.
             attack_time: [
-                f.get(UNIT_FIELD_BASEATTACKTIME),
-                f.get(UNIT_FIELD_BASEATTACKTIME + 1),
-                f.get(UNIT_FIELD_RANGEDATTACKTIME),
+                f32_field(f, UNIT_FIELD_BASEATTACKTIME) as u32,
+                f32_field(f, UNIT_FIELD_BASEATTACKTIME + 1) as u32,
+                f32_field(f, UNIT_FIELD_RANGEDATTACKTIME) as u32,
             ],
             damage_total_pct: [1.0; 3],
             immune_school_mask: template.map_or(0, |t| t.school_immune_mask)
@@ -693,8 +746,28 @@ impl World {
             let attacker = Self::player_combatant(&self.game, p);
             let Some(victim) = self.creature_combatant(index, attacker.level) else { continue };
             let r = melee::calculate(&attacker, &victim, melee::BASE_ATTACK, false, &mut self.rng);
-            let packet = Packet::new(op::SMSG_ATTACKERSTATEUPDATE, melee::attacker_state_update(attacker.guid, victim.guid, &r));
-            self.send_to_viewers(attacker.guid, &packet);
+            // ProcDamageAndSpell (attacker side): weapon skill training. Aura procs follow with the cast pipeline.
+            if tw_game::swing::proc_ex(&r) & tw_game::swing::SKILL_TRAINING_EX != 0 {
+                self.update_combat_skills(account, melee::BASE_ATTACK, false, victim.level_for_target);
+            }
+            // DealMeleeDamage: the creature's parry haste, then DealDamage.
+            if r.outcome == melee::Outcome::Parry
+                && let Some(f) = self.creatures.unit_mut(index).and_then(|cm| cm.fight.as_mut())
+                && let Some(t) = tw_game::swing::parry_haste(f.swing_ms, victim.attack_time[0])
+            {
+                f.swing_ms = t;
+            }
+            let victim_health = self.creatures.unit(index).map_or(0, |c| c.fields.get(UNIT_FIELD_HEALTH));
+            if r.damage == 0 {
+                if matches!(r.outcome, melee::Outcome::Parry | melee::Outcome::Dodge) && r.clean_damage != 0 {
+                    self.reward_rage(account, (r.clean_damage as f64 * 0.75) as u32, true);
+                }
+            } else {
+                self.reward_rage(account, r.damage, true);
+                if victim_health > r.damage {
+                    self.durability_roll();
+                }
+            }
             let c = self.creatures.unit_mut(index).expect("creature");
             let health = c.fields.get(UNIT_FIELD_HEALTH).saturating_sub(r.damage);
             c.fields.set(UNIT_FIELD_HEALTH, health);
@@ -710,6 +783,9 @@ impl World {
             if health == 0 {
                 self.creature_died(index, account, now);
             }
+            // SendAttackStateUpdate comes after the damage, the kill included.
+            let packet = Packet::new(op::SMSG_ATTACKERSTATEUPDATE, melee::attacker_state_update(attacker.guid, victim.guid, &r));
+            self.send_to_viewers(attacker.guid, &packet);
         }
 
         // Creatures swing back, give up, or decay.
@@ -775,8 +851,28 @@ impl World {
             if let Some(f) = self.creatures.unit_mut(index).and_then(|cm| cm.fight.as_mut()) {
                 f.swing_ms = attack_time.max(100);
             }
-            let packet = Packet::new(op::SMSG_ATTACKERSTATEUPDATE, melee::attacker_state_update(attacker.guid, victim.guid, &r));
-            self.send_to_viewers(attacker.guid, &packet);
+            // ProcDamageAndSpell (victim side): defense skill training.
+            if tw_game::swing::proc_ex(&r) & tw_game::swing::SKILL_TRAINING_EX != 0 {
+                self.update_combat_skills(account, melee::BASE_ATTACK, true, attacker.level_for_target);
+            }
+            // DealMeleeDamage: the player's parry haste, then DealDamage (rage taken, durability).
+            if r.outcome == melee::Outcome::Parry
+                && let Some(p) = self.player_mut(account)
+                && let Some(t) = tw_game::swing::parry_haste(p.combat.swing_ms, victim.attack_time[0])
+            {
+                p.combat.swing_ms = t;
+            }
+            let victim_health = self.player_mut(account).map_or(0, |p| p.fields.get(UNIT_FIELD_HEALTH));
+            if r.damage != 0 && victim_health > r.damage {
+                self.reward_rage(account, r.damage, false);
+                self.durability_roll();
+            }
+            // Daze from behind: rolled as C++ does; the Dazed aura (1604) waits for creature casts (step 7).
+            if r.damage != 0 && from_behind {
+                let defense = self.player_mut(account).map_or(0, |p| p.stats.skill_value(SKILL_DEFENSE));
+                let chance = tw_game::swing::daze_chance(victim.level, attacker.level * 5, defense);
+                let _dazed = roll_chance_f(&mut self.rng, chance);
+            }
             let p = self.player_mut(account).expect("player");
             let health = p.fields.get(UNIT_FIELD_HEALTH).saturating_sub(r.damage);
             p.fields.set(UNIT_FIELD_HEALTH, health);
@@ -790,6 +886,8 @@ impl World {
                 self.evade(index);
                 changed_creatures.insert(index);
             }
+            let packet = Packet::new(op::SMSG_ATTACKERSTATEUPDATE, melee::attacker_state_update(attacker.guid, victim.guid, &r));
+            self.send_to_viewers(attacker.guid, &packet);
         }
 
         changed_creatures.extend(std::mem::take(&mut self.pending_values));
@@ -797,6 +895,89 @@ impl World {
             self.refresh_views();
         }
         self.flush_values(&changed_creatures);
+    }
+
+    /** @brief `RewardRage` for a rage user: dealt (`attacker`) or taken damage, `ModifyPower` capped at max. */
+    fn reward_rage(&mut self, account: u32, damage: u32, attacker: bool) {
+        let rate = self.combat_rates.rage_income;
+        let Some(p) = self.player_mut(account) else { return };
+        if (p.fields.get(UNIT_FIELD_BYTES_0) >> 24) != POWER_RAGE {
+            return;
+        }
+        let level = p.fields.get(UNIT_FIELD_LEVEL);
+        let add = tw_game::swing::reward_rage(level, damage, attacker, rate);
+        let index = UNIT_FIELD_POWER1 + POWER_RAGE as u16;
+        let max = p.fields.get(UNIT_FIELD_MAXPOWER1 + POWER_RAGE as u16);
+        let rage = (p.fields.get(index) as i64 + add as i64).clamp(0, max as i64) as u32;
+        p.fields.set(index, rage);
+    }
+
+    /**
+     * @brief `Player::UpdateCombatSkills` with its roll: weapon skill as attacker, defense as victim, never in
+     * feral or tree form for weapons; a gain updates the skill field and the crit or defense percentages.
+     */
+    fn update_combat_skills(&mut self, account: u32, att: usize, defence: bool, mob_level: u32) {
+        let rates = self.combat_rates;
+        let game = &self.game;
+        let rng = &mut self.rng;
+        let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { return };
+        if !defence && p.stats.blocks_weapon_skill_gain() {
+            return;
+        }
+        let skill = if defence { Some(SKILL_DEFENSE) } else { p.stats.weapon_skill_id(&Fs(&p.fields), att) };
+        let value = skill.and_then(|s| p.stats.skills.get(&s)).map_or(0, |e| u32::from(e.0));
+        let gain = tw_game::swing::SkillGain {
+            defence,
+            player_level: p.fields.get(UNIT_FIELD_LEVEL),
+            value,
+            mob_level,
+            intellect: p.fields.get(UNIT_FIELD_STAT0 + 3) as f32,
+        };
+        let Some(chance) = tw_game::swing::combat_skill_chance(&gain) else { return };
+        if !roll_chance_f(rng, chance) {
+            return;
+        }
+        let Some(skill) = skill else { return };
+        let step = if defence { rates.skill_gain_defense } else { rates.skill_gain_weapon };
+        if !update_skill(&mut p.fields, &mut p.stats, skill, step) {
+            return;
+        }
+        p.combat.skill_ups.insert(skill);
+        let mut fs = FsMut(&mut p.fields);
+        if defence {
+            p.stats.update_defense_bonuses(&mut fs);
+        } else {
+            p.stats.update_crit_percentages(&mut fs);
+        }
+        let _ = game;
+    }
+
+    /**
+     * @brief The random durability loss of a hit (`DurabilityLossChance.Damage`): C++ draws the chance and the
+     * slot; losing durability waits for the inventory (M6), the draws keep the random stream in step.
+     */
+    fn durability_roll(&mut self) {
+        if roll_chance_f(&mut self.rng, self.combat_rates.durability_loss_damage) {
+            let _slot = self.rng.urand(0, EQUIPMENT_SLOT_END - 1);
+        }
+    }
+
+    /** @brief Saves the skills raised in combat (`_SaveSkills` for changed rows). */
+    pub(super) fn save_skill_ups(&self, p: &InWorld) -> Result<(), String> {
+        use tw_db::mysql::prelude::Queryable;
+        if p.combat.skill_ups.is_empty() {
+            return Ok(());
+        }
+        let mut c = self.chars.get_conn().map_err(|e| e.to_string())?;
+        for &skill in &p.combat.skill_ups {
+            let Some(&(value, max, _)) = p.stats.skills.get(&skill) else { continue };
+            c.exec_drop(
+                "UPDATE character_skills SET value = ?, max = ? WHERE guid = ? AND skill = ?",
+                (value, max, p.guid as u32, skill),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /** @brief `AttackStart` of a creature on a player: fight state, combat flag, target, SMSG_ATTACKSTART; the

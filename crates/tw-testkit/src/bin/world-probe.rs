@@ -332,6 +332,32 @@ fn fight(
         }
     }
     println!("my swings {mine} ({my_damage} damage), creature swings {theirs} ({their_damage} damage)");
+    // Own value updates: rage (power 2) and skill value words.
+    let mut rage = Vec::new();
+    let mut skills: std::collections::BTreeMap<usize, u32> = std::collections::BTreeMap::new();
+    for p in &packets {
+        let Some(data) = tw_proto::update::update_payload(p) else { continue };
+        let Ok(payload) = Payload::read(&data) else { continue };
+        for b in payload.blocks {
+            if let Block::Values { guid, values } = b
+                && guid == character.guid
+            {
+                for (i, v) in values.fields() {
+                    if i == usize::from(unit::UNIT_FIELD_POWER1 + 1) {
+                        rage.push(v / 10);
+                    }
+                    let first = usize::from(unit::PLAYER_SKILL_INFO_1_1);
+                    if i >= first && i < first + 384 && (i - first) % 3 == 1 {
+                        skills.insert((i - first) / 3, v);
+                    }
+                }
+            }
+        }
+    }
+    println!("rage after my value updates: {rage:?}");
+    for (slot, v) in skills {
+        println!("skill slot {slot} now {}/{}", v & 0xFFFF, v >> 16);
+    }
     // PROBE_DIE=1: after dying, release, take the graveyard teleport, run back, wait out the delay, reclaim.
     if std::env::var_os("PROBE_DIE").is_some() {
         return die_and_return(world, character);

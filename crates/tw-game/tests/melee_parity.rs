@@ -1,6 +1,6 @@
 /*!
  * @brief L1 melee parity: `melee::calculate` and the chance functions give the same hit info, outcome, damage,
- * victim state, blocked amount and chances (bit for bit) as the reference `CalculateMeleeDamage` for 3000
+ * victim state, blocked amount, clean damage and chances (bit for bit) as the reference `CalculateMeleeDamage` for 3000
  * generated swings (cases from tools/oracle/melee_cases.py, answers in tests/melee_cpp.txt from
  * tools/oracle/melee_kat.sh). The unit inputs map onto a `Combatant` the way mangosd-rs builds one.
  */
@@ -141,12 +141,13 @@ fn matches_cpp_melee() {
         let mut rng = MtRand::from_seed(seed);
         let r = melee::calculate(&a, &v, att, from_behind, &mut rng);
         let got = format!(
-            "{} {} {} {} {} {} {} {} {} {}",
+            "{} {} {} {} {} {} {} {} {} {} {}",
             r.hit_info,
             outcome_index(r.outcome),
             r.damage,
             r.target_state,
             r.blocked,
+            r.clean_damage,
             hex(melee::miss_chance(&a, &v, att)),
             hex(melee::crit_chance(&a, &v, att)),
             hex(melee::dodge_chance(&v)),
