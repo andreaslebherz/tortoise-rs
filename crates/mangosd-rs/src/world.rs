@@ -116,6 +116,7 @@ pub struct World {
     loot_tables: tw_world::loot::LootTables,
     /** @brief Corpse decay settings. */
     corpse_decay: CorpseDecay,
+    world_boss_level_diff: u32,
     /** @brief Faction templates for hostility (aggro). */
     faction_templates: std::collections::HashMap<u32, combat::FactionTemplate>,
     /** @brief `Death.Ghost.RunSpeed.World`. */
@@ -152,6 +153,8 @@ pub struct Setup {
     pub graveyards: tw_world::graveyard::Graveyards,
     pub world_db: Pool,
     pub ghost_run_speed: f32,
+    /** @brief `WorldBossLevelDiff`: world bosses fight as this many levels above their target. */
+    pub world_boss_level_diff: u32,
 }
 
 impl World {
@@ -177,6 +180,7 @@ impl World {
             terrain: Default::default(),
             loot_tables: setup.loot_tables,
             corpse_decay: setup.corpse_decay,
+            world_boss_level_diff: setup.world_boss_level_diff,
             pending_values: BTreeSet::new(),
             corpse_counter: 0,
             faction_templates: combat::load_faction_templates(&setup.world_db),

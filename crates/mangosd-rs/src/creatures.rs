@@ -37,6 +37,8 @@ pub struct Built {
     pub looter: u64,
     /** @brief Corpse stays until (unix seconds). */
     pub corpse_until: i64,
+    /** @brief Aura state (default auras); None while waiting for a respawn. */
+    pub auras: Option<tw_game::aura::UnitAuras>,
 }
 
 /** @brief A linear spline along path points, timed as `MoveSpline` times it. */
@@ -201,11 +203,18 @@ impl Creatures {
                 let waiting = respawn.get(&spawn.guid).is_some_and(|&t| t > now);
                 let built = data.choose(spawn).and_then(|choice| {
                     let mut fields = data.build_fields(spawn, choice, waiting)?;
+                    let mut unit_auras = None;
                     if !waiting {
                         // LoadCreatureAddon: the addon's (or template's) auras.
                         let auras = data.default_auras(spawn.guid, choice.entry).to_vec();
                         let guid = tw_world::creature::CreatureData::full_guid(spawn);
-                        tw_world::creature::apply_default_auras(&mut fields, game, guid, choice.level, &auras);
+                        unit_auras = Some(tw_world::creature::apply_default_auras(
+                            &mut fields,
+                            game,
+                            guid,
+                            choice.level,
+                            &auras,
+                        ));
                     }
                     fields.sync_mirror();
                     Some(Built {
@@ -219,6 +228,7 @@ impl Creatures {
                         loot: None,
                         looter: 0,
                         corpse_until: 0,
+                        auras: unit_auras,
                     })
                 });
                 if built.is_none() {

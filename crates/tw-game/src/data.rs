@@ -56,6 +56,10 @@ pub struct GameData {
     pub class_level_stats: HashMap<(u8, u32), (u32, u32)>,
     /** @brief SpellShapeshiftForm.dbc flags1 per form. */
     pub shapeshift_flags: HashMap<u32, u32>,
+    /** @brief SpellShapeshiftForm.dbc creatureType per form (<= 0: the race's type). */
+    pub shapeshift_creature_type: HashMap<u32, i32>,
+    /** @brief ChrRaces.dbc creatureType per race. */
+    pub race_creature_type: HashMap<u32, u32>,
 }
 
 impl GameData {
@@ -109,6 +113,9 @@ impl GameData {
         let class_level_stats = rows.into_iter().map(|(c, l, h, m)| ((c, l), (h, m))).collect();
         let forms = open_dbc(dbc_dir, "SpellShapeshiftForm.dbc")?;
         let shapeshift_flags = (0..forms.len()).map(|r| (forms.u32(r, 0), forms.u32(r, 11))).collect();
+        let shapeshift_creature_type = (0..forms.len()).map(|r| (forms.u32(r, 0), forms.u32(r, 12) as i32)).collect();
+        let races = open_dbc(dbc_dir, "ChrRaces.dbc")?;
+        let race_creature_type = (0..races.len()).map(|r| (races.u32(r, 0), races.u32(r, 9))).collect();
         Ok(Self {
             spells,
             maps,
@@ -120,7 +127,17 @@ impl GameData {
             level_stats,
             class_level_stats,
             shapeshift_flags,
+            shapeshift_creature_type,
+            race_creature_type,
         })
+    }
+
+    /** @brief `Unit::GetCreatureType` of a player: the form's type, else the race's, else humanoid. */
+    pub fn player_creature_type(&self, race: u32, form: u32) -> u32 {
+        match self.shapeshift_creature_type.get(&form) {
+            Some(&t) if t > 0 => t as u32,
+            _ => self.race_creature_type.get(&race).copied().unwrap_or(7),
+        }
     }
 
     /** @brief The view the spell book works with. */

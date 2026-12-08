@@ -5,10 +5,12 @@
  * SMSG_ATTACKERSTATEUPDATE payload. Random draws happen in the C++ order: damage `urand` per weapon damage,
  * then one `urand(0, 9999)` table roll, then the glancing `frand`.
  *
- * Combatants are snapshots (fields plus a few aura totals), so the functions are pure and testable.
- * Damage-done/taken aura bonuses beyond what the damage fields already carry are not applied yet.
+ * Combatants are snapshots (fields plus the aura modifiers the formulas read), so the functions are pure and
+ * testable. White swings take the done/taken bonuses of `MeleeDamageBonusDone`/`MeleeDamageBonusTaken` (the
+ * percent-done auras are already in the damage fields), then armor.
  */
 
+use crate::defines::aura::*;
 use tw_common::rng::MtRand;
 
 pub const BASE_ATTACK: usize = 0;
@@ -18,6 +20,7 @@ pub const RANGED_ATTACK: usize = 2;
 pub const HITINFO_NORMALSWING: u32 = 0x0000_0000;
 pub const HITINFO_AFFECTS_VICTIM: u32 = 0x0000_0002;
 pub const HITINFO_LEFTSWING: u32 = 0x0000_0004;
+pub const HITINFO_UNK3: u32 = 0x0000_0008;
 pub const HITINFO_MISS: u32 = 0x0000_0010;
 pub const HITINFO_ABSORB: u32 = 0x0000_0020;
 pub const HITINFO_RESIST: u32 = 0x0000_0040;
@@ -32,10 +35,54 @@ pub const VICTIMSTATE_DODGE: u32 = 2;
 pub const VICTIMSTATE_PARRY: u32 = 3;
 pub const VICTIMSTATE_BLOCKS: u32 = 5;
 pub const VICTIMSTATE_EVADES: u32 = 6;
+pub const VICTIMSTATE_IS_IMMUNE: u32 = 7;
+
+const CREATURE_TYPE_TOTEM: u32 = 11;
+
+/** @brief One applied aura modifier the melee formulas read (an entry of `GetAurasByType`). */
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuraMod {
+    pub spell: u32,
+    pub aura_type: u32,
+    pub misc: i32,
+    pub amount: i32,
+}
+
+/** @brief The aura types the melee formulas read. */
+pub const MELEE_AURA_TYPES: [u32; 26] = [
+    SPELL_AURA_MOD_PARRY_PERCENT,
+    SPELL_AURA_MOD_DODGE_PERCENT,
+    SPELL_AURA_MOD_BLOCK_PERCENT,
+    SPELL_AURA_MOD_CRIT_PERCENT,
+    SPELL_AURA_MOD_HIT_CHANCE,
+    SPELL_AURA_MOD_TARGET_RESISTANCE,
+    SPELL_AURA_MOD_ATTACKER_MELEE_HIT_CHANCE,
+    SPELL_AURA_MOD_ATTACKER_RANGED_HIT_CHANCE,
+    SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE,
+    SPELL_AURA_MOD_ATTACKER_RANGED_CRIT_CHANCE,
+    SPELL_AURA_MOD_IGNORE_TARGET_ARMOR,
+    SPELL_AURA_MOD_BLOCK_DAMAGE_PERCENT,
+    SPELL_AURA_MOD_DAMAGE_TAKEN,
+    SPELL_AURA_MOD_DAMAGE_DONE_CREATURE,
+    SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN,
+    SPELL_AURA_MOD_MELEE_ATTACK_POWER_VERSUS,
+    SPELL_AURA_MOD_RANGED_DAMAGE_TAKEN,
+    SPELL_AURA_MOD_RANGED_DAMAGE_TAKEN_PCT,
+    SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN,
+    SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN_PCT,
+    SPELL_AURA_RANGED_ATTACK_POWER_ATTACKER_BONUS,
+    SPELL_AURA_MOD_RANGED_ATTACK_POWER_VERSUS,
+    SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS,
+    SPELL_AURA_MOD_DAMAGE_DONE_VERSUS,
+    SPELL_AURA_MOD_CRIT_PERCENT_VERSUS,
+    SPELL_AURA_MOD_CRIT_DAMAGE_BONUS_TAKEN,
+];
 
 /** @brief `MeleeHitOutcome`. */
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /** @brief The victim is immune to the swing's school (C++ leaves `hitOutCome` at EVADE). */
+    Immune,
     Evade,
     Miss,
     Dodge,
@@ -55,6 +102,8 @@ pub struct Combatant {
     pub is_pet: bool,
     pub is_totem: bool,
     pub level: u32,
+    /** @brief `GetLevelForTarget` against the other side (world bosses: target level + diff); 0 = `level`. */
+    pub level_for_target: u32,
     /** @brief Weapon skill per attack type (`GetWeaponSkillValue`; creatures: level x 5). */
     pub weapon_skill: [u32; 3],
     /** @brief `GetDefenseSkillValue` (creatures: level x 5). */
@@ -77,17 +126,6 @@ pub struct Combatant {
     /** @brief Damage range per attack type (fields MIN/MAXDAMAGE etc.). */
     pub damage: [(f32, f32); 3],
     pub armor: i32,
-    /** @brief Aura totals the formulas read. */
-    pub mod_melee_hit: f32,
-    pub aura_crit_pct: i32,
-    pub aura_dodge_pct: i32,
-    pub aura_parry_pct: i32,
-    pub aura_block_pct: i32,
-    pub attacker_melee_hit_mod: i32,
-    pub attacker_melee_crit_mod: i32,
-    pub target_resistance_normal: i32,
-    pub ignore_target_armor: i32,
-    pub block_damage_pct: i32,
     /** @brief Creature flags_extra bits: no parry, no block, no crush, always crush. */
     pub no_parry: bool,
     pub no_block: bool,
@@ -95,12 +133,130 @@ pub struct Combatant {
     pub always_crush: bool,
     /** @brief Melee damage school mask (creatures can hit with elements). */
     pub melee_school_mask: u32,
+    /** @brief `GetCreatureType` (players: form or race). */
+    pub creature_type: u32,
+    /** @brief Attack time per attack type in ms (`GetAttackTime`). */
+    pub attack_time: [u32; 3],
+    /** @brief `GetModifierValue(UNIT_MOD_DAMAGE_*, TOTAL_PCT)` per attack type. */
+    pub damage_total_pct: [f32; 3],
+    /** @brief Schools this unit takes no damage from (template mask, damage and school immunities). */
+    pub immune_school_mask: u32,
+    /** @brief Applied modifiers of the [`MELEE_AURA_TYPES`]. */
+    pub aura_mods: Vec<AuraMod>,
 }
 
 impl Combatant {
+    /** @brief `GetSkillMaxForLevel(other side)`. */
     fn skill_max(&self) -> i32 {
-        (self.level * 5) as i32
+        let level = if self.level_for_target != 0 { self.level_for_target } else { self.level };
+        (level * 5) as i32
     }
+
+    /** @brief `GetCreatureTypeMask`. */
+    pub fn creature_type_mask(&self) -> u32 {
+        if self.creature_type == 0 { 0 } else { 1 << (self.creature_type - 1) }
+    }
+
+    fn mods(&self, ty: u32) -> impl Iterator<Item = &AuraMod> {
+        self.aura_mods.iter().filter(move |m| m.aura_type == ty)
+    }
+
+    /** @brief `m_modMeleeHitChance` / `m_modRangedHitChance` (spell 22780 only adds to ranged). */
+    pub fn mod_hit_chance(&self, att: usize) -> f32 {
+        self.mods(SPELL_AURA_MOD_HIT_CHANCE)
+            .filter(|m| att == RANGED_ATTACK || m.spell != 22780)
+            .map(|m| m.amount as f32)
+            .sum()
+    }
+
+    /** @brief `GetTotalAuraModifier`. */
+    pub fn total(&self, ty: u32) -> i32 {
+        // C++ leaves hidden trap detection (2836) out of every total.
+        self.mods(ty).filter(|m| m.spell != 2836).map(|m| m.amount).sum()
+    }
+
+    /** @brief `GetTotalAuraModifierByMiscMask`. */
+    pub fn total_by_misc(&self, ty: u32, mask: u32) -> i32 {
+        if mask == 0 {
+            return 0;
+        }
+        self.mods(ty).filter(|m| m.misc as u32 & mask != 0).map(|m| m.amount).sum()
+    }
+
+    /** @brief `GetTotalAuraMultiplier`. */
+    pub fn multiplier(&self, ty: u32) -> f32 {
+        self.mods(ty).fold(1.0, |acc, m| acc * ((100.0 + m.amount as f32) / 100.0))
+    }
+
+    /** @brief `GetTotalAuraMultiplierByMiscMask`. */
+    pub fn multiplier_by_misc(&self, ty: u32, mask: u32) -> f32 {
+        if mask == 0 {
+            return 1.0;
+        }
+        self.mods(ty)
+            .filter(|m| m.misc as u32 & mask != 0)
+            .fold(1.0, |acc, m| acc * ((100.0 + m.amount as f32) / 100.0))
+    }
+}
+
+/**
+ * @brief `MeleeDamageBonusDone` for a white swing (no spell, first damage, one stack): flat damage versus the
+ * victim's creature type and attack power bonuses scaled by attack time, times the weapon's total percent,
+ * then the percent-versus-creature-type multiplier. Hunter pet happiness is not handled yet (no pets).
+ */
+pub fn bonus_done(a: &Combatant, v: &Combatant, damage: u32, att: usize) -> u32 {
+    if damage == 0 {
+        return damage;
+    }
+    let type_mask = v.creature_type_mask();
+    let done_flat = a.total_by_misc(SPELL_AURA_MOD_DAMAGE_DONE_CREATURE, type_mask);
+    let ap_bonus = if att == RANGED_ATTACK {
+        v.total(SPELL_AURA_RANGED_ATTACK_POWER_ATTACKER_BONUS)
+            + a.total_by_misc(SPELL_AURA_MOD_RANGED_ATTACK_POWER_VERSUS, type_mask)
+    } else {
+        v.total(SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS)
+            + a.total_by_misc(SPELL_AURA_MOD_MELEE_ATTACK_POWER_VERSUS, type_mask)
+    };
+    let done_pct = a.multiplier_by_misc(SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, type_mask);
+    let mut done_total = 0.0f32;
+    if ap_bonus != 0 || done_flat != 0 {
+        let ap_multiplier = a.attack_time[att] as f32 / 1000.0;
+        done_total += (ap_bonus as f32 / 14.0 * ap_multiplier) as i32 as f32;
+        done_total += done_flat as f32;
+        done_total *= a.damage_total_pct[att];
+    }
+    let tmp = (damage as i32 as f32 + done_total) * done_pct;
+    if tmp > 0.0 { tmp as u32 } else { 0 }
+}
+
+/**
+ * @brief `MeleeDamageBonusTaken` for a white swing: flat melee/ranged and school taken modifiers (magic melee
+ * is not reduced below half), then the percent multipliers by school and by attack kind.
+ */
+pub fn bonus_taken(v: &Combatant, a: &Combatant, damage: u32, att: usize) -> u32 {
+    if damage == 0 {
+        return damage;
+    }
+    let school = a.melee_school_mask;
+    let mut taken_flat = if att == RANGED_ATTACK {
+        v.total(SPELL_AURA_MOD_RANGED_DAMAGE_TAKEN)
+    } else {
+        v.total(SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN)
+    };
+    let school_mod = v.total_by_misc(SPELL_AURA_MOD_DAMAGE_TAKEN, school);
+    if school & 1 != 0 || school_mod >= 0 || school_mod.unsigned_abs() <= damage / 2 {
+        taken_flat += school_mod;
+    } else {
+        taken_flat += -((damage as i32) / 2);
+    }
+    let mut pct = v.multiplier_by_misc(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, school);
+    pct *= if att == RANGED_ATTACK {
+        v.multiplier(SPELL_AURA_MOD_RANGED_DAMAGE_TAKEN_PCT)
+    } else {
+        v.multiplier(SPELL_AURA_MOD_MELEE_DAMAGE_TAKEN_PCT)
+    };
+    let tmp = (damage as i32 as f32 + taken_flat as f32) * pct;
+    if tmp > 0.0 { tmp as u32 } else { 0 }
 }
 
 /** @brief `MeleeMissChanceCalc` (no spell in progress). */
@@ -116,15 +272,23 @@ pub fn miss_chance(a: &Combatant, v: &Combatant, att: usize) -> f32 {
     miss -= if v.is_player { skill_diff as f32 * 0.04 } else { skill_diff as f32 * 0.2 };
     let level_mult = if !v.is_player && v.level < 10 { v.level as f32 / 10.0 } else { 1.0 };
     miss *= level_mult;
-    miss -= a.mod_melee_hit;
-    miss -= v.attacker_melee_hit_mod as f32;
+    miss -= a.mod_hit_chance(att);
+    miss -= v.total(if att == RANGED_ATTACK {
+        SPELL_AURA_MOD_ATTACKER_RANGED_HIT_CHANCE
+    } else {
+        SPELL_AURA_MOD_ATTACKER_MELEE_HIT_CHANCE
+    }) as f32;
     miss.clamp(0.0, 60.0)
 }
 
 /** @brief `GetUnitCriticalChance`. */
 pub fn crit_chance(a: &Combatant, v: &Combatant, att: usize) -> f32 {
-    let mut crit = if a.is_player { a.crit_pct[att.min(2)] } else { 5.0 + a.aura_crit_pct as f32 };
-    crit += v.attacker_melee_crit_mod as f32;
+    let mut crit = if a.is_player { a.crit_pct[att.min(2)] } else { 5.0 + a.total(SPELL_AURA_MOD_CRIT_PERCENT) as f32 };
+    crit += v.total(if att == RANGED_ATTACK {
+        SPELL_AURA_MOD_ATTACKER_RANGED_CRIT_CHANCE
+    } else {
+        SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE
+    }) as f32;
     let skill = a.weapon_skill[att] as i32;
     let skill_diff = skill - v.defense_skill as i32;
     let min_skill = a.skill_max().min(skill);
@@ -144,7 +308,7 @@ pub fn dodge_chance(v: &Combatant) -> f32 {
     if v.is_totem {
         return 0.0;
     }
-    (5.0 + v.aura_dodge_pct as f32).max(0.0)
+    (5.0 + v.total(SPELL_AURA_MOD_DODGE_PERCENT) as f32).max(0.0)
 }
 
 /** @brief `GetUnitParryChance`. */
@@ -154,10 +318,11 @@ pub fn parry_chance(v: &Combatant) -> f32 {
     }
     let chance = if v.is_player {
         if v.can_parry { v.parry_pct } else { 0.0 }
-    } else if v.is_totem {
+    } else if v.creature_type == CREATURE_TYPE_TOTEM {
+        // Parry asks the creature type; dodge and block ask `IsTotem`.
         0.0
     } else {
-        5.0 + v.aura_parry_pct as f32
+        5.0 + v.total(SPELL_AURA_MOD_PARRY_PERCENT) as f32
     };
     chance.max(0.0)
 }
@@ -173,7 +338,7 @@ pub fn block_chance(v: &Combatant) -> f32 {
     if v.is_totem {
         return 0.0;
     }
-    (5.0 + v.aura_block_pct as f32).max(0.0)
+    (5.0 + v.total(SPELL_AURA_MOD_BLOCK_PERCENT) as f32).max(0.0)
 }
 
 /** @brief `RollMeleeOutcomeAgainst` for a white swing with a given table roll (0..9999). */
@@ -295,8 +460,8 @@ pub fn roll_outcome(a: &Combatant, v: &Combatant, att: usize, from_behind: bool,
 /** @brief `CalcArmorReducedDamage`. */
 pub fn armor_reduced(a: &Combatant, v: &Combatant, damage: u32) -> u32 {
     let mut armor = v.armor as f32;
-    armor += a.target_resistance_normal as f32;
-    armor *= ((100.0 - a.ignore_target_armor as f32) / 100.0).max(0.0);
+    armor += a.total_by_misc(SPELL_AURA_MOD_TARGET_RESISTANCE, 1) as f32;
+    armor *= ((100.0 - a.total(SPELL_AURA_MOD_IGNORE_TARGET_ARMOR) as f32) / 100.0).max(0.0);
     if armor < 0.0 {
         armor = 0.0;
     }
@@ -320,7 +485,23 @@ pub struct SwingResult {
 
 /** @brief `CalculateMeleeDamage` for a white swing with one weapon damage. */
 pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rng: &mut MtRand) -> SwingResult {
-    let mut hit_info = (if att == OFF_ATTACK { HITINFO_LEFTSWING } else { HITINFO_NORMALSWING }) | HITINFO_AFFECTS_VICTIM;
+    let mut hit_info = match att {
+        OFF_ATTACK => HITINFO_LEFTSWING | HITINFO_AFFECTS_VICTIM,
+        RANGED_ATTACK => HITINFO_UNK3,
+        _ => HITINFO_NORMALSWING | HITINFO_AFFECTS_VICTIM,
+    };
+    let school_mask = if a.is_player { 1 } else { a.melee_school_mask.max(1) };
+    if v.immune_school_mask & school_mask != 0 {
+        // No damage roll and no table roll: the swing ends before both.
+        return SwingResult {
+            hit_info: hit_info & !HITINFO_AFFECTS_VICTIM,
+            outcome: Outcome::Immune,
+            damage: 0,
+            school_mask,
+            target_state: VICTIMSTATE_IS_IMMUNE,
+            blocked: 0,
+        };
+    }
     // CalculateDamage
     let (mut lo, mut hi) = a.damage[att];
     lo = lo.max(0.0);
@@ -332,7 +513,8 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
         hi = 5.0;
     }
     let mut damage = rng.urand(lo as u32, hi as u32);
-    let school_mask = if a.is_player { 1 } else { a.melee_school_mask.max(1) };
+    damage = bonus_done(a, v, damage, att);
+    damage = bonus_taken(v, a, damage, att);
     if school_mask == 1 {
         damage = armor_reduced(a, v, damage);
     }
@@ -349,6 +531,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
     let mut state = VICTIMSTATE_NORMAL;
     let mut blocked = 0;
     match outcome {
+        Outcome::Immune => unreachable!("the roll never gives immune"),
         Outcome::Evade => {
             return SwingResult {
                 hit_info: hit_info | HITINFO_MISS | HITINFO_SWINGNOHITSOUND,
@@ -367,7 +550,9 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
         Outcome::Normal => {}
         Outcome::Crit => {
             hit_info |= HITINFO_CRITICALHIT;
-            damage = (damage as f32 * (200.0f32 / 100.0)) as u32;
+            let mut m = a.total_by_misc(SPELL_AURA_MOD_CRIT_PERCENT_VERSUS, v.creature_type_mask());
+            m = (m as f32 * v.multiplier(SPELL_AURA_MOD_CRIT_DAMAGE_BONUS_TAKEN)) as i32;
+            damage = (damage as f32 * ((200.0 + m as f32) / 100.0)) as u32;
         }
         Outcome::Parry => {
             state = VICTIMSTATE_PARRY;
@@ -378,7 +563,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
             damage = 0;
         }
         Outcome::Block => {
-            let reduction = (damage * v.block_damage_pct.unsigned_abs() / 100).min(damage);
+            let reduction = (damage * v.total(SPELL_AURA_MOD_BLOCK_DAMAGE_PERCENT).unsigned_abs() / 100).min(damage);
             damage -= reduction;
             blocked = v.shield_block_value;
             if blocked >= damage {
@@ -449,4 +634,31 @@ pub fn attacker_state_update(attacker: u64, victim: u64, r: &SwingResult) -> Vec
     b.extend_from_slice(&0u32.to_le_bytes()); // spell id
     b.extend_from_slice(&r.blocked.to_le_bytes());
     b
+}
+
+/** @brief The applied modifiers of the [`MELEE_AURA_TYPES`] of a unit, in holder order. */
+pub fn aura_mods(auras: &crate::aura::UnitAuras) -> Vec<AuraMod> {
+    auras
+        .holders
+        .iter()
+        .flat_map(|h| h.auras.iter().flatten().map(move |a| (h, a)))
+        .filter(|(_, a)| MELEE_AURA_TYPES.contains(&a.aura_type))
+        .map(|(h, a)| AuraMod { spell: h.spell, aura_type: a.aura_type, misc: a.misc, amount: a.amount })
+        .collect()
+}
+
+/**
+ * @brief Schools a white swing cannot damage (`IsImmuneToDamage` without a spell): every damage immunity, and
+ * school immunities from positive spells (C++ compares the immunity spell's positivity with "no spell").
+ */
+pub fn immune_school_mask(auras: &crate::aura::UnitAuras) -> u32 {
+    let mut mask = 0;
+    for h in &auras.holders {
+        for a in h.auras.iter().flatten() {
+            if a.aura_type == SPELL_AURA_DAMAGE_IMMUNITY || (a.aura_type == SPELL_AURA_SCHOOL_IMMUNITY && h.is_positive()) {
+                mask |= a.misc as u32;
+            }
+        }
+    }
+    mask
 }

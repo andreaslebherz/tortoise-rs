@@ -506,7 +506,7 @@ impl World {
     }
 
     /** @brief The player combatant snapshot. */
-    fn player_combatant(p: &InWorld) -> Combatant {
+    fn player_combatant(game: &tw_game::data::GameData, p: &InWorld) -> Combatant {
         let f = &p.fields;
         let fs = Fs(f);
         let stats = &p.stats;
@@ -540,23 +540,42 @@ impl World {
                 (f32_field(f, UNIT_FIELD_MINRANGEDDAMAGE), f32_field(f, UNIT_FIELD_MAXRANGEDDAMAGE)),
             ],
             armor: f.get(UNIT_FIELD_RESISTANCES) as i32,
-            mod_melee_hit: stats.total_aura_modifier(tw_game::defines::aura::SPELL_AURA_MOD_HIT_CHANCE) as f32,
             melee_school_mask: 1,
+            creature_type: game.player_creature_type(u32::from(p.race), p.auras.form),
+            attack_time: [
+                f.get(UNIT_FIELD_BASEATTACKTIME),
+                f.get(UNIT_FIELD_BASEATTACKTIME + 1),
+                f.get(UNIT_FIELD_RANGEDATTACKTIME),
+            ],
+            damage_total_pct: std::array::from_fn(|att| stats.damage_total_pct(att)),
+            immune_school_mask: melee::immune_school_mask(&p.auras),
+            aura_mods: melee::aura_mods(&p.auras),
             ..Combatant::default()
         }
     }
 
-    /** @brief The creature combatant snapshot (skills are level x 5). */
-    fn creature_combatant(&self, index: usize) -> Option<Combatant> {
+    /**
+     * @brief The creature combatant snapshot against an opponent of `target_level`: skills are
+     * `GetLevelForTarget` x 5 (world bosses: target level + `WorldBossLevelDiff`).
+     */
+    fn creature_combatant(&self, index: usize, target_level: u32) -> Option<Combatant> {
         let b = self.creatures.unit(index)?;
         let f = &b.fields;
         let level = f.get(UNIT_FIELD_LEVEL);
-        let flags_extra = self.creatures.data().template(b.entry).map_or(0, |t| t.flags_extra);
+        let template = self.creatures.data().template(b.entry);
+        // CREATURE_ELITE_WORLDBOSS
+        let level_for_target = if template.is_some_and(|t| t.rank == 3) {
+            (target_level + self.world_boss_level_diff).clamp(1, 255)
+        } else {
+            level
+        };
+        let flags_extra = template.map_or(0, |t| t.flags_extra);
         Some(Combatant {
             guid: tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index)),
             level,
-            weapon_skill: [level * 5; 3],
-            defense_skill: level * 5,
+            level_for_target,
+            weapon_skill: [level_for_target * 5; 3],
+            defense_skill: level_for_target * 5,
             standing: true,
             damage: [
                 (f32_field(f, UNIT_FIELD_MINDAMAGE), f32_field(f, UNIT_FIELD_MAXDAMAGE)),
@@ -564,11 +583,22 @@ impl World {
                 (f32_field(f, UNIT_FIELD_MINRANGEDDAMAGE), f32_field(f, UNIT_FIELD_MAXRANGEDDAMAGE)),
             ],
             armor: f.get(UNIT_FIELD_RESISTANCES) as i32,
-            // CREATURE_FLAG_EXTRA_NO_PARRY 0x1, NO_BLOCK 0x10, NO_CRUSH 0x20 (flags_extra).
-            no_parry: flags_extra & 0x1 != 0,
+            // CREATURE_FLAG_EXTRA_NO_PARRY 0x4, NO_BLOCK 0x10, NO_CRUSH 0x20, ALWAYS_CRUSH 0x2000.
+            no_parry: flags_extra & 0x4 != 0,
             no_block: flags_extra & 0x10 != 0,
             no_crush: flags_extra & 0x20 != 0,
-            melee_school_mask: 1,
+            always_crush: flags_extra & 0x2000 != 0,
+            melee_school_mask: 1 << template.map_or(0, |t| t.dmg_school),
+            creature_type: template.map_or(0, |t| t.creature_type),
+            attack_time: [
+                f.get(UNIT_FIELD_BASEATTACKTIME),
+                f.get(UNIT_FIELD_BASEATTACKTIME + 1),
+                f.get(UNIT_FIELD_RANGEDATTACKTIME),
+            ],
+            damage_total_pct: [1.0; 3],
+            immune_school_mask: template.map_or(0, |t| t.school_immune_mask)
+                | b.auras.as_ref().map_or(0, melee::immune_school_mask),
+            aura_mods: b.auras.as_ref().map(melee::aura_mods).unwrap_or_default(),
             ..Combatant::default()
         })
     }
@@ -659,8 +689,9 @@ impl World {
                 continue;
             }
             p.combat.swing_ms = attack_time.max(100);
-            let attacker = Self::player_combatant(p);
-            let Some(victim) = self.creature_combatant(index) else { continue };
+            let p = self.sessions[&account].player.as_ref().expect("player");
+            let attacker = Self::player_combatant(&self.game, p);
+            let Some(victim) = self.creature_combatant(index, attacker.level) else { continue };
             let r = melee::calculate(&attacker, &victim, melee::BASE_ATTACK, false, &mut self.rng);
             let packet = Packet::new(op::SMSG_ATTACKERSTATEUPDATE, melee::attacker_state_update(attacker.guid, victim.guid, &r));
             self.send_to_viewers(attacker.guid, &packet);
@@ -736,9 +767,9 @@ impl World {
             if swing > 0 || !reach {
                 continue;
             }
-            let Some(attacker) = self.creature_combatant(index) else { continue };
             let p = self.sessions[&account].player.as_ref().expect("player");
-            let victim = Self::player_combatant(p);
+            let victim = Self::player_combatant(&self.game, p);
+            let Some(attacker) = self.creature_combatant(index, victim.level) else { continue };
             let from_behind = behind(p_pos4, [c_pos[0], c_pos[1], c_pos[2]]);
             let r = melee::calculate(&attacker, &victim, melee::BASE_ATTACK, from_behind, &mut self.rng);
             if let Some(f) = self.creatures.unit_mut(index).and_then(|cm| cm.fight.as_mut()) {

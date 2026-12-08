@@ -1005,6 +1005,12 @@ impl PlayerStats {
         self.auras.iter().filter(|t| t.aura_type == ty && t.spell != 2836).map(|t| t.amount).sum()
     }
 
+    /** @brief `GetModifierValue(UNIT_MOD_DAMAGE_*, TOTAL_PCT)` for an attack type. */
+    pub fn damage_total_pct(&self, att: usize) -> f32 {
+        let um = [UNIT_MOD_DAMAGE_MAINHAND, UNIT_MOD_DAMAGE_OFFHAND, UNIT_MOD_DAMAGE_RANGED][att.min(2)];
+        self.modifier_value(um, TOTAL_PCT)
+    }
+
     /** @brief `Player::UpdateAllStats` (with `CanModifyStats` true). */
     pub fn update_all_stats(&mut self, fs: &mut dyn FieldStore, spells: &SpellStore) {
         for s in 0..5 {

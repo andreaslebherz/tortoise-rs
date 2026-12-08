@@ -31,3 +31,20 @@ g++ -std=c++17 -O1 -I$C/src/shared -I$C/src/framework -I$C/dep/include -I../orac
     $C/src/shared/Auth/Sha1.cpp -lcrypto -o /tmp/srp6_kat
 /tmp/srp6_kat > crates/tw-auth/tests/fixtures/srp6_cpp.txt
 ```
+
+## melee_kat (L1 melee formulas)
+
+`extract_functions.py` copies the white-swing functions verbatim out of `Unit.cpp` and `Object.cpp`
+(`CalculateMeleeDamage`, `RollMeleeOutcomeAgainst`, miss/crit/dodge/parry/block chances, `MeleeDamageBonusDone`
+/`Taken`, armor, aura totals, weapon/defense skill, `GetLevelForTarget`); `melee_kat_stubs.h` gives them stub
+units that answer from harness inputs. Cases come from a seeded generator:
+
+```
+python3 -I tools/oracle/melee_cases.py 3000 > crates/tw-game/tests/melee_cases.txt
+tools/oracle/melee_kat.sh ~/tortoise-wow/oracle/core < crates/tw-game/tests/melee_cases.txt \
+    > crates/tw-game/tests/melee_cpp.txt
+cargo test --release -p tw-game --test melee_parity
+```
+
+Not covered: absorb and magic resist of elemental melee (stubbed to zero), weapons with a second damage
+school, pet happiness, PvP defense (max skill).

@@ -162,6 +162,7 @@ fn main() {
         graveyards,
         world_db: world_db.clone(),
         ghost_run_speed: config.value("Death.Ghost.RunSpeed.World", 1.0f32),
+        world_boss_level_diff: config.value("WorldBossLevelDiff", 3u32),
     })
     .run(&events_rx);
 }
