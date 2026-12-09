@@ -168,6 +168,10 @@ fn main() {
             durability_loss_damage: config.value("DurabilityLossChance.Damage", 0.5f32),
             skill_gain_weapon: config.value("SkillGain.Weapon", 1u32),
             skill_gain_defense: config.value("SkillGain.Defense", 1u32),
+            health: config.value("Rate.Health", 1.0f32),
+            mana: config.value("Rate.Mana", 1.0f32),
+            rage_loss: config.value("Rate.Rage.Loss", 1.0f32),
+            energy: config.value("Rate.Energy", 1.0f32),
         },
     })
     .run(&events_rx);

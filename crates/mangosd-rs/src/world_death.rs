@@ -142,8 +142,17 @@ fn total(auras: &tw_game::aura::UnitAuras, aura_type: u32) -> i32 {
 fn speeds(auras: &tw_game::aura::UnitAuras, corpse_rate: f32) -> (f32, f32) {
     use tw_game::defines::aura::{SPELL_AURA_MOD_INCREASE_SPEED, SPELL_AURA_MOD_INCREASE_SWIM_SPEED};
     let rate = |m: i32| if m != 0 { (100.0 + m as f32) / 100.0 } else { 1.0 };
-    let run = rate(max_positive(auras, SPELL_AURA_MOD_INCREASE_SPEED)) * corpse_rate;
-    let swim = rate(total(auras, SPELL_AURA_MOD_INCREASE_SWIM_SPEED)) * corpse_rate;
+    // The strongest slow (GetMaxNegativeAuraModifier(SPELL_AURA_MOD_DECREASE_SPEED)) scales both.
+    let slow = auras
+        .holders
+        .iter()
+        .flat_map(|h| h.auras.iter().flatten())
+        .filter(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_MOD_DECREASE_SPEED && a.amount < 0)
+        .map(|a| a.amount)
+        .min()
+        .map_or(1.0, |m| (100.0 + m as f32) / 100.0);
+    let run = rate(max_positive(auras, SPELL_AURA_MOD_INCREASE_SPEED)) * corpse_rate * slow;
+    let swim = rate(total(auras, SPELL_AURA_MOD_INCREASE_SWIM_SPEED)) * corpse_rate * slow;
     (BASE_RUN * run, BASE_SWIM * swim)
 }
 
@@ -175,7 +184,7 @@ impl World {
     }
 
     /** @brief Sends forced run and swim speeds matching the auras now (counter per change). */
-    fn send_speeds(&mut self, account: u32) -> Vec<Packet> {
+    pub(super) fn send_speeds(&mut self, account: u32) -> Vec<Packet> {
         let ghost_rate = self.ghost_run_speed;
         let Some(p) = self.player_mut(account) else { return Vec::new() };
         let corpse_rate = if p.death.phase == Phase::Dead { ghost_rate } else { 1.0 };

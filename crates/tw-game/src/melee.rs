@@ -49,7 +49,7 @@ pub struct AuraMod {
 }
 
 /** @brief The aura types the melee formulas read. */
-pub const MELEE_AURA_TYPES: [u32; 26] = [
+pub const MELEE_AURA_TYPES: [u32; 46] = [
     SPELL_AURA_MOD_PARRY_PERCENT,
     SPELL_AURA_MOD_DODGE_PERCENT,
     SPELL_AURA_MOD_BLOCK_PERCENT,
@@ -76,6 +76,27 @@ pub const MELEE_AURA_TYPES: [u32; 26] = [
     SPELL_AURA_MOD_DAMAGE_DONE_VERSUS,
     SPELL_AURA_MOD_CRIT_PERCENT_VERSUS,
     SPELL_AURA_MOD_CRIT_DAMAGE_BONUS_TAKEN,
+    // Spell formulas (spell_damage).
+    SPELL_AURA_MOD_DAMAGE_DONE,
+    SPELL_AURA_MOD_DAMAGE_PERCENT_DONE,
+    SPELL_AURA_MOD_SPELL_HIT_CHANCE,
+    SPELL_AURA_MOD_SPELL_CRIT_CHANCE,
+    SPELL_AURA_MOD_SPELL_CRIT_CHANCE_SCHOOL,
+    SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE,
+    SPELL_AURA_MOD_ATTACKER_SPELL_CRIT_CHANCE,
+    SPELL_AURA_MOD_MECHANIC_RESISTANCE,
+    SPELL_AURA_MOD_DEBUFF_RESISTANCE,
+    SPELL_AURA_MOD_AOE_AVOIDANCE,
+    SPELL_AURA_MOD_AOE_DAMAGE_PERCENT_TAKEN,
+    SPELL_AURA_MOD_PERIODIC_DAMAGE_PERCENT_TAKEN,
+    SPELL_AURA_MOD_HEALING,
+    SPELL_AURA_MOD_HEALING_PCT,
+    SPELL_AURA_MOD_HEALING_DONE,
+    SPELL_AURA_MOD_HEALING_DONE_PERCENT,
+    SPELL_AURA_MOD_CRIT_DAMAGE_BONUS_TAKEN,
+    SPELL_AURA_MOD_FLAT_SPELL_DAMAGE_VERSUS,
+    SPELL_AURA_MOD_SPELL_DAMAGE_OF_INTELLECT_PERCENT,
+    SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT,
 ];
 
 /** @brief `MeleeHitOutcome`. */
@@ -161,6 +182,16 @@ impl Combatant {
 
     fn mods(&self, ty: u32) -> impl Iterator<Item = &AuraMod> {
         self.aura_mods.iter().filter(move |m| m.aura_type == ty)
+    }
+
+    /** @brief The applied modifiers of one aura type (`GetAurasByType`). */
+    pub fn mods_of(&self, ty: u32) -> impl Iterator<Item = &AuraMod> {
+        self.mods(ty)
+    }
+
+    /** @brief `GetTotalAuraModifierByMiscValue`. */
+    pub fn mods_by_misc_value(&self, ty: u32, misc: i32) -> i32 {
+        self.mods(ty).filter(|m| m.misc == misc).map(|m| m.amount).sum()
     }
 
     /** @brief `m_modMeleeHitChance` / `m_modRangedHitChance` (spell 22780 only adds to ranged). */

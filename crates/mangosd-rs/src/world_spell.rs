@@ -1,0 +1,397 @@
+/*!
+ * @brief Spell effects on creature targets (spell pipeline slice S4, first part): at the cast the target's
+ * crit and hit rolls (`AddUnitTarget`), then, at once or after the travel time of the missile
+ * (`speed`), `DoAllEffectOnTarget`: school damage of every SCHOOL_DAMAGE effect (`CalculateSpellDamage`
+ * dice), bonuses and crit (`CalculateSpellDamage(SpellNonMeleeDamage*)`), partial resist, the damage log,
+ * `DealDamage` with aggro and kill. A miss or resist only aggroes.
+ * Not yet: heals, weapon damage, auras on other units, triggered spells, procs, threat amounts.
+ */
+
+use tw_game::aura::AuraData;
+use tw_game::defines::aura::SPELL_AURA_PERIODIC_DAMAGE;
+use tw_game::defines::effect::{SPELL_EFFECT_APPLY_AURA, SPELL_EFFECT_HEAL, SPELL_EFFECT_SCHOOL_DAMAGE};
+use tw_game::melee::{self, Combatant};
+use tw_game::spell_damage::{self as sd, CasterExtra};
+use tw_proto::update_fields::unit::*;
+
+use super::combat::f32_field;
+use super::*;
+
+/** @brief A spell on its way to a creature (`TargetInfo` with its `timeDelay`). */
+#[derive(Clone, Debug)]
+pub struct PendingHit {
+    pub due_ms: u64,
+    pub account: u32,
+    pub spell: u32,
+    pub target: u64,
+    pub crit: bool,
+    pub miss: u8,
+}
+
+/** @brief The effect applies an aura to the unit target (not to the caster). */
+fn target_aura_effect(s: &tw_game::spell::SpellEntry, i: usize) -> bool {
+    s.effect[i] == SPELL_EFFECT_APPLY_AURA && s.effect_apply_aura_name[i] != 0 && s.effect_implicit_target_a[i] != 1
+}
+
+/** @brief The spell deals direct school damage or puts a harmful aura on its unit target. */
+pub(super) fn deals_school_damage(s: &tw_game::spell::SpellEntry, store: &tw_game::spell::SpellStore) -> bool {
+    s.effect.contains(&SPELL_EFFECT_SCHOOL_DAMAGE) || ((0..3).any(|i| target_aura_effect(s, i)) && !s.is_positive_spell(store))
+}
+
+/** @brief Aura update fields of a creature from its aura state. */
+pub(super) fn creature_aura_fields(f: &mut tw_kernel::fields::Fields, ua: &tw_game::aura::UnitAuras) {
+    for (i, &v) in ua.field_aura.iter().enumerate() {
+        f.set(UNIT_FIELD_AURA + i as u16, v);
+    }
+    for (i, &v) in ua.field_flags.iter().enumerate() {
+        f.set(UNIT_FIELD_AURAFLAGS + i as u16, v);
+    }
+    for (i, &v) in ua.field_levels.iter().enumerate() {
+        f.set(UNIT_FIELD_AURALEVELS + i as u16, v);
+    }
+    for (i, &v) in ua.field_applications.iter().enumerate() {
+        f.set(UNIT_FIELD_AURAAPPLICATIONS + i as u16, v);
+    }
+}
+
+impl World {
+    /** @brief The player's `CasterExtra` pieces that do not borrow: class, intellect, spirit, cast time. */
+    fn caster_stats(p: &InWorld) -> (u8, f32, f32) {
+        (p.class, p.fields.get(UNIT_FIELD_STAT0 + 3) as f32, p.fields.get(UNIT_FIELD_STAT0 + 4) as f32)
+    }
+
+    /** @brief `AddUnitTarget` for a creature: crit roll (if the spell can crit), then the hit roll. */
+    pub(super) fn roll_spell_target(&mut self, account: u32, s: &tw_game::spell::SpellEntry, target: u64) -> Option<(bool, u8)> {
+        let index = self.creatures.index_of(target)?;
+        let p = self.sessions.get(&account)?.player.as_ref()?;
+        let a = Self::player_combatant(&self.game, p);
+        let v = self.creature_combatant(index, a.level)?;
+        let (class, intellect, spirit) = Self::caster_stats(p);
+        let game = &self.game;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let auras = &p.auras;
+        let spell_mod = |op: u32, v: &mut f32| auras.apply_spell_mod_f32(&ad, s, op, v);
+        let x = CasterExtra { class, intellect, spirit, spell_mod: &spell_mod, base_cast_time: 0, duration: 0 };
+        let positive = s.is_positive_spell(&game.spells);
+        let crit = sd::can_crit(s) && sd::is_spell_crit(&a, Some(&x), &v, s, positive, &mut self.rng);
+        let miss = sd::spell_hit_result(&a, Some(&x), &v, s, false, &mut self.rng);
+        Some((crit, miss))
+    }
+
+    /** @brief Queues or applies the hit, by the spell's speed and the distance to the target. */
+    pub(super) fn launch_spell_hit(&mut self, account: u32, s: &tw_game::spell::SpellEntry, target: u64, crit: bool, miss: u8) {
+        let mut delay = 0u64;
+        if s.speed > 0.0 {
+            let ms = self.world_ms();
+            let from = self.player_mut(account).map(|p| [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]]);
+            let to = self.creatures.index_of(target).and_then(|i| self.creatures.unit_mut(i)).map(|c| c.position(ms));
+            if let (Some(a), Some(b)) = (from, to) {
+                let d = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt().max(5.0);
+                delay = (d / s.speed * 1000.0).floor() as u64;
+            }
+        }
+        let hit = PendingHit { due_ms: u64::from(self.world_ms()) + delay, account, spell: s.id, target, crit, miss };
+        if delay == 0 {
+            self.apply_spell_hit(&hit);
+        } else {
+            self.pending_hits.push(hit);
+        }
+    }
+
+    /** @brief `EffectHeal` on the caster itself: dice, healing done and taken, crit, `DealHeal`, heal log. */
+    pub(super) fn self_heal(&mut self, account: u32, s: &tw_game::spell::SpellEntry) {
+        let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
+        if p.combat.dead {
+            return;
+        }
+        let a: Combatant = Self::player_combatant(&self.game, p);
+        let (class, intellect, spirit) = Self::caster_stats(p);
+        let level = p.fields.get(UNIT_FIELD_LEVEL);
+        let cast_speed = f32_field(&p.fields, UNIT_MOD_CAST_SPEED);
+        let guid = p.guid;
+        let game = &self.game;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let auras = &p.auras;
+        let inputs = tw_game::cast::CastTimeInputs {
+            spell_rank: tw_game::cast::spell_rank(s, true, level, None),
+            cast_speed,
+            ranged_speed_pct: 1.0,
+            ranged_spell: false,
+            auto_repeat: false,
+        };
+        let base_cast_time = tw_game::cast::cast_time(&game.cast, s, &inputs, &mut |_, _| {});
+        let duration = game.rules.duration(s);
+        let spell_mod = |op: u32, val: &mut f32| auras.apply_spell_mod_f32(&ad, s, op, val);
+        let x = CasterExtra { class, intellect, spirit, spell_mod: &spell_mod, base_cast_time, duration };
+        let rng = &mut self.rng;
+        let crit = sd::can_crit(s) && sd::is_spell_crit(&a, Some(&x), &a, s, true, rng);
+        let mut heal = 0u32;
+        for i in 0..3 {
+            if s.effect[i] == SPELL_EFFECT_HEAL {
+                let base = auras.effect_value_roll(&ad, s, i, None, &mut |lo, hi| rng.irand(lo, hi));
+                let done = sd::heal_done(&a, Some(&x), s, i, base);
+                heal += sd::heal_taken(Some(&x), &a, s, i, done);
+            }
+        }
+        if crit {
+            heal = sd::heal_crit_bonus(s, heal);
+        }
+        let p = self.player_mut(account).expect("player");
+        let (cur, max) = (p.fields.get(UNIT_FIELD_HEALTH), p.fields.get(UNIT_FIELD_MAXHEALTH));
+        p.fields.set(UNIT_FIELD_HEALTH, (cur + heal).min(max));
+        let log = Packet::new(op::SMSG_SPELLHEALLOG, sd::heal_log(guid, guid, s.id, heal, crit));
+        self.send_to_viewers(guid, &log);
+    }
+
+    /** @brief Per tick: hits whose missiles arrived. */
+    pub(super) fn update_spell_hits(&mut self) {
+        let now = u64::from(self.world_ms());
+        let (due, wait): (Vec<PendingHit>, Vec<PendingHit>) = std::mem::take(&mut self.pending_hits).into_iter().partition(|h| h.due_ms <= now);
+        self.pending_hits = wait;
+        for h in due {
+            self.apply_spell_hit(&h);
+        }
+    }
+
+    /** @brief `DoAllEffectOnTarget` on a creature for the damage effects. */
+    fn apply_spell_hit(&mut self, h: &PendingHit) {
+        let now = unix_now();
+        let Some(s) = self.game.spells.get(h.spell).cloned() else { return };
+        let Some(index) = self.creatures.index_of(h.target) else { return };
+        if self.creatures.unit(index).is_none_or(|c| c.died_at.is_some()) {
+            return;
+        }
+        let Some(p) = self.sessions.get(&h.account).and_then(|x| x.player.as_ref()) else { return };
+        if p.combat.dead {
+            return;
+        }
+        let caster = p.guid;
+        // Evade: nothing happens; other misses still put the creature in combat.
+        if h.miss == sd::SPELL_MISS_EVADE {
+            return;
+        }
+        if h.miss != sd::SPELL_MISS_NONE {
+            self.spell_aggro(index, caster, now);
+            return;
+        }
+        let a: Combatant = Self::player_combatant(&self.game, p);
+        let Some(v) = self.creature_combatant(index, a.level) else { return };
+        let (class, intellect, spirit) = Self::caster_stats(p);
+        let level = p.fields.get(UNIT_FIELD_LEVEL);
+        let cast_speed = f32_field(&p.fields, UNIT_MOD_CAST_SPEED);
+        let game = &self.game;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let auras = &p.auras;
+        let base_cast_time = {
+            let inputs = tw_game::cast::CastTimeInputs {
+                spell_rank: tw_game::cast::spell_rank(&s, true, level, None),
+                cast_speed,
+                ranged_speed_pct: 1.0,
+                ranged_spell: false,
+                auto_repeat: false,
+            };
+            tw_game::cast::cast_time(&game.cast, &s, &inputs, &mut |_, _| {})
+        };
+        let duration = game.rules.duration(&s);
+        let spell_mod = |op: u32, val: &mut f32| auras.apply_spell_mod_f32(&ad, &s, op, val);
+        let x = CasterExtra { class, intellect, spirit, spell_mod: &spell_mod, base_cast_time, duration };
+        // HandleEffects in index order: SCHOOL_DAMAGE adds its dice roll to the damage, APPLY_AURA rolls the
+        // aura amount (periodic damage with the caster's DOT bonus, HandlePeriodicDamage).
+        let rng = &mut self.rng;
+        let mut damage = 0i32;
+        let mut first_eff = None;
+        let mut amounts: [Option<i32>; 3] = [None; 3];
+        for i in 0..3 {
+            if s.effect[i] == SPELL_EFFECT_SCHOOL_DAMAGE {
+                first_eff.get_or_insert(i);
+                damage += auras.effect_value_roll(&ad, &s, i, None, &mut |lo, hi| rng.irand(lo, hi));
+            } else if target_aura_effect(&s, i) {
+                let mut v_amount = auras.effect_value_roll(&ad, &s, i, None, &mut |lo, hi| rng.irand(lo, hi));
+                if s.effect_apply_aura_name[i] == SPELL_AURA_PERIODIC_DAMAGE && s.dmg_class <= sd::SPELL_DAMAGE_CLASS_MAGIC {
+                    v_amount = sd::bonus_done(&a, Some(&x), &v, &s, &game.spells, i, v_amount.max(0) as u32, 1.0, true) as i32;
+                }
+                amounts[i] = Some(v_amount);
+            }
+        }
+        // AddSpellAuraHolder on the creature (DoSpellHitOnUnit), before the damage.
+        if amounts.iter().any(Option::is_some)
+            && let Some(c) = self.creatures.unit_mut(index)
+        {
+            let level = c.fields.get(UNIT_FIELD_LEVEL);
+            let ua = c.auras.get_or_insert_with(|| tw_game::aura::UnitAuras::new(h.target, level, false));
+            ua.add_from_caster(&ad, s.id, caster, amounts);
+            ua.events.clear();
+            ua.packets.clear();
+            let ua = c.auras.take().expect("auras");
+            creature_aura_fields(&mut c.fields, &ua);
+            c.auras = Some(ua);
+            self.pending_values.insert(index);
+        }
+        let Some(first_eff) = first_eff else {
+            self.spell_aggro(index, caster, now);
+            return;
+        };
+        let (mut dealt, hit_info) = sd::calculate(&a, Some(&x), &v, &s, &game.spells, first_eff, damage, h.crit, 1.0, false);
+        // CalculateAbsorbResistBlock: partial resist of non-binary magic.
+        let mask = sd::school_mask(&s);
+        let mut resist = 0i32;
+        if dealt > 0 {
+            let can_resist = mask & 1 == 0 && !s.is_binary && s.attributes_ex4 & tw_game::defines::attr_ex4::SPELL_ATTR_EX4_IGNORE_RESISTANCES == 0;
+            let chance = melee::spell_resist_chance(&a, &v, mask);
+            if can_resist || chance < 0.0 {
+                resist = (dealt as i64 as f32 * melee::roll_resist_multiplier(chance, rng)) as i32;
+            }
+            if resist < 0 {
+                dealt += resist.unsigned_abs();
+            } else {
+                dealt = dealt.saturating_sub(resist as u32);
+            }
+        }
+        let log = Packet::new(
+            op::SMSG_SPELLNONMELEEDAMAGELOG,
+            sd::damage_log(h.target, caster, s.id, dealt, s.school as u8, 0, resist, hit_info),
+        );
+        self.send_to_viewers(caster, &log);
+        // DealDamage.
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let health = c.fields.get(UNIT_FIELD_HEALTH).saturating_sub(dealt);
+        c.fields.set(UNIT_FIELD_HEALTH, health);
+        self.pending_values.insert(index);
+        if health == 0 {
+            self.creature_died(index, h.account, now);
+            if let Some(c) = self.creatures.unit_mut(index)
+                && let Some(ua) = c.auras.as_mut()
+            {
+                let game = &self.game;
+                let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+                ua.remove_all_on_death(&ad);
+                ua.events.clear();
+                ua.packets.clear();
+                let ua = c.auras.take().expect("auras");
+                creature_aura_fields(&mut c.fields, &ua);
+                c.auras = Some(ua);
+            }
+        } else {
+            self.spell_aggro(index, caster, now);
+        }
+    }
+
+    /** @brief Per tick: creature aura durations, periodic damage ticks (`Aura::PeriodicTick`), expiry. */
+    pub(super) fn update_creature_auras(&mut self) {
+        let dt = TICK.as_millis() as i32;
+        let now = unix_now();
+        for index in self.creatures.active() {
+            let Some(c) = self.creatures.unit_mut(index) else { continue };
+            let Some(ua) = c.auras.as_mut() else { continue };
+            if c.died_at.is_some() {
+                continue;
+            }
+            let mut ticks: Vec<(u64, u32, usize, i32)> = Vec::new(); // caster, spell, effect, amount
+            for h in &mut ua.holders {
+                if h.duration > 0 {
+                    h.duration = (h.duration - dt).max(0);
+                }
+                for a in h.auras.iter_mut().flatten() {
+                    if a.periodic <= 0 || a.aura_type != SPELL_AURA_PERIODIC_DAMAGE {
+                        continue;
+                    }
+                    a.tick_timer -= dt;
+                    if a.tick_timer <= 0 {
+                        a.tick_timer = if a.tick_timer < -a.periodic { 0 } else { a.tick_timer + a.periodic };
+                        ticks.push((h.caster, h.spell, a.eff, a.amount));
+                    }
+                }
+            }
+            for (caster, spell, eff, amount) in ticks {
+                self.periodic_damage(index, caster, spell, eff, amount, now);
+            }
+            let game = &self.game;
+            let Some(c) = self.creatures.unit_mut(index) else { continue };
+            let Some(ua) = c.auras.as_mut() else { continue };
+            let expired: Vec<u64> =
+                ua.holders.iter().filter(|h| !(h.permanent || h.passive) && h.duration == 0).map(|h| h.serial).collect();
+            if !expired.is_empty() {
+                let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+                for serial in expired {
+                    ua.remove_holder(&ad, serial);
+                }
+                ua.events.clear();
+                ua.packets.clear();
+                let ua = c.auras.take().expect("auras");
+                creature_aura_fields(&mut c.fields, &ua);
+                c.auras = Some(ua);
+                self.pending_values.insert(index);
+            }
+        }
+    }
+
+    /** @brief One periodic damage tick on a creature from a player's aura. */
+    fn periodic_damage(&mut self, index: usize, caster: u64, spell: u32, eff: usize, amount: i32, now: i64) {
+        let Some(s) = self.game.spells.get(spell).cloned() else { return };
+        if self.creatures.unit(index).is_none_or(|c| c.died_at.is_some()) {
+            return;
+        }
+        let Some((account, p)) = self.sessions.iter().find_map(|(&k, x)| x.player.as_ref().filter(|p| p.guid == caster).map(|p| (k, p))) else {
+            return;
+        };
+        let a = Self::player_combatant(&self.game, p);
+        let Some(v) = self.creature_combatant(index, a.level) else { return };
+        let mask = sd::school_mask(&s);
+        if v.immune_school_mask & mask != 0 {
+            return;
+        }
+        let mut d = sd::bonus_taken(None, &v, &s, eff, amount.max(0) as u32, false, true);
+        let mut resist = 0i32;
+        if d > 0 {
+            let can_resist = mask & 1 == 0 && !s.is_binary && s.attributes_ex4 & tw_game::defines::attr_ex4::SPELL_ATTR_EX4_IGNORE_RESISTANCES == 0;
+            let chance = melee::spell_resist_chance(&a, &v, mask);
+            if can_resist || chance < 0.0 {
+                let chance = if chance < 0.0 { chance } else { chance * 0.1 };
+                resist = (d as i64 as f32 * melee::roll_resist_multiplier(chance, &mut self.rng)) as i32;
+            }
+            if resist < 0 {
+                d += resist.unsigned_abs();
+            } else {
+                d = d.saturating_sub(resist as u32);
+            }
+        }
+        let target = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let log = Packet::new(
+            op::SMSG_PERIODICAURALOG,
+            sd::periodic_damage_log(target, caster, spell, SPELL_AURA_PERIODIC_DAMAGE, d, s.school, 0, resist),
+        );
+        self.send_to_viewers(caster, &log);
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let health = c.fields.get(UNIT_FIELD_HEALTH).saturating_sub(d);
+        c.fields.set(UNIT_FIELD_HEALTH, health);
+        self.pending_values.insert(index);
+        if health == 0 {
+            self.creature_died(index, account, now);
+            if let Some(c) = self.creatures.unit_mut(index)
+                && let Some(ua) = c.auras.as_mut()
+            {
+                let game = &self.game;
+                let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+                ua.remove_all_on_death(&ad);
+                ua.events.clear();
+                ua.packets.clear();
+                let ua = c.auras.take().expect("auras");
+                creature_aura_fields(&mut c.fields, &ua);
+                c.auras = Some(ua);
+            }
+        } else {
+            self.spell_aggro(index, caster, now);
+        }
+    }
+
+    /** @brief A harmful spell landed or missed: the creature turns on the caster, the leash extends. */
+    fn spell_aggro(&mut self, index: usize, caster: u64, now: i64) {
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        if let Some(f) = &mut c.fight {
+            f.leash_ext = now;
+            return;
+        }
+        self.creature_attack_start(index, caster, now);
+        self.pending_values.insert(index);
+    }
+}

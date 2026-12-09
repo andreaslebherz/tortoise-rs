@@ -45,6 +45,8 @@ pub struct Aura {
     pub positive: bool,
     /** @brief Spell mod registered by this aura (ADD_FLAT/PCT_MODIFIER). */
     pub spell_mod: Option<SpellMod>,
+    /** @brief `m_periodicTimer`: ms to the next periodic tick (runtime auras). */
+    pub tick_timer: i32,
 }
 
 /** @brief `SpellAuraHolder`. */
@@ -227,6 +229,25 @@ impl UnitAuras {
         *base = (*base as f32 + diff) as i32;
     }
 
+    /** @brief `ApplySpellMod` on a float value. */
+    pub fn apply_spell_mod_f32(&self, data: &AuraData, spell: &SpellEntry, op: u32, base: &mut f32) {
+        if spell.attributes_ex3 & SPELL_ATTR_EX3_IGNORE_CASTER_MODIFIERS != 0 {
+            return;
+        }
+        let (mut pct, mut flat) = (0i32, 0i32);
+        for m in &self.spell_mods[op as usize] {
+            if !self.mod_affects(data, m, spell) {
+                continue;
+            }
+            if m.kind == SPELL_AURA_ADD_FLAT_MODIFIER {
+                flat += m.value;
+            } else if *base != 0.0 {
+                pct += m.value;
+            }
+        }
+        *base += *base * pct as f32 / 100.0 + flat as f32;
+    }
+
     /** @brief `SpellModifier::isAffectedOnSpell`. */
     fn mod_affects(&self, data: &AuraData, m: &SpellMod, spell: &SpellEntry) -> bool {
         let Some(owner) = data.spells.get(m.spell) else { return false };
@@ -244,9 +265,22 @@ impl UnitAuras {
         spell.spell_family_flags & m.mask != 0
     }
 
-    /** @brief `CalculateSpellDamage` for an effect cast by this unit (no combo points, no random roll for
-     * one-sided dice). Returns None when the C++ would draw a random number (not reproduced here yet). */
+    /** @brief `CalculateSpellDamage` for an effect cast by this unit (no combo points; the dice take their low
+     * end, as for login passives). */
     pub fn effect_value(&self, data: &AuraData, s: &SpellEntry, i: usize, base_points: Option<i32>) -> i32 {
+        // The C++ draws irand(min(dice, random), max(...)); login passives use one-sided dice.
+        self.effect_value_roll(data, s, i, base_points, &mut |lo, _| lo)
+    }
+
+    /** @brief `CalculateSpellDamage` with the dice roll (`roll(min, max)`, the C++ `irand`). */
+    pub fn effect_value_roll(
+        &self,
+        data: &AuraData,
+        s: &SpellEntry,
+        i: usize,
+        base_points: Option<i32>,
+        roll: &mut dyn FnMut(i32, i32) -> i32,
+    ) -> i32 {
         let mut level = self.level as i32;
         if level > s.max_level as i32 && s.max_level > 0 {
             level = s.max_level as i32;
@@ -263,8 +297,7 @@ impl UnitAuras {
         let random = (s.effect_die_sides[i] as f32 + level as f32 * s.effect_dice_per_level[i]) as i32;
         match random {
             0 | 1 => base += base_dice,
-            // The C++ draws irand(min(dice, random), max(...)); login passives use one-sided dice.
-            _ => base += base_dice.min(random),
+            _ => base += roll(base_dice.min(random), base_dice.max(random)),
         }
         let mut value = base;
         if self.is_player {
@@ -367,6 +400,7 @@ impl UnitAuras {
             periodic,
             positive: s.is_positive_effect(i, data.spells),
             spell_mod: None,
+            tick_timer: periodic,
         }
     }
 
@@ -435,6 +469,28 @@ impl UnitAuras {
         if !h.is_empty() {
             self.add_holder(data, h);
         }
+    }
+
+    /** @brief `EffectApplyAura` from another unit's cast: one holder with the aura effects that target this
+     * unit (not the caster's own), amounts computed by the caster (`amounts`, None keeps the own value).
+     * Returns false when the stacking rules refused it. */
+    pub fn add_from_caster(&mut self, data: &AuraData, spell: u32, caster: u64, amounts: [Option<i32>; MAX_EFFECT_INDEX]) -> bool {
+        let Some(s) = data.spells.get(spell) else { return false };
+        let mut h = self.new_holder(data, s, caster, 0, caster == self.guid);
+        for i in 0..MAX_EFFECT_INDEX {
+            if !is_effect_applies_aura(s.effect[i]) || s.effect_apply_aura_name[i] == 0 || s.effect_implicit_target_a[i] == 1 {
+                continue;
+            }
+            let mut a = self.new_aura(data, s, i, h.stack, None);
+            if let Some(v) = amounts[i] {
+                a.amount = v;
+            }
+            h.auras[i] = Some(a);
+        }
+        if h.is_empty() {
+            return false;
+        }
+        self.add_holder(data, h)
     }
 
     /** @brief `Unit::AddAura(spellId, 0, self)`: a holder with every aura effect, no cast checks. */
@@ -639,6 +695,7 @@ impl UnitAuras {
                 periodic: s.effect_amplitude[i] as i32,
                 positive: s.is_positive_effect(i, data.spells),
                 spell_mod: None,
+                tick_timer: periodic[i] as i32,
             };
             if damage[i] != 0 {
                 a.amount = damage[i];

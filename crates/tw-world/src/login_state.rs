@@ -574,6 +574,9 @@ pub fn sync_auras(game: &tw_game::data::GameData, auras: &mut UnitAuras, stats: 
     }
     apply_aura_fields(fields, auras);
     fields.set(tw_proto::update_fields::unit::UNIT_FIELD_AURASTATE, auras.aura_state);
+    // SetShapeshiftForm: the client reads the active stance/form from byte 2.
+    let b1 = fields.get(tw_proto::update_fields::unit::UNIT_FIELD_BYTES_1);
+    fields.set(tw_proto::update_fields::unit::UNIT_FIELD_BYTES_1, (b1 & !0x00FF_0000) | ((auras.form & 0xFF) << 16));
 }
 
 /** @brief Aura update fields: spell per slot, flags, levels, applications. */

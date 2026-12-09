@@ -244,6 +244,23 @@ impl World {
             if r != SPELL_CAST_OK {
                 return r;
             }
+            // HasMorePowerfulSpellActive (POWERFUL_CHAIN groups), widened to higher ranks of the same chain
+            // on self: deliberate deviation from C++ (which takes the mana and drops the aura), as on retail 1.12.
+            if (t.unit == 0 || t.unit == p.guid) && self_aura_only(s) && s.is_positive_spell(&self.game.spells) {
+                let rules = &self.game.rules;
+                let maps = &self.game.maps;
+                let bounced = p.auras.holders.iter().any(|h| {
+                    self.game.spells.get(h.spell).is_some_and(|o| {
+                        let chain = tw_game::spell_rules::is_rank_spell_due_to_spell(maps, s, o)
+                            && tw_game::spell_rules::compare_aura_ranks(s, o) < 0;
+                        let group = rules.group_stack_rule(maps, o.id, s.id);
+                        chain || (group.0 == tw_game::spell_rules::StackRule::PowerfulChain && rules.is_more_powerful(o.id, s.id, group.1))
+                    })
+                });
+                if bounced {
+                    return SPELL_FAILED_AURA_BOUNCED;
+                }
+            }
         }
         let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return SPELL_FAILED_ERROR };
         if s.caster_aura_state != 0 && p.auras.aura_state & (1 << (s.caster_aura_state - 1)) == 0 {
@@ -415,6 +432,9 @@ impl World {
         if s.power_type < 5 && c.power_cost > 0 {
             let i = UNIT_FIELD_POWER1 + s.power_type as u16;
             p.fields.set(i, p.fields.get(i).saturating_sub(c.power_cost));
+            if s.power_type == 0 {
+                p.regen.last_mana_use = super::auras::LAST_MANA_USE_MS;
+            }
         } else if s.power_type == cast::POWER_HEALTH && c.power_cost > 0 {
             p.fields.set(UNIT_FIELD_HEALTH, p.fields.get(UNIT_FIELD_HEALTH).saturating_sub(c.power_cost));
         }
@@ -423,21 +443,39 @@ impl World {
         if let Some(session) = self.sessions.get_mut(&account) {
             session.outbox.push(Packet::new(op::SMSG_CAST_RESULT, cast::cast_result(s.id, SPELL_CAST_OK)));
         }
-        let p = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()).expect("player");
         let mut out = Vec::new();
-        let hits: Vec<u64> = if c.targets.unit != 0 { vec![c.targets.unit] } else { Vec::new() };
-        let go = Packet::new(op::SMSG_SPELL_GO, cast::spell_go(guid, s.id, CAST_FLAG_UNKNOWN9, &hits, &[], &c.targets));
+        // FillTargetMap -> AddUnitTarget: a creature target of a damage spell gets its crit and hit rolls.
+        let creature_target = c.targets.unit != 0 && c.targets.unit != guid && super::spell::deals_school_damage(&s, &self.game.spells);
+        let rolled = if creature_target { self.roll_spell_target(account, &s, c.targets.unit) } else { None };
+        let (mut hits, mut misses): (Vec<u64>, Vec<(u64, u8)>) = (Vec::new(), Vec::new());
+        match rolled {
+            Some((_, miss)) if miss != 0 => misses.push((c.targets.unit, miss)),
+            _ if c.targets.unit != 0 => hits.push(c.targets.unit),
+            _ => {}
+        }
+        let go = Packet::new(op::SMSG_SPELL_GO, cast::spell_go(guid, s.id, CAST_FLAG_UNKNOWN9, &hits, &misses, &c.targets));
+        let game = &self.game;
+        let p = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()).expect("player");
         let mut aura_packets = Vec::new();
         if self_aura_only(&s) {
             let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
             p.auras.cast_self(&ad, s.id, 0);
             tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
             aura_packets = p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect();
-        } else if p.casting.reported.insert(s.id) {
-            eprintln!("mangosd-rs: spell {} ({}) cast; its effects {:?} wait for slice S4", s.id, s.name, s.effect);
+        } else if rolled.is_none()
+            && !s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_HEAL)
+            && p.casting.reported.insert(s.id)
+        {
+            eprintln!("mangosd-rs: spell {} ({}) cast; its effects {:?} are not ported yet", s.id, s.name, s.effect);
         }
         self.send_to_viewers(guid, &go);
         out.extend(aura_packets);
+        if let Some((crit, miss)) = rolled {
+            self.launch_spell_hit(account, &s, c.targets.unit, crit, miss);
+        }
+        if s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_HEAL) && (c.targets.unit == 0 || c.targets.unit == guid) {
+            self.self_heal(account, &s);
+        }
         out
     }
 }

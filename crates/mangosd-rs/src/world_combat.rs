@@ -69,6 +69,8 @@ impl FieldStore for FsMut<'_> {
 
 const POWER_RAGE: u32 = 1;
 const SKILL_DEFENSE: u32 = 95;
+/** @brief Dazed (`SPELL_DAZE`), cast by a creature hitting from behind. */
+const DAZED: u32 = 1604;
 /** @brief `EQUIPMENT_SLOT_END`. */
 const EQUIPMENT_SLOT_END: u32 = 19;
 /** @brief Skill slots in the player fields (`PLAYER_MAX_SKILLS`), three words each. */
@@ -557,7 +559,7 @@ impl World {
     }
 
     /** @brief The player combatant snapshot. */
-    fn player_combatant(game: &tw_game::data::GameData, p: &InWorld) -> Combatant {
+    pub(super) fn player_combatant(game: &tw_game::data::GameData, p: &InWorld) -> Combatant {
         let f = &p.fields;
         let fs = Fs(f);
         let stats = &p.stats;
@@ -611,7 +613,7 @@ impl World {
      * @brief The creature combatant snapshot against an opponent of `target_level`: skills are
      * `GetLevelForTarget` x 5 (world bosses: target level + `WorldBossLevelDiff`).
      */
-    fn creature_combatant(&self, index: usize, target_level: u32) -> Option<Combatant> {
+    pub(super) fn creature_combatant(&self, index: usize, target_level: u32) -> Option<Combatant> {
         let b = self.creatures.unit(index)?;
         let f = &b.fields;
         let level = f.get(UNIT_FIELD_LEVEL);
@@ -873,7 +875,9 @@ impl World {
             if r.damage != 0 && from_behind {
                 let defense = self.player_mut(account).map_or(0, |p| p.stats.skill_value(SKILL_DEFENSE));
                 let chance = tw_game::swing::daze_chance(victim.level, attacker.level * 5, defense);
-                let _dazed = roll_chance_f(&mut self.rng, chance);
+                if roll_chance_f(&mut self.rng, chance) {
+                    self.apply_creature_aura(account, attacker.guid, DAZED);
+                }
             }
             let p = self.player_mut(account).expect("player");
             let health = p.fields.get(UNIT_FIELD_HEALTH).saturating_sub(r.damage);
@@ -897,6 +901,26 @@ impl World {
             self.refresh_views();
         }
         self.flush_values(&changed_creatures);
+    }
+
+    /** @brief A creature's aura on a player (`CastSpell(victim, spell, true)` with an aura effect): fields,
+     * aura packets and, for speed auras, the new forced speeds. */
+    pub(super) fn apply_creature_aura(&mut self, account: u32, caster: u64, spell: u32) {
+        let game = &self.game;
+        let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { return };
+        let ad = tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        // Amounts come from the target's own level here; exact for fixed-value auras like Dazed.
+        if !p.auras.add_from_caster(&ad, spell, caster, [None; 3]) {
+            return;
+        }
+        tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
+        let mut out: Vec<Packet> = p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect();
+        if game.spells.get(spell).is_some_and(|s| s.has_aura(tw_game::defines::aura::SPELL_AURA_MOD_DECREASE_SPEED)) {
+            out.extend(self.send_speeds(account));
+        }
+        if let Some(s) = self.sessions.get_mut(&account) {
+            s.outbox.extend(out);
+        }
     }
 
     /** @brief `RewardRage` for a rage user: dealt (`attacker`) or taken damage, `ModifyPower` capped at max. */
@@ -984,7 +1008,7 @@ impl World {
 
     /** @brief `AttackStart` of a creature on a player: fight state, combat flag, target, SMSG_ATTACKSTART; the
      * threat area is around where the creature stands now. */
-    fn creature_attack_start(&mut self, index: usize, target: u64, now: i64) {
+    pub(super) fn creature_attack_start(&mut self, index: usize, target: u64, now: i64) {
         let ms = self.world_ms();
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         let Some(c) = self.creatures.unit_mut(index) else { return };
@@ -1128,7 +1152,7 @@ impl World {
     }
 
     /** @brief A creature died to `killer`'s blow: dead flags, combat over, kill XP. */
-    fn creature_died(&mut self, index: usize, killer: u32, now: i64) {
+    pub(super) fn creature_died(&mut self, index: usize, killer: u32, now: i64) {
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         self.stop_moving(index);
         let (level, entry) = {

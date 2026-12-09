@@ -12,6 +12,7 @@ pub mod melee;
 pub mod quest_log;
 pub mod spell;
 pub mod spell_maps;
+pub mod spell_damage;
 pub mod spell_rules;
 pub mod spellbook;
 pub mod stats;

@@ -1,0 +1,520 @@
+/*!
+ * @brief Spell hit, crit and damage formulas (spell pipeline slice S4), ported from `WorldObject` /
+ * `Unit`: `IsSpellCrit`, `SpellHitResult` with `MagicSpellHitResult` / `MagicSpellHitChance`,
+ * `GetCastTimeForBonus`, `SpellBonusWithCoeffs`, `SpellDamageBonusDone`, `SpellDamageBonusTaken`,
+ * `SpellCriticalDamageBonus` and the magic branch of `CalculateSpellDamage(SpellNonMeleeDamage*)`.
+ *
+ * Not yet: reflect, pets and totems, aura scripts, class script overrides (Shatter, shock and trap talents),
+ * melee-class spell hit results (they hit), absorbs.
+ */
+
+use crate::defines::attr_ex2::SPELL_ATTR_EX2_CANT_CRIT;
+use crate::defines::attr_ex3::{SPELL_ATTR_EX3_ALWAYS_HIT, SPELL_ATTR_EX3_IGNORE_CASTER_MODIFIERS};
+use crate::defines::aura::*;
+use crate::defines::effect::*;
+use crate::defines::spellmod::*;
+use crate::melee::{self, Combatant};
+use crate::spell::{MAX_EFFECT_INDEX, SpellEntry, SpellStore};
+use tw_common::rng::MtRand;
+
+pub const SPELL_DAMAGE_CLASS_NONE: u32 = 0;
+pub const SPELL_DAMAGE_CLASS_MAGIC: u32 = 1;
+pub const SPELL_DAMAGE_CLASS_MELEE: u32 = 2;
+pub const SPELL_DAMAGE_CLASS_RANGED: u32 = 3;
+
+pub const SPELL_MISS_NONE: u8 = 0;
+pub const SPELL_MISS_RESIST: u8 = 2;
+pub const SPELL_MISS_EVADE: u8 = 6;
+pub const SPELL_MISS_IMMUNE: u8 = 7;
+
+/** @brief `SPELL_HIT_TYPE_CRIT` in the damage log. */
+pub const SPELL_HIT_TYPE_CRIT: u32 = 0x02;
+
+const SPELL_CUSTOM_FIXED_DAMAGE: u32 = crate::defines::custom::SPELL_CUSTOM_FIXED_DAMAGE;
+use crate::defines::attr_ex4::SPELL_ATTR_EX4_IGNORE_RESISTANCES;
+
+/** @brief Caster-only inputs: spell mods of the caster (`ApplySpellMod`), class and stats. */
+pub struct CasterExtra<'a> {
+    pub class: u8,
+    pub intellect: f32,
+    pub spirit: f32,
+    /** @brief `ApplySpellMod(op, value)` of the caster on the spell. */
+    pub spell_mod: &'a dyn Fn(u32, &mut f32),
+    /** @brief `GetCastTime(nullptr)` and `GetDuration()` of the spell (bonus coefficient). */
+    pub base_cast_time: u32,
+    pub duration: i32,
+}
+
+/** @brief `SpellEntry::GetSpellSchoolMask`. */
+pub fn school_mask(s: &SpellEntry) -> u32 {
+    1 << s.school
+}
+
+/** @brief `Spells::IsEffectThatCanCrit` over the spell (`CanCrit`). */
+pub fn can_crit(s: &SpellEntry) -> bool {
+    s.effect.iter().any(|&e| {
+        matches!(
+            e,
+            SPELL_EFFECT_SCHOOL_DAMAGE
+                | SPELL_EFFECT_POWER_BURN
+                | SPELL_EFFECT_HEALTH_LEECH
+                | SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL
+                | SPELL_EFFECT_WEAPON_PERCENT_DAMAGE
+                | SPELL_EFFECT_WEAPON_DAMAGE
+                | SPELL_EFFECT_NORMALIZED_WEAPON_DMG
+                | SPELL_EFFECT_HEAL
+                | SPELL_EFFECT_HEAL_MAX_HEALTH
+        )
+    })
+}
+
+/** @brief `Player::GetSpellCritFromIntellect`. */
+pub fn spell_crit_from_intellect(class: u8, level: u32, intellect: f32) -> f32 {
+    let (base, r0, r1) = match class {
+        2 | 8 => (3.70, 14.77, 0.65),
+        5 => (2.97, 10.03, 0.82),
+        7 => (3.54, 11.51, 0.80),
+        9 => (3.18, 11.30, 0.82),
+        11 => (3.33, 12.41, 0.79),
+        _ => (0.0, 0.0, 10.0),
+    };
+    base + intellect / (r0 + r1 * level as f32)
+}
+
+/** @brief `Player::UpdateSpellCritChance` for one school (players). */
+pub fn player_spell_crit(a: &Combatant, class: u8, intellect: f32, school: u32) -> f32 {
+    if school == 0 {
+        return 0.0;
+    }
+    spell_crit_from_intellect(class, a.level, intellect)
+        + a.total(SPELL_AURA_MOD_SPELL_CRIT_CHANCE) as f32
+        + a.total_by_misc(SPELL_AURA_MOD_SPELL_CRIT_CHANCE_SCHOOL, 1 << school) as f32
+}
+
+/** @brief `Unit::IsSpellCrit` (players and creatures; creatures without player owner never crit). */
+pub fn is_spell_crit(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, s: &SpellEntry, positive: bool, rng: &mut MtRand) -> bool {
+    if !a.is_player && !a.is_pet && !a.is_totem {
+        return false;
+    }
+    if s.attributes_ex2 & SPELL_ATTR_EX2_CANT_CRIT != 0 {
+        return false;
+    }
+    let mask = school_mask(s);
+    let mut crit = match s.dmg_class {
+        SPELL_DAMAGE_CLASS_MAGIC => {
+            let mut c = if mask & 1 != 0 {
+                0.0
+            } else if let Some(x) = x {
+                player_spell_crit(a, x.class, x.intellect, s.school)
+            } else {
+                a.total_by_misc(SPELL_AURA_MOD_SPELL_CRIT_CHANCE_SCHOOL, mask) as f32
+            };
+            if !positive {
+                c += v.total_by_misc(SPELL_AURA_MOD_ATTACKER_SPELL_CRIT_CHANCE, mask) as f32;
+            }
+            c
+        }
+        SPELL_DAMAGE_CLASS_MELEE | SPELL_DAMAGE_CLASS_RANGED => {
+            if v.is_player && !v.standing {
+                return true;
+            }
+            let att = if s.dmg_class == SPELL_DAMAGE_CLASS_RANGED { melee::RANGED_ATTACK } else { melee::BASE_ATTACK };
+            melee::crit_chance(a, v, att) + a.total_by_misc(SPELL_AURA_MOD_SPELL_CRIT_CHANCE_SCHOOL, mask) as f32
+        }
+        _ => return false,
+    };
+    if let Some(x) = x {
+        (x.spell_mod)(SPELLMOD_CRITICAL_CHANCE, &mut crit);
+    }
+    let crit = crit.max(0.0);
+    f64::from(crit) > rng.rand_chance()
+}
+
+/** @brief `MagicSpellHitChance` in hundredths of a percent (100..9900). */
+pub fn magic_hit_chance(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, s: &SpellEntry, area: bool) -> i32 {
+    if s.attributes_ex3 & SPELL_ATTR_EX3_ALWAYS_HIT != 0 {
+        return 10000;
+    }
+    let mask = school_mask(s);
+    let lchance = if v.is_player { 7 } else { 11 };
+    let lft = |c: &Combatant| if c.level_for_target != 0 { c.level_for_target } else { c.level };
+    let leveldif = lft(v) as i32 - lft(a) as i32;
+    let mut hit = if leveldif < 3 { (96 - leveldif) as f32 } else { (94 - (leveldif - 2) * lchance) as f32 };
+    // Turtle: the level-based miss chance of players is capped at two in three.
+    if a.is_player && hit < 33.0 {
+        hit = 33.0;
+    }
+    if let Some(x) = x {
+        (x.spell_mod)(SPELLMOD_RESIST_MISS_CHANCE, &mut hit);
+    }
+    hit += v.total_by_misc(SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE, mask) as f32;
+    if area {
+        hit -= v.total(SPELL_AURA_MOD_AOE_AVOIDANCE) as f32;
+    }
+    if s.mechanic != 0 {
+        hit -= v.mods_by_misc_value(SPELL_AURA_MOD_MECHANIC_RESISTANCE, s.mechanic as i32) as f32;
+    }
+    hit -= v.mods_by_misc_value(SPELL_AURA_MOD_DEBUFF_RESISTANCE, s.dispel as i32) as f32;
+    // m_modSpellHitChance.
+    hit += a.total(SPELL_AURA_MOD_SPELL_HIT_CHANCE) as f32;
+    if s.is_binary {
+        hit *= 1.0 - melee::spell_resist_chance(a, v, mask);
+    }
+    ((hit * 100.0) as i32).clamp(100, 9900)
+}
+
+/** @brief `SpellHitResult` for a harmful spell on a living victim: evade, immunity, then the magic roll
+ * (melee and ranged classes always hit here). */
+pub fn spell_hit_result(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, s: &SpellEntry, area: bool, rng: &mut MtRand) -> u8 {
+    if v.evading {
+        return SPELL_MISS_EVADE;
+    }
+    if v.immune_school_mask & school_mask(s) != 0 {
+        return SPELL_MISS_IMMUNE;
+    }
+    match s.dmg_class {
+        SPELL_DAMAGE_CLASS_MAGIC => {
+            if s.attributes_ex4 & SPELL_ATTR_EX4_IGNORE_RESISTANCES != 0 {
+                return SPELL_MISS_NONE;
+            }
+            let miss = 10000 - magic_hit_chance(a, x, v, s, area);
+            if rng.irand(0, 10000) < miss { SPELL_MISS_RESIST } else { SPELL_MISS_NONE }
+        }
+        _ => SPELL_MISS_NONE,
+    }
+}
+
+/** @brief `SpellEntry::GetCastTimeForBonus` for direct damage. */
+pub fn cast_time_for_bonus(s: &SpellEntry, base_cast_time: u32, duration: i32, dot: bool) -> u32 {
+    let channeled = s.attributes_ex & (crate::defines::attr_ex::SPELL_ATTR_EX_CHANNELED_1 | crate::defines::attr_ex::SPELL_ATTR_EX_CHANNELED_2) != 0;
+    let mut t = if channeled { duration.max(0) as u32 } else { base_cast_time }.clamp(1500, 7000);
+    if dot && !channeled {
+        t = 3500;
+    }
+    let area = (0..MAX_EFFECT_INDEX).any(|i| {
+        crate::spell::is_area_effect_target(s.effect_implicit_target_a[i]) || crate::spell::is_area_effect_target(s.effect_implicit_target_b[i])
+    });
+    let (mut over_time, mut effects, mut direct) = (0i32, 0u32, false);
+    for i in 0..MAX_EFFECT_INDEX {
+        match s.effect[i] {
+            SPELL_EFFECT_SCHOOL_DAMAGE
+            | SPELL_EFFECT_POWER_DRAIN
+            | SPELL_EFFECT_HEALTH_LEECH
+            | SPELL_EFFECT_ENVIRONMENTAL_DAMAGE
+            | SPELL_EFFECT_POWER_BURN
+            | SPELL_EFFECT_HEAL => direct = true,
+            SPELL_EFFECT_APPLY_AURA => match s.effect_apply_aura_name[i] {
+                SPELL_AURA_PERIODIC_DAMAGE | SPELL_AURA_PERIODIC_HEAL | SPELL_AURA_PERIODIC_LEECH => {
+                    if duration != 0 {
+                        over_time = duration;
+                    }
+                }
+                SPELL_AURA_DUMMY | SPELL_AURA_MOD_DECREASE_SPEED => effects += 1,
+                SPELL_AURA_MOD_CONFUSE | SPELL_AURA_MOD_STUN | SPELL_AURA_MOD_ROOT => effects += 2,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    if over_time > 0 && t > 0 && direct {
+        let original = base_cast_time.clamp(1500, 7000);
+        let pt = (over_time as f32 / 15000.0) / ((over_time as f32 / 15000.0) + (original as f32 / 3500.0));
+        t = if dot {
+            (t as f32 * pt) as u32
+        } else if pt < 1.0 {
+            (t as f32 * (1.0 - pt)) as u32
+        } else {
+            0
+        };
+    }
+    if area {
+        t /= 2;
+    }
+    if (0..MAX_EFFECT_INDEX).any(|j| {
+        s.effect[j] == SPELL_EFFECT_HEALTH_LEECH
+            || (s.effect[j] == SPELL_EFFECT_APPLY_AURA && s.effect_apply_aura_name[j] == SPELL_AURA_PERIODIC_LEECH)
+    }) {
+        t /= 2;
+    }
+    for _ in 0..effects {
+        t = (t as f32 * 0.95) as u32;
+    }
+    t
+}
+
+/** @brief `SpellBonusWithCoeffs` for direct damage (no attack power coefficients). */
+fn bonus_with_coeffs(s: &SpellEntry, eff: usize, total: i32, benefit: i32, x: Option<&CasterExtra>, dot: bool) -> i32 {
+    if benefit == 0 {
+        return total;
+    }
+    let table = s.effect_bonus_coefficient[eff];
+    let mut coeff = if table >= 0.0 {
+        table
+    } else {
+        // CalculateDefaultCoefficient.
+        let (cast, duration) = x.map_or((0, 0), |x| (x.base_cast_time, x.duration));
+        let mut dot_factor = 1.0f32;
+        if dot {
+            let channeled = s.attributes_ex
+                & (crate::defines::attr_ex::SPELL_ATTR_EX_CHANNELED_1 | crate::defines::attr_ex::SPELL_ATTR_EX_CHANNELED_2)
+                != 0;
+            if !channeled {
+                dot_factor = duration as f32 / 15000.0;
+            }
+            let ticks = aura_max_ticks(s, duration);
+            if ticks != 0 {
+                dot_factor /= ticks as f32;
+            }
+        }
+        cast_time_for_bonus(s, cast, duration, dot) as f32 / 3500.0 * dot_factor
+    };
+    let penalty = if table >= 0.0 || s.spell_level == 0 || s.spell_level > 20 {
+        1.0
+    } else {
+        1.0 - (20.0 - s.spell_level as f32) * 0.0375
+    };
+    if let Some(x) = x {
+        coeff *= 100.0;
+        (x.spell_mod)(SPELLMOD_SPELL_BONUS_DAMAGE, &mut coeff);
+        coeff /= 100.0;
+    }
+    total + (benefit as f32 * coeff * penalty) as i32
+}
+
+/** @brief `SpellEntry::GetAuraMaxTicks`: duration / amplitude of the first periodic effect. */
+pub fn aura_max_ticks(s: &SpellEntry, duration: i32) -> u32 {
+    if duration <= 0 {
+        return 0;
+    }
+    for i in 0..MAX_EFFECT_INDEX {
+        if s.effect[i] == SPELL_EFFECT_APPLY_AURA && s.effect_amplitude[i] != 0 {
+            return (duration as u32) / s.effect_amplitude[i];
+        }
+    }
+    6
+}
+
+/** @brief `SpellDamageBonusDone` (SPELL_DIRECT_DAMAGE, or DOT) of a unit caster. `rank_mod`: creature spell
+ * damage mod by rank (`_GetSpellDamageMod`), 1 for players. */
+#[allow(clippy::too_many_arguments)]
+pub fn bonus_done(
+    a: &Combatant,
+    x: Option<&CasterExtra>,
+    v: &Combatant,
+    s: &SpellEntry,
+    store: &SpellStore,
+    eff: usize,
+    damage: u32,
+    rank_mod: f32,
+    dot: bool,
+) -> u32 {
+    if s.custom & SPELL_CUSTOM_FIXED_DAMAGE != 0 || s.attributes_ex3 & SPELL_ATTR_EX3_IGNORE_CASTER_MODIFIERS != 0 {
+        return damage;
+    }
+    let mask = school_mask(s);
+    let generic = |id: u32| store.get(id).is_some_and(|o| o.equipped_item_class == -1 && o.equipped_item_inventory_type_mask == 0);
+    let wand = s.equipped_item_class == 2 && s.equipped_item_sub_class_mask & (1 << 19) != 0;
+    let mut mod_ = rank_mod;
+    for m in a.mods_of(SPELL_AURA_MOD_DAMAGE_PERCENT_DONE) {
+        if m.misc as u32 & mask != 0 && generic(m.spell) && !wand {
+            mod_ *= (m.amount as f32 + 100.0) / 100.0;
+        }
+    }
+    let type_mask = v.creature_type_mask();
+    mod_ *= a.multiplier_by_misc(SPELL_AURA_MOD_DAMAGE_DONE_VERSUS, type_mask);
+    let total = a.total_by_misc(SPELL_AURA_MOD_DAMAGE_DONE_CREATURE, type_mask);
+    // SpellBaseDamageBonusDone.
+    let mut benefit: i32 = a
+        .mods_of(SPELL_AURA_MOD_DAMAGE_DONE)
+        .filter(|m| m.misc as u32 & mask != 0 && generic(m.spell))
+        .map(|m| m.amount)
+        .sum();
+    if let Some(x) = x {
+        for m in a.mods_of(SPELL_AURA_MOD_SPELL_DAMAGE_OF_INTELLECT_PERCENT) {
+            if m.misc as u32 & mask != 0 {
+                benefit += (x.intellect * m.amount as f32 / 100.0) as i32;
+            }
+        }
+        for m in a.mods_of(SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT) {
+            if m.misc as u32 & mask != 0 {
+                benefit += (x.spirit * m.amount as f32 / 100.0) as i32;
+            }
+        }
+    }
+    benefit += a.total_by_misc(SPELL_AURA_MOD_FLAT_SPELL_DAMAGE_VERSUS, type_mask);
+    let total = bonus_with_coeffs(s, eff, total, benefit, x, dot);
+    let mut tmp = (damage as i32 + total) as f32 * mod_;
+    if let Some(x) = x {
+        (x.spell_mod)(if dot { SPELLMOD_DOT } else { SPELLMOD_DAMAGE }, &mut tmp);
+    }
+    if tmp > 0.0 { tmp as u32 } else { 0 }
+}
+
+/** @brief `SpellDamageBonusTaken` (SPELL_DIRECT_DAMAGE). */
+pub fn bonus_taken(a_extra: Option<&CasterExtra>, v: &Combatant, s: &SpellEntry, eff: usize, damage: u32, area: bool, dot: bool) -> u32 {
+    let mask = school_mask(s);
+    let mut mod_ = v.multiplier_by_misc(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, mask);
+    if area {
+        mod_ *= v.multiplier(SPELL_AURA_MOD_AOE_DAMAGE_PERCENT_TAKEN);
+    }
+    if dot {
+        mod_ *= v.multiplier(SPELL_AURA_MOD_PERIODIC_DAMAGE_PERCENT_TAKEN);
+    }
+    let flat = v.total_by_misc(SPELL_AURA_MOD_DAMAGE_TAKEN, mask);
+    let mut flat = bonus_with_coeffs(s, eff, 0, flat, a_extra, dot) as f32;
+    if flat < 0.0 && -flat > (damage / 2) as f32 {
+        flat = -((damage / 2) as f32);
+    }
+    let tmp = (damage as f32 + flat) * mod_;
+    if tmp > 0.0 { tmp.round() as u32 } else { 0 }
+}
+
+/** @brief `SpellCriticalDamageBonus`. */
+pub fn crit_bonus(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, s: &SpellEntry, damage: u32) -> u32 {
+    let mut bonus = match s.dmg_class {
+        SPELL_DAMAGE_CLASS_MELEE | SPELL_DAMAGE_CLASS_RANGED => damage as i32,
+        _ => (damage / 2) as i32,
+    };
+    if let Some(x) = x {
+        let mut b = bonus as f32;
+        (x.spell_mod)(SPELLMOD_CRIT_DAMAGE_BONUS, &mut b);
+        bonus = b as i32;
+    }
+    let m = a.multiplier_by_misc(SPELL_AURA_MOD_CRIT_PERCENT_VERSUS, v.creature_type_mask())
+        * v.multiplier(SPELL_AURA_MOD_CRIT_DAMAGE_BONUS_TAKEN);
+    ((damage as i32 + bonus) as f32 * m) as u32
+}
+
+/** @brief Magic branch of `CalculateSpellDamage(SpellNonMeleeDamage*)`: done, taken, crit; then armor for
+ * physical schools. Returns (damage, hit info). */
+#[allow(clippy::too_many_arguments)]
+pub fn calculate(
+    a: &Combatant,
+    x: Option<&CasterExtra>,
+    v: &Combatant,
+    s: &SpellEntry,
+    store: &SpellStore,
+    eff: usize,
+    damage: i32,
+    crit: bool,
+    rank_mod: f32,
+    area: bool,
+) -> (u32, u32) {
+    if damage < 0 {
+        return (0, 0);
+    }
+    let mut d = bonus_done(a, x, v, s, store, eff, damage as u32, rank_mod, false);
+    d = bonus_taken(x, v, s, eff, d, area, false);
+    let mut hit_info = 0;
+    if crit && s.attributes_ex3 & SPELL_ATTR_EX3_IGNORE_CASTER_MODIFIERS == 0 {
+        hit_info |= SPELL_HIT_TYPE_CRIT;
+        d = crit_bonus(a, x, v, s, d);
+    }
+    if d > 0 && school_mask(s) & 1 != 0 {
+        d = melee::armor_reduced(a, v, d);
+    }
+    (d, hit_info)
+}
+
+/** @brief `SpellHealingBonusDone` (HEAL) of a player caster (class script overrides not yet). */
+pub fn heal_done(a: &Combatant, x: Option<&CasterExtra>, s: &SpellEntry, eff: usize, heal: i32) -> u32 {
+    if s.custom & SPELL_CUSTOM_FIXED_DAMAGE != 0 || s.attributes_ex3 & SPELL_ATTR_EX3_IGNORE_CASTER_MODIFIERS != 0 {
+        return heal.max(0) as u32;
+    }
+    let mask = school_mask(s);
+    let mod_ = a.multiplier(SPELL_AURA_MOD_HEALING_DONE_PERCENT);
+    let benefit = a.total_by_misc(SPELL_AURA_MOD_HEALING_DONE, mask);
+    let total = bonus_with_coeffs(s, eff, 0, benefit, x, false);
+    let mut h = (heal + total) as f32 * mod_;
+    if let Some(x) = x {
+        (x.spell_mod)(SPELLMOD_DAMAGE, &mut h);
+    }
+    if h > 0.0 { h as u32 } else { 0 }
+}
+
+/** @brief `SpellHealingBonusTaken` (HEAL). */
+pub fn heal_taken(x: Option<&CasterExtra>, v: &Combatant, s: &SpellEntry, eff: usize, heal: u32) -> u32 {
+    let mut m = 1.0f32;
+    let pct = v.mods_of(SPELL_AURA_MOD_HEALING_PCT).map(|a| a.amount);
+    let (lo, hi) = pct.fold((0, 0), |(lo, hi), a| (lo.min(a), hi.max(a)));
+    if lo != 0 {
+        m *= (100.0 + lo as f32) / 100.0;
+    }
+    if hi != 0 {
+        m *= (100.0 + hi as f32) / 100.0;
+    }
+    if s.dmg_class == SPELL_DAMAGE_CLASS_NONE {
+        return (heal as f32 * m).max(0.0) as u32;
+    }
+    let flat = v.total_by_misc(SPELL_AURA_MOD_HEALING, school_mask(s));
+    let mut flat = bonus_with_coeffs(s, eff, 0, flat, x, false) as f32;
+    if flat < 0.0 && -flat > (heal / 2) as f32 {
+        flat = -((heal / 2) as f32);
+    }
+    let h = (heal as f32 + flat) * m;
+    if h < 0.0 { 0 } else { h.round() as u32 }
+}
+
+/** @brief `SpellCriticalHealingBonus`: +50% (melee and ranged classes +100%). */
+pub fn heal_crit_bonus(s: &SpellEntry, heal: u32) -> u32 {
+    match s.dmg_class {
+        SPELL_DAMAGE_CLASS_MELEE | SPELL_DAMAGE_CLASS_RANGED => heal * 2,
+        _ => heal + heal / 2,
+    }
+}
+
+/** @brief SMSG_SPELLHEALLOG body. */
+pub fn heal_log(target: u64, caster: u64, spell: u32, amount: u32, crit: bool) -> Vec<u8> {
+    let mut b = Vec::with_capacity(24);
+    pack_guid(&mut b, target);
+    pack_guid(&mut b, caster);
+    b.extend_from_slice(&spell.to_le_bytes());
+    b.extend_from_slice(&amount.to_le_bytes());
+    b.push(u8::from(crit));
+    b
+}
+
+/** @brief SMSG_PERIODICAURALOG body for periodic damage. */
+#[allow(clippy::too_many_arguments)]
+pub fn periodic_damage_log(target: u64, caster: u64, spell: u32, aura: u32, damage: u32, school: u32, absorb: u32, resist: i32) -> Vec<u8> {
+    let mut b = Vec::with_capacity(40);
+    pack_guid(&mut b, target);
+    pack_guid(&mut b, caster);
+    for v in [spell, 1, aura, damage, school, absorb] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&resist.to_le_bytes());
+    b
+}
+
+/** @brief SMSG_SPELLNONMELEEDAMAGELOG body. `damage` is what the victim lost. */
+#[allow(clippy::too_many_arguments)]
+pub fn damage_log(target: u64, caster: u64, spell: u32, damage: u32, school: u8, absorb: u32, resist: i32, hit_info: u32) -> Vec<u8> {
+    let mut b = Vec::with_capacity(40);
+    pack_guid(&mut b, target);
+    pack_guid(&mut b, caster);
+    b.extend_from_slice(&spell.to_le_bytes());
+    b.extend_from_slice(&damage.to_le_bytes());
+    b.push(school);
+    b.extend_from_slice(&absorb.to_le_bytes());
+    b.extend_from_slice(&resist.to_le_bytes());
+    b.push(0); // periodic log
+    b.push(0);
+    b.extend_from_slice(&0u32.to_le_bytes()); // blocked
+    b.extend_from_slice(&hit_info.to_le_bytes());
+    b.push(0);
+    b
+}
+
+/** @brief Packed GUID: mask byte, then the non-zero bytes. */
+pub fn pack_guid(out: &mut Vec<u8>, guid: u64) {
+    let at = out.len();
+    out.push(0);
+    for i in 0..8 {
+        let byte = (guid >> (8 * i)) as u8;
+        if byte != 0 {
+            out[at] |= 1 << i;
+            out.push(byte);
+        }
+    }
+}

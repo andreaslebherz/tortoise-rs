@@ -36,6 +36,12 @@ mod loot;
 mod death;
 #[path = "world_cast.rs"]
 mod cast;
+#[path = "world_auras.rs"]
+mod auras;
+#[path = "world_spell.rs"]
+mod spell;
+#[path = "world_items.rs"]
+mod items;
 pub use loot::CorpseDecay;
 
 /** @brief Length of one world tick. */
@@ -80,6 +86,12 @@ struct InWorld {
     book: tw_game::spellbook::SpellBook,
     /** @brief Current cast, cooldowns, global cooldowns. */
     casting: cast::Casting,
+    /** @brief Regen tick, health carry, five-second rule. */
+    regen: auras::Regen,
+    /** @brief Items by slot, as loaded and changed since. */
+    inventory: tw_game::inventory::Inventory,
+    /** @brief The client's item objects (fields per item). */
+    items: items::ItemObjects,
 }
 
 /** @brief One authenticated client. */
@@ -91,6 +103,16 @@ struct Session {
     player: Option<InWorld>,
     /** @brief Account tutorial flags, loaded at login, written when one changes. */
     tutorials: [u32; 8],
+}
+
+/** @brief The highest item low GUID in the character database. */
+fn max_item_guid(chars: &Pool) -> u32 {
+    use tw_db::mysql::prelude::Queryable;
+    chars
+        .get_conn()
+        .ok()
+        .and_then(|mut c| c.query_first::<Option<u32>, _>("SELECT MAX(guid) FROM item_instance").ok().flatten().flatten())
+        .unwrap_or(0)
 }
 
 /** @brief World state and the data the handlers need. */
@@ -136,6 +158,10 @@ pub struct World {
     world_db: Pool,
     /** @brief Creatures whose fields changed outside the combat pass (flushed with it). */
     pending_values: BTreeSet<usize>,
+    /** @brief Spells on their way to their targets. */
+    pending_hits: Vec<spell::PendingHit>,
+    /** @brief Last item low GUID handed out (`GenerateItemLowGuid`). */
+    next_item_guid: u32,
     /** @brief Chat channels by name. */
     channels: BTreeMap<String, Channel>,
 }
@@ -175,11 +201,17 @@ pub struct CombatRates {
     /** @brief `SkillGain.Weapon` / `SkillGain.Defense` points per gain. */
     pub skill_gain_weapon: u32,
     pub skill_gain_defense: u32,
+    /** @brief `Rate.Health`, `Rate.Mana`, `Rate.Rage.Loss`, `Rate.Energy`. */
+    pub health: f32,
+    pub mana: f32,
+    pub rage_loss: f32,
+    pub energy: f32,
 }
 
 impl World {
     /** @brief A world with no sessions yet. */
     pub fn new(setup: Setup) -> Self {
+        let next_item_guid = max_item_guid(&setup.chars);
         Self {
             chars: setup.chars,
             enum_data: setup.enum_data,
@@ -203,6 +235,8 @@ impl World {
             world_boss_level_diff: setup.world_boss_level_diff,
             combat_rates: setup.combat_rates,
             pending_values: BTreeSet::new(),
+            pending_hits: Vec::new(),
+            next_item_guid,
             corpse_counter: 0,
             faction_templates: combat::load_faction_templates(&setup.world_db),
             ghost_run_speed: setup.ghost_run_speed,
@@ -307,6 +341,9 @@ impl World {
             }
         }
         self.update_casts();
+        self.update_spell_hits();
+        self.update_auras();
+        self.update_creature_auras();
         self.update_aggro();
         self.update_combat();
         self.update_death();
@@ -386,8 +423,10 @@ impl World {
                 self.loot_open(account, guid)
             }
             op::CMSG_LOOT_MONEY if in_world => self.loot_money(account),
+            op::CMSG_AUTOSTORE_LOOT_ITEM if in_world => self.autostore_loot_item(account, &packet.body),
             op::CMSG_CAST_SPELL if in_world => self.cast_spell_handler(account, &packet.body),
             op::CMSG_CANCEL_CAST if in_world => self.cancel_cast_handler(account, &packet.body),
+            op::CMSG_CANCEL_AURA if in_world => self.cancel_aura_handler(account, &packet.body),
             op::CMSG_LOOT_RELEASE if in_world => self.loot_release(account),
             op::CMSG_LOGOUT_REQUEST if in_world => {
                 // Solo server: always the instant logout C++ grants in inns and cities.
@@ -592,7 +631,15 @@ impl World {
         ]);
         let pos = [row.pos[0], row.pos[1], row.pos[2], row.orientation];
         let ms = self.started.elapsed().as_millis() as u32;
-        out.push(player::self_create_packet(guid, &fields, pos, ms));
+        // The owner's items come in the same update, ahead of the player.
+        let (item_objects, item_blocks) = items::login_items(&loaded.inventory, guid, &self.items);
+        let mut data = UpdateData::default();
+        for b in item_blocks {
+            data.add_block(b);
+        }
+        let movement = MovementInfo { time: ms, pos, ..MovementInfo::default() };
+        data.add_block(player::create_block(guid, &fields, &movement, true, false));
+        out.push(data.packet(false));
         // SendInitialPacketsAfterAddToMap: the triggered LOGINEFFECT cast (836) on self.
         let self_target = tw_game::cast::CastTargets {
             mask: tw_game::defines::target_flag::TARGET_FLAG_UNIT,
@@ -628,6 +675,9 @@ impl World {
             death: death::Death { equipment, expire: death_expire, ..Default::default() },
             book: loaded.book,
             casting: cast::Casting::default(),
+            regen: auras::Regen::default(),
+            inventory: loaded.inventory,
+            items: item_objects,
         });
         Ok(out)
     }

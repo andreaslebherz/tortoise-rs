@@ -418,7 +418,7 @@ impl LootTables {
     }
 
     /** @brief `LootItem::AllowedForPlayer`. */
-    fn allowed_for_player(&self, i: &LootItem, looter: &dyn Looter, items: &ItemData) -> bool {
+    pub fn allowed_for_player(&self, i: &LootItem, looter: &dyn Looter, items: &ItemData) -> bool {
         if i.condition_id != 0 {
             match self.conditions.get(&u32::from(i.condition_id)) {
                 Some(&(CONDITION_TEAM, _)) => {}

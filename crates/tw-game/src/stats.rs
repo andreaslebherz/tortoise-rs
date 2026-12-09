@@ -795,6 +795,19 @@ impl PlayerStats {
             }
             SPELL_AURA_MOD_SHAPESHIFT => {
                 self.form = if apply { misc as u32 } else { 0 };
+                // Stances keep only the rage Tactical Mastery allows (override class scripts 831-835).
+                if apply && matches!(misc, 0x11..=0x13) {
+                    let keep = self
+                        .auras
+                        .iter()
+                        .filter(|t| t.applied && t.aura_type == SPELL_AURA_OVERRIDE_CLASS_SCRIPTS)
+                        .find_map(|t| (831..=835).contains(&t.misc).then(|| (t.misc as u32 - 830) * 50))
+                        .unwrap_or(0);
+                    let rage = f::UNIT_FIELD_POWER1 + 1;
+                    if fs.get(rage) > keep {
+                        fs.set(rage, keep);
+                    }
+                }
             }
             _ => {}
         }

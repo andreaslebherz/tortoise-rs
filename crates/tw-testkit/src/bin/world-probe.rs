@@ -253,7 +253,14 @@ fn cast_script(
     let target = creatures.iter().min_by(|a, b| d(a.1).total_cmp(&d(b.1))).copied();
     let start = std::time::Instant::now();
     for step in script.split(',') {
+        // `-<spell>` cancels that aura (CMSG_CANCEL_AURA), `w<seconds>` only listens.
+        let (cancel, step) = match step.strip_prefix('-') {
+            Some(s) => (true, s),
+            None => (false, step),
+        };
+        let wait = step.strip_prefix('w').map(|s| s.parse::<u64>().unwrap_or(4));
         let (spell, on_target) = match step.split_once('@') {
+            _ if wait.is_some() => (0, false),
             Some((s, _)) => (s.parse::<u32>().map_err(|e| e.to_string())?, true),
             None => (step.parse::<u32>().map_err(|e| e.to_string())?, false),
         };
@@ -280,17 +287,51 @@ fn cast_script(
         } else {
             body.extend_from_slice(&0u16.to_le_bytes());
         }
-        world.send(op::CMSG_CAST_SPELL, body)?;
-        println!("{:6} ms cast {spell}{}", start.elapsed().as_millis(), if on_target { " on target" } else { "" });
-        for p in world.collect(Duration::from_secs(4)) {
-            let t = start.elapsed().as_millis();
-            match p.opcode {
-                op::SMSG_SPELL_START | op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELL_FAILED_OTHER
-                | op::SMSG_SPELL_FAILURE | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_UPDATE_AURA_DURATION => {
-                    let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
-                    println!("{t:6} ms {} {hex}", tw_proto::opcodes::name(p.opcode));
+        if let Some(secs) = wait {
+            println!("{:6} ms wait {secs} s", start.elapsed().as_millis());
+        } else if cancel {
+            world.send(op::CMSG_CANCEL_AURA, spell.to_le_bytes().to_vec())?;
+            println!("{:6} ms cancel aura {spell}", start.elapsed().as_millis());
+        } else {
+            world.send(op::CMSG_CAST_SPELL, body)?;
+            println!("{:6} ms cast {spell}{}", start.elapsed().as_millis(), if on_target { " on target" } else { "" });
+        }
+        let t0 = std::time::Instant::now();
+        let window = wait.unwrap_or(4);
+        while t0.elapsed() < Duration::from_secs(window) {
+            for p in world.collect(Duration::from_millis(250)) {
+                let t = start.elapsed().as_millis();
+                match p.opcode {
+                    op::SMSG_SPELL_START | op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELL_FAILED_OTHER
+                    | op::SMSG_SPELL_FAILURE | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_UPDATE_AURA_DURATION
+                    | op::SMSG_PERIODICAURALOG | op::SMSG_SPELLHEALLOG => {
+                        let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
+                        println!("{t:6} ms {} {hex}", tw_proto::opcodes::name(p.opcode));
+                    }
+                    _ => {
+                        // Own values: form byte, powers, aura slots.
+                        let Some(data) = tw_proto::update::update_payload(&p) else { continue };
+                        let Ok(payload) = Payload::read(&data) else { continue };
+                        for b in payload.blocks {
+                            if let Block::Values { guid, values } = b
+                                && guid == character.guid
+                            {
+                                let shown: Vec<String> = values
+                                    .fields()
+                                    .filter(|&(i, _)| {
+                                        i == usize::from(unit::UNIT_FIELD_BYTES_1)
+                                            || (usize::from(unit::UNIT_FIELD_POWER1)..usize::from(unit::UNIT_FIELD_POWER1) + 5).contains(&i)
+                                            || (usize::from(unit::UNIT_FIELD_AURA)..usize::from(unit::UNIT_FIELD_AURA) + 48).contains(&i)
+                                    })
+                                    .map(|(i, v)| format!("{i:#x}={v:#x}"))
+                                    .collect();
+                                if !shown.is_empty() {
+                                    println!("{t:6} ms self {}", shown.join(" "));
+                                }
+                            }
+                        }
+                    }
                 }
-                _ => {}
             }
         }
     }
@@ -446,6 +487,7 @@ fn fight(
     // Loot the corpse after a kill: window, money, release.
     if packets.iter().any(|p| p.opcode == op::SMSG_LOG_XPGAIN) {
         world.send(op::CMSG_LOOT, target.0.to_le_bytes().to_vec())?;
+        let mut slots: Vec<u8> = Vec::new();
         for p in world.collect(Duration::from_secs(1)) {
             if p.opcode == op::SMSG_LOOT_RESPONSE {
                 let mut r = tw_proto::Reader::new(&p.body);
@@ -461,14 +503,23 @@ fn fight(
                     let (_display, _zero, prop) = (r.u32(), r.u32(), r.u32().unwrap_or(0));
                     let _ = r.u8();
                     println!("  slot {slot}: item {item} x{count} (random property {prop})");
+                    slots.push(slot);
                 }
             }
+        }
+        for slot in slots {
+            world.send(op::CMSG_AUTOSTORE_LOOT_ITEM, vec![slot])?;
         }
         world.send(op::CMSG_LOOT_MONEY, Vec::new())?;
         world.send(op::CMSG_LOOT_RELEASE, target.0.to_le_bytes().to_vec())?;
         for p in world.collect(Duration::from_secs(1)) {
-            if matches!(p.opcode, op::SMSG_LOOT_CLEAR_MONEY | op::SMSG_LOOT_RELEASE_RESPONSE) {
-                println!("got {}", tw_proto::opcodes::name(p.opcode));
+            if matches!(
+                p.opcode,
+                op::SMSG_LOOT_CLEAR_MONEY | op::SMSG_LOOT_RELEASE_RESPONSE | op::SMSG_LOOT_REMOVED | op::SMSG_ITEM_PUSH_RESULT
+                    | op::SMSG_INVENTORY_CHANGE_FAILURE
+            ) {
+                let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
+                println!("got {} {hex}", tw_proto::opcodes::name(p.opcode));
             }
         }
     }

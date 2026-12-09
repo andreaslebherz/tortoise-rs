@@ -44,6 +44,10 @@ pub struct ItemInstance {
     pub durability: u32,
     pub bag: u32,
     pub slot: u8,
+    /** @brief Spell charges per item spell (`charges` column). */
+    pub charges: [i32; 5],
+    /** @brief `text` column (ITEM_FIELD_ITEM_TEXT_ID). */
+    pub text: u32,
 }
 
 impl ItemInstance {
@@ -140,6 +144,10 @@ impl Inventory {
             for (i, t) in text.split(' ').filter(|t| !t.is_empty()).take(21).enumerate() {
                 item.enchantments[i] = t.parse::<i64>().map_or(0, |v| v as u32);
             }
+            for (i, t) in r.string(4).split(' ').filter(|t| !t.is_empty()).take(5).enumerate() {
+                item.charges[i] = t.parse::<i64>().map_or(0, |v| v as i32);
+            }
+            item.text = r.u32(10);
             if offline_secs > 15 * 60 && protos.flags(entry) & ITEM_FLAG_CONJURED != 0 {
                 continue;
             }
