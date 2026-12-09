@@ -344,7 +344,8 @@ impl World {
             self.creatures.index_of(t.unit).and_then(|i| {
                 let c = self.creatures.unit_mut(i)?;
                 let q = c.position(ms32);
-                Some(([q[0], q[1], q[2]], c.died_at.is_none(), c.fields.get(UNIT_FIELD_LEVEL), f32_field(&c.fields, UNIT_FIELD_COMBATREACH)))
+                let low = u64::from(c.fields.get(UNIT_FIELD_HEALTH)) * 5 <= u64::from(c.fields.get(UNIT_FIELD_MAXHEALTH));
+                Some(([q[0], q[1], q[2]], c.died_at.is_none(), c.fields.get(UNIT_FIELD_LEVEL), f32_field(&c.fields, UNIT_FIELD_COMBATREACH), low))
             })
         } else {
             None
@@ -352,7 +353,7 @@ impl World {
         if t.unit != 0 && !self_target && target.is_none() {
             return SPELL_FAILED_BAD_TARGETS;
         }
-        if let Some((pos, alive, level, reach)) = target {
+        if let Some((pos, alive, level, reach, health_pct20)) = target {
             // CanTargetAliveState (death-only spells are not handled yet).
             if !alive && s.attributes_ex2 & tw_game::defines::attr_ex2::SPELL_ATTR_EX2_CAN_TARGET_DEAD == 0 {
                 return SPELL_FAILED_BAD_TARGETS;
@@ -362,6 +363,10 @@ impl World {
             }
             if s.max_target_level > 0 && level > s.max_target_level {
                 return SPELL_FAILED_HIGHLEVEL;
+            }
+            // TargetAuraState of a creature: only AURA_STATE_HEALTHLESS_20_PERCENT (Execute) is known here.
+            if s.target_aura_state == 2 && !(health_pct20) {
+                return SPELL_FAILED_TARGET_AURASTATE;
             }
             if s.attributes_ex2 & tw_game::defines::attr_ex2::SPELL_ATTR_EX2_IGNORE_LOS == 0 {
                 let terrain = terrain_around(&mut self.terrain, &self.data_dir, map, &[p_pos, pos]);
@@ -575,6 +580,13 @@ impl World {
         out.extend(aura_packets);
         for (t, crit, miss) in rolls {
             self.launch_spell_hit(account, &s, t, crit, miss);
+        }
+        if s.fits_family(tw_game::defines::family::SPELLFAMILY_WARRIOR, 1u64 << tw_game::defines::class_flag::CF_WARRIOR_EXECUTE)
+            && s.effect[0] == tw_game::defines::effect::SPELL_EFFECT_DUMMY
+            && c.targets.unit != 0
+            && c.targets.unit != guid
+        {
+            self.cast_execute(account, &s, c.targets.unit);
         }
         if s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_HEAL) && (c.targets.unit == 0 || c.targets.unit == guid) {
             self.self_heal(account, &s);

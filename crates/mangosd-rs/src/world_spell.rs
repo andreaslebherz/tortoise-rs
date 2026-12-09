@@ -34,6 +34,8 @@ pub struct PendingHit {
     pub target: u64,
     pub crit: bool,
     pub miss: u8,
+    /** @brief Custom base points of effect 0 (`CastCustomSpell`). */
+    pub bp0: Option<i32>,
 }
 
 /** @brief The effect applies an aura to the unit target (not to the caster). */
@@ -152,7 +154,7 @@ impl World {
                 delay = (d / s.speed * 1000.0).floor() as u64;
             }
         }
-        let hit = PendingHit { due_ms: u64::from(self.world_ms()) + delay, account, spell: s.id, target, crit, miss };
+        let hit = PendingHit { due_ms: u64::from(self.world_ms()) + delay, account, spell: s.id, target, crit, miss, bp0: None };
         if delay == 0 {
             self.apply_spell_hit(&hit);
         } else {
@@ -245,6 +247,33 @@ impl World {
         }
     }
 
+    /** @brief Execute (`spell_warrior_execute`): effect 0 plus the rage left times the damage multiplier
+     * becomes the base points of the trigger 20647, which rolls its own hit and empties the rage bar. */
+    pub(super) fn cast_execute(&mut self, account: u32, s: &tw_game::spell::SpellEntry, target: u64) {
+        const EXECUTE_TRIGGER: u32 = 20647;
+        let Some(ts) = self.game.spells.get(EXECUTE_TRIGGER).cloned() else { return };
+        let game = &self.game;
+        let rng = &mut self.rng;
+        let Some(p) = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()) else { return };
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let damage = p.auras.effect_value_roll(&ad, s, 0, None, &mut |lo, hi| rng.irand(lo, hi));
+        let rage = p.fields.get(UNIT_FIELD_POWER1 + 1) as f32;
+        let mut extra = (rage * s.dmg_multiplier[0]) as i32;
+        p.auras.apply_spell_mod_i32(&ad, s, tw_game::defines::spellmod::SPELLMOD_EFFECT_PAST_FIRST, &mut extra);
+        let bp0 = damage + extra;
+        let Some((crit, miss)) = self.roll_spell_target(account, &ts, target) else { return };
+        if let Some(p) = self.player_mut(account) {
+            p.fields.set(UNIT_FIELD_POWER1 + 1, 0);
+        }
+        let guid = self.player_mut(account).map_or(0, |p| p.guid);
+        let (hits, misses): (Vec<u64>, Vec<(u64, u8)>) = if miss == 0 { (vec![target], vec![]) } else { (vec![], vec![(target, miss)]) };
+        let t = tw_game::cast::CastTargets { mask: tw_game::defines::target_flag::TARGET_FLAG_UNIT, unit: target, ..Default::default() };
+        let go = Packet::new(op::SMSG_SPELL_GO, tw_game::cast::spell_go(guid, EXECUTE_TRIGGER, 0, &hits, &misses, &t));
+        self.send_to_viewers(guid, &go);
+        let hit = PendingHit { due_ms: 0, account, spell: EXECUTE_TRIGGER, target, crit, miss, bp0: Some(bp0) };
+        self.apply_spell_hit(&hit);
+    }
+
     /** @brief Per tick: hits whose missiles arrived. */
     pub(super) fn update_spell_hits(&mut self) {
         let now = u64::from(self.world_ms());
@@ -306,7 +335,8 @@ impl World {
         for i in 0..3 {
             if s.effect[i] == SPELL_EFFECT_SCHOOL_DAMAGE {
                 first_eff.get_or_insert(i);
-                damage += auras.effect_value_roll(&ad, &s, i, None, &mut |lo, hi| rng.irand(lo, hi));
+                let bp = if i == 0 { h.bp0 } else { None };
+                damage += auras.effect_value_roll(&ad, &s, i, bp, &mut |lo, hi| rng.irand(lo, hi));
             } else if target_aura_effect(&s, i) {
                 let mut v_amount = auras.effect_value_roll(&ad, &s, i, None, &mut |lo, hi| rng.irand(lo, hi));
                 if s.effect_apply_aura_name[i] == SPELL_AURA_PERIODIC_DAMAGE && s.dmg_class <= sd::SPELL_DAMAGE_CLASS_MAGIC {

@@ -44,9 +44,13 @@ loot items).
 | B12 | Bloodrage | +10 rage at once, then 1 rage per second for 10 s; costs some health |
 | B13 | Battle Shout | Buff on you, attack power goes up (character pane) |
 | B14 | Abilities that miss, get dodged or parried | "Miss", "Dodge", "Parry" in combat log instead of damage |
+| B15 | Battle Stance: after the mob dodges your swing, Overpower | Usable for 4 s after the dodge, otherwise "Invalid target" |
+| B16 | Defensive Stance: Revenge after you dodge, parry or block | Usable for 4 s after it |
+| B17 | Execute a mob under 20% health | Big hit that uses all your rage; above 20%: refused |
+| B18 | Sunder Armor 5 times | Debuff stacks to 5, each cast refreshes its time |
 
-Known missing: Charge, Overpower (needs the dodge trigger), Execute, Hamstring slowing the mob, stance-specific
-procs, durability loss; items cannot be moved, equipped or deleted yet.
+Known missing: Charge, Intercept, Hamstring slowing the mob, Shield Block/Bash, stance procs, durability loss;
+items cannot be moved, equipped or deleted yet.
 
 ## C. Spell casting (Hinge 41 or Bubbleboi 60, priest)
 
