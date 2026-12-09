@@ -17,6 +17,14 @@ use tw_proto::update_fields::unit::*;
 use super::combat::f32_field;
 use super::*;
 
+/** @brief A creature's stat fields before other units' auras changed them. */
+#[derive(Clone, Debug)]
+pub struct CreatureBase {
+    resistances: [u32; 7],
+    damage: [f32; 4],
+    attack_time: [f32; 2],
+}
+
 /** @brief A spell on its way to a creature (`TargetInfo` with its `timeDelay`). */
 #[derive(Clone, Debug)]
 pub struct PendingHit {
@@ -350,6 +358,7 @@ impl World {
             first_eff.get_or_insert(s.effect.iter().position(|&e| is_weapon_effect(e)).unwrap_or(0));
             damage += bonus.max(0);
         }
+        let mut stats_changed = false;
         // AddSpellAuraHolder on the creature (DoSpellHitOnUnit), before the damage.
         if amounts.iter().any(Option::is_some)
             && let Some(c) = self.creatures.unit_mut(index)
@@ -363,8 +372,10 @@ impl World {
             creature_aura_fields(&mut c.fields, &ua);
             c.auras = Some(ua);
             self.pending_values.insert(index);
+            stats_changed = true;
         }
         let Some(first_eff) = first_eff else {
+            self.recalc_creature_stats(index);
             self.spell_aggro(index, caster, now);
             return;
         };
@@ -389,6 +400,9 @@ impl World {
             sd::damage_log(h.target, caster, s.id, dealt, s.school as u8, 0, resist, hit_info),
         );
         self.send_to_viewers(caster, &log);
+        if stats_changed {
+            self.recalc_creature_stats(index);
+        }
         // DealDamage.
         let Some(c) = self.creatures.unit_mut(index) else { return };
         let health = c.fields.get(UNIT_FIELD_HEALTH).saturating_sub(dealt);
@@ -396,18 +410,6 @@ impl World {
         self.pending_values.insert(index);
         if health == 0 {
             self.creature_died(index, h.account, now);
-            if let Some(c) = self.creatures.unit_mut(index)
-                && let Some(ua) = c.auras.as_mut()
-            {
-                let game = &self.game;
-                let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
-                ua.remove_all_on_death(&ad);
-                ua.events.clear();
-                ua.packets.clear();
-                let ua = c.auras.take().expect("auras");
-                creature_aura_fields(&mut c.fields, &ua);
-                c.auras = Some(ua);
-            }
         } else {
             self.spell_aggro(index, caster, now);
         }
@@ -458,6 +460,7 @@ impl World {
                 creature_aura_fields(&mut c.fields, &ua);
                 c.auras = Some(ua);
                 self.pending_values.insert(index);
+                self.recalc_creature_stats(index);
             }
         }
     }
@@ -504,21 +507,89 @@ impl World {
         self.pending_values.insert(index);
         if health == 0 {
             self.creature_died(index, account, now);
-            if let Some(c) = self.creatures.unit_mut(index)
-                && let Some(ua) = c.auras.as_mut()
-            {
-                let game = &self.game;
-                let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
-                ua.remove_all_on_death(&ad);
-                ua.events.clear();
-                ua.packets.clear();
-                let ua = c.auras.take().expect("auras");
-                creature_aura_fields(&mut c.fields, &ua);
-                c.auras = Some(ua);
-            }
         } else {
             self.spell_aggro(index, caster, now);
         }
+    }
+
+    /** @brief Creature stats under the auras other units put on it: armor and resistances (MOD_RESISTANCE,
+     * MOD_RESISTANCE_PCT), melee damage from attack power (MOD_ATTACK_POWER over 14 per second of swing,
+     * MOD_ATTACK_POWER_PCT is not applied), swing time (MOD_MELEE_HASTE). The unmodified values are kept while
+     * such auras exist and restored when the last one goes. */
+    pub(super) fn recalc_creature_stats(&mut self, index: usize) {
+        use tw_game::defines::aura::*;
+        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let mods: Vec<(u32, i32, i32)> = c
+            .auras
+            .as_ref()
+            .map(|ua| {
+                ua.holders
+                    .iter()
+                    .filter(|h| h.caster != guid)
+                    .flat_map(|h| h.auras.iter().flatten())
+                    .filter(|a| matches!(a.aura_type, SPELL_AURA_MOD_RESISTANCE | SPELL_AURA_MOD_RESISTANCE_PCT | SPELL_AURA_MOD_ATTACK_POWER | SPELL_AURA_MOD_MELEE_HASTE))
+                    .map(|a| (a.aura_type, a.amount, a.misc))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let f = &mut c.fields;
+        let base = self.creature_base.entry(index).or_insert_with(|| CreatureBase {
+            resistances: std::array::from_fn(|i| f.get(UNIT_FIELD_RESISTANCES + i as u16)),
+            damage: [
+                f32_field(f, UNIT_FIELD_MINDAMAGE),
+                f32_field(f, UNIT_FIELD_MAXDAMAGE),
+                f32_field(f, UNIT_FIELD_MINOFFHANDDAMAGE),
+                f32_field(f, UNIT_FIELD_MAXOFFHANDDAMAGE),
+            ],
+            attack_time: [f32_field(f, UNIT_FIELD_BASEATTACKTIME), f32_field(f, UNIT_FIELD_BASEATTACKTIME + 1)],
+        });
+        for school in 0..7u16 {
+            let bit = 1i32 << school;
+            let flat: i32 = mods.iter().filter(|m| m.0 == SPELL_AURA_MOD_RESISTANCE && m.2 & bit != 0).map(|m| m.1).sum();
+            let pct = mods
+                .iter()
+                .filter(|m| m.0 == SPELL_AURA_MOD_RESISTANCE_PCT && m.2 & bit != 0)
+                .fold(1.0f32, |acc, m| acc * (100.0 + m.1 as f32) / 100.0);
+            let v = ((base.resistances[school as usize] as i32 + flat) as f32 * pct) as i32;
+            f.set(UNIT_FIELD_RESISTANCES + school, v.max(0) as u32);
+        }
+        let haste = mods.iter().filter(|m| m.0 == SPELL_AURA_MOD_MELEE_HASTE).fold(1.0f32, |acc, m| acc * (100.0 + m.1 as f32) / 100.0);
+        let ap: i32 = mods.iter().filter(|m| m.0 == SPELL_AURA_MOD_ATTACK_POWER).map(|m| m.1).sum();
+        for (hand, time) in base.attack_time.iter().enumerate() {
+            let t = if haste > 0.0 { time / haste } else { *time };
+            f.set_f32(UNIT_FIELD_BASEATTACKTIME + hand as u16, t);
+            let extra = ap as f32 / 14.0 * (time / 1000.0);
+            let (lo, hi) = (base.damage[2 * hand], base.damage[2 * hand + 1]);
+            let (flo, fhi) = if hand == 0 {
+                (UNIT_FIELD_MINDAMAGE, UNIT_FIELD_MAXDAMAGE)
+            } else {
+                (UNIT_FIELD_MINOFFHANDDAMAGE, UNIT_FIELD_MAXOFFHANDDAMAGE)
+            };
+            if lo > 0.0 || hi > 0.0 {
+                f.set_f32(flo, (lo + extra).max(0.0));
+                f.set_f32(fhi, (hi + extra).max(0.0));
+            }
+        }
+        if mods.is_empty() {
+            self.creature_base.remove(&index);
+        }
+        self.pending_values.insert(index);
+    }
+
+    /** @brief `RemoveAllAurasOnDeath` for a creature, and its stats back to normal. */
+    pub(super) fn creature_auras_on_death(&mut self, index: usize) {
+        let game = &self.game;
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let Some(ua) = c.auras.as_mut() else { return };
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        ua.remove_all_on_death(&ad);
+        ua.events.clear();
+        ua.packets.clear();
+        let ua = c.auras.take().expect("auras");
+        creature_aura_fields(&mut c.fields, &ua);
+        c.auras = Some(ua);
+        self.recalc_creature_stats(index);
     }
 
     /** @brief A harmful spell landed or missed: the creature turns on the caster, the leash extends. */

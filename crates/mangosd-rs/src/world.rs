@@ -160,6 +160,8 @@ pub struct World {
     pending_values: BTreeSet<usize>,
     /** @brief Spells on their way to their targets. */
     pending_hits: Vec<spell::PendingHit>,
+    /** @brief Creature stats before other units' auras changed them, by spawn index. */
+    creature_base: std::collections::HashMap<usize, spell::CreatureBase>,
     /** @brief Last item low GUID handed out (`GenerateItemLowGuid`). */
     next_item_guid: u32,
     /** @brief Chat channels by name. */
@@ -237,6 +239,7 @@ impl World {
             pending_values: BTreeSet::new(),
             pending_hits: Vec::new(),
             next_item_guid,
+            creature_base: std::collections::HashMap::new(),
             corpse_counter: 0,
             faction_templates: combat::load_faction_templates(&setup.world_db),
             ghost_run_speed: setup.ghost_run_speed,

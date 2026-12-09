@@ -37,9 +37,16 @@ loot items).
 | B5 | Let a mob hit you from behind (turn away) | Sometimes "Dazed" debuff for 4 s, you run at half speed, normal speed after it ends |
 | B6 | Kill a mob, loot an item | Item lands in the backpack or a bag, "You receive loot: ..." in chat; still there after relog |
 | B7 | Out of combat, damaged | Health regenerates every 2 s (faster sitting) |
+| B8 | Queue Heroic Strike during auto attack | Button stays lit until your next swing, which becomes the strike (damage in log, rage spent); not enough rage: "Not enough rage" |
+| B9 | Rend a mob | Bleed debuff on the mob, ticks in the combat log |
+| B10 | Thunder Clap among 2-3 mobs | All mobs near you take damage and get the debuff |
+| B11 | Demoralizing Shout, Sunder Armor | Debuff on the mob; it hits you a bit softer (shout), your hits get stronger with Sunder stacks |
+| B12 | Bloodrage | +10 rage at once, then 1 rage per second for 10 s; costs some health |
+| B13 | Battle Shout | Buff on you, attack power goes up (character pane) |
+| B14 | Abilities that miss, get dodged or parried | "Miss", "Dodge", "Parry" in combat log instead of damage |
 
-Known missing: abilities (Heroic Strike, Rend, Sunder, Charge, shouts) only use rage; no durability loss; items
-cannot be moved, equipped or deleted yet.
+Known missing: Charge, Overpower (needs the dodge trigger), Execute, Hamstring slowing the mob, stance-specific
+procs, durability loss; items cannot be moved, equipped or deleted yet.
 
 ## C. Spell casting (Hinge 41 or Bubbleboi 60, priest)
 
@@ -53,9 +60,13 @@ cannot be moved, equipped or deleted yet.
 | C6 | Out of Shadowform, Flash Heal / Lesser Heal yourself | Health goes up, heal (and crit) in the combat log |
 | C7 | Cast a spell, then watch mana | No mana regen for 5 s after the cast, then it ticks every 2 s |
 | C8 | Any buff or debuff on you | It disappears when its timer reaches 0 |
+| C9 | Power Word: Fortitude on yourself, Renew on yourself | Buff appears (stamina up); Renew heals every 3 s |
+| C10 | Holy Nova / Arcane Explosion style spells near mobs | Every mob around you takes damage |
+| C11 | Log out with buffs up, log back in | Buffs still there with the time they had left |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
-procs, wands, creature spells.
+procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in
+1.12 and the C++ server: right-click Shadowform off first.
 
 ## D. Regression (anything)
 

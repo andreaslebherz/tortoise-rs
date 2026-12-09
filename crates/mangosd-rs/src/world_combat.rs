@@ -1177,6 +1177,7 @@ impl World {
             c.fields.set(UNIT_FIELD_TARGET + 1, 0);
             (c.fields.get(UNIT_FIELD_LEVEL), c.entry)
         };
+        self.creature_auras_on_death(index);
         // Unit::Kill fills the loot before the kill reward.
         self.make_corpse_loot(index, killer, now);
         let elite = self.creatures.data().template(entry).is_some_and(|t| t.rank != 0 && t.rank != 4);
