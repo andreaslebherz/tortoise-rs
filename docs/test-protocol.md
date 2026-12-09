@@ -1,8 +1,8 @@
 # Manual test protocol (real client)
 
-Checks what the Rust server can do now, on the real 1.12 client. Updated with each slice. Version: 2026-12-08
-evening (M5 step 5 done, step 7 S1 + S2, fixes from the first user test, S4 part 1, regen, runtime auras,
-loot items).
+Checks what the Rust server can do now, on the real 1.12 client. Updated with each slice. Version: 2026-12-09
+(commit 8112e8e: spell damage, DoTs, heals, regen, runtime auras, loot items, warrior abilities incl. Heroic Strike,
+Overpower, Revenge, Execute, Charge).
 
 ## Setup
 
@@ -18,7 +18,23 @@ loot items).
      "update character_skills set value=150 where guid=7 and skill=173; update character_skills set value=160 where guid=7 and skill=95"
    ```
 4. If a test character died or is a ghost: `~/tortoise-wow/rs/tools/oracle/reset_test_char.sh <guid>`
-   (Ragebot 2, Hinge 5, Lixxi 7, Bubbleboi 10; logged out).
+   (Ragebot 2, Hinge 5, Lixxi 7, Bubbleboi 10; logged out). It also moves a character, e.g. Lixxi to the fields
+   south of Goldshire (quiet, low mobs, good for Charge): `reset_test_char.sh 7 -9500 -50 57 0`.
+
+## How to test
+
+- Work through the rows you care about; you do not need all of them. Each row is one thing to do and what should
+  happen. Report per row: **OK**, or what you saw instead (combat log text or a screenshot helps).
+- Mobs that still fight a character when you log out keep fighting it when you log back in, so you may start in
+  combat. Spells that need you out of combat (Charge) are then refused: move away until the combat icon is gone.
+- Warrior abilities need the right stance: Overpower, Charge, Rend, Thunder Clap in Battle Stance; Revenge, Sunder,
+  Taunt in Defensive; Intercept and Berserker Rage in Berserker. A wrong stance gives "Must be in ... Stance".
+- Priests: Holy spells do not work in Shadowform (as in 1.12); right-click the Shadowform buff first.
+- Things listed under "Known missing" are not bugs yet; no need to report them.
+- If the server crashes or a client disconnects, note the time and what you just did; the server terminal shows
+  the last messages.
+- For odd movement (mobs in walls, rubber-banding), give character, time and place; I can watch with the probe.
+- Wishes and ideas go in a separate list at the end of your report.
 
 ## A. Login (any character)
 
