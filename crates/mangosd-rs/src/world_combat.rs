@@ -150,6 +150,12 @@ pub struct PlayerCombat {
     pub dead: bool,
     /** @brief Skills raised in combat since login, saved at logout. */
     pub skill_ups: BTreeSet<u32>,
+    /** @brief `m_comboTargetGuid` / `m_comboPoints` (warriors: the Overpower mark). */
+    pub combo_target: u64,
+    pub combo_points: u8,
+    /** @brief Reactive timers (ms left): AURA_STATE_DEFENSE (Revenge) and the Overpower mark. */
+    pub reactive_defense: i32,
+    pub reactive_overpower: i32,
 }
 
 pub(super) fn f32_field(f: &Fields, i: u16) -> f32 {
@@ -765,6 +771,10 @@ impl World {
             if tw_game::swing::proc_ex(&r) & tw_game::swing::SKILL_TRAINING_EX != 0 {
                 self.update_combat_skills(account, melee::BASE_ATTACK, false, victim.level_for_target);
             }
+            // ProcDamageAndSpell (attacker side): a dodged warrior swing marks the target for Overpower.
+            if r.outcome == melee::Outcome::Dodge && self.player_mut(account).is_some_and(|p| p.class == 1) {
+                self.add_combo_points(account, victim.guid, 1);
+            }
             // DealMeleeDamage: the creature's parry haste, then DealDamage.
             if r.outcome == melee::Outcome::Parry
                 && let Some(f) = self.creatures.unit_mut(index).and_then(|cm| cm.fight.as_mut())
@@ -870,6 +880,13 @@ impl World {
             if tw_game::swing::proc_ex(&r) & tw_game::swing::SKILL_TRAINING_EX != 0 {
                 self.update_combat_skills(account, melee::BASE_ATTACK, true, attacker.level_for_target);
             }
+            // ProcDamageAndSpell (victim side): dodge, parry or block set AURA_STATE_DEFENSE for 4 s (Revenge).
+            if matches!(r.outcome, melee::Outcome::Dodge | melee::Outcome::Parry | melee::Outcome::Block) {
+                let skip_rogue_dodge = r.outcome == melee::Outcome::Dodge && self.player_mut(account).is_some_and(|p| p.class == 4);
+                if !skip_rogue_dodge {
+                    self.set_defense_state(account);
+                }
+            }
             // DealMeleeDamage: the player's parry haste, then DealDamage (rage taken, durability).
             if r.outcome == melee::Outcome::Parry
                 && let Some(p) = self.player_mut(account)
@@ -932,6 +949,45 @@ impl World {
         if let Some(s) = self.sessions.get_mut(&account) {
             s.outbox.extend(out);
         }
+    }
+
+    /** @brief `AddComboPoints` (capped at 5) with the 4 s Overpower reactive timer for warriors. */
+    pub(super) fn add_combo_points(&mut self, account: u32, target: u64, count: u8) {
+        let Some(p) = self.player_mut(account) else { return };
+        if p.combat.combo_target == target {
+            p.combat.combo_points = (p.combat.combo_points + count).min(5);
+        } else {
+            p.combat.combo_target = target;
+            p.combat.combo_points = count.min(5);
+        }
+        p.combat.reactive_overpower = 4000;
+        p.fields.set(PLAYER_FIELD_COMBO_TARGET, target as u32);
+        p.fields.set(PLAYER_FIELD_COMBO_TARGET + 1, (target >> 32) as u32);
+        let b = p.fields.get(PLAYER_FIELD_BYTES);
+        p.fields.set(PLAYER_FIELD_BYTES, (b & !0xFF00) | (u32::from(p.combat.combo_points) << 8));
+    }
+
+    /** @brief `ClearComboPoints`: points to 0 (the target field keeps its value, as in C++). */
+    pub(super) fn clear_combo_points(&mut self, account: u32) {
+        let Some(p) = self.player_mut(account) else { return };
+        if p.combat.combo_target == 0 {
+            return;
+        }
+        p.combat.combo_points = 0;
+        let b = p.fields.get(PLAYER_FIELD_BYTES);
+        p.fields.set(PLAYER_FIELD_BYTES, b & !0xFF00);
+        p.combat.combo_target = 0;
+    }
+
+    /** @brief AURA_STATE_DEFENSE on with its 4 s reactive timer. */
+    fn set_defense_state(&mut self, account: u32) {
+        let game = &self.game;
+        let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { return };
+        let ad = tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        p.auras.modify_aura_state(&ad, 1, true);
+        p.combat.reactive_defense = 4000;
+        tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
+        p.auras.packets.clear();
     }
 
     /** @brief `RewardRage` for a rage user: dealt (`attacker`) or taken damage, `ModifyPower` capped at max. */

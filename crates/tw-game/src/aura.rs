@@ -1262,7 +1262,7 @@ fn removed_on_shape_lost(s: &SpellEntry) -> bool {
 }
 
 /** @brief `Spells::IsExplicitlySelectedUnitTarget`. */
-fn is_explicit_unit_target(t: u32) -> bool {
+pub fn is_explicit_unit_target(t: u32) -> bool {
     use crate::defines::target::*;
     matches!(
         t,

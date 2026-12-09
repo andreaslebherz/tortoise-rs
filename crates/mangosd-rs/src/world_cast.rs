@@ -323,6 +323,14 @@ impl World {
         if s.caster_aura_state != 0 && p.auras.aura_state & (1 << (s.caster_aura_state - 1)) == 0 {
             return SPELL_FAILED_CASTER_AURASTATE;
         }
+        // NeedsComboPoints with an explicit unit target: it must be the combo target (warriors: Overpower).
+        use tw_game::defines::attr_ex::{SPELL_ATTR_EX_REQ_COMBO_POINTS, SPELL_ATTR_EX_REQ_TARGET_COMBO_POINTS};
+        if s.attributes_ex & (SPELL_ATTR_EX_REQ_TARGET_COMBO_POINTS | SPELL_ATTR_EX_REQ_COMBO_POINTS) != 0
+            && tw_game::aura::is_explicit_unit_target(s.effect_implicit_target_a[0])
+            && (t.unit == 0 || t.unit != p.combat.combo_target)
+        {
+            return if p.class == 1 { SPELL_FAILED_BAD_TARGETS } else { SPELL_FAILED_NO_COMBO_POINTS };
+        }
         let p_pos = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
         let p_orientation = p.movement.pos[3];
         let p_reach = f32_field(&p.fields, UNIT_FIELD_COMBATREACH);
@@ -480,6 +488,9 @@ impl World {
         let game = &self.game;
         let p = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()).expect("player");
         p.casting.last_ok = true;
+        let combo_spell = s.attributes_ex
+            & (tw_game::defines::attr_ex::SPELL_ATTR_EX_REQ_TARGET_COMBO_POINTS | tw_game::defines::attr_ex::SPELL_ATTR_EX_REQ_COMBO_POINTS)
+            != 0;
         // SendSpellCooldown -> AddSpellAndCategoryCooldowns (seconds; the client runs its own timer).
         if s.attributes & (SPELL_ATTR_DISABLED_WHILE_ACTIVE | SPELL_ATTR_PASSIVE) == 0 {
             let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
@@ -570,6 +581,9 @@ impl World {
         }
         if s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_ENERGIZE) && (c.targets.unit == 0 || c.targets.unit == guid) {
             self.self_energize(account, &s);
+        }
+        if combo_spell {
+            self.clear_combo_points(account);
         }
         // EffectTriggerSpell on the caster: triggered self buffs (Bloodrage's rage over time).
         for i in 0..3 {

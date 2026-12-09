@@ -186,6 +186,27 @@ impl World {
             }
             let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { continue };
             p.regen.last_mana_use = p.regen.last_mana_use.saturating_sub(dt as u32);
+            // UpdateReactives: the defense state and the Overpower mark last 4 s.
+            let game = &self.game;
+            let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { continue };
+            if p.combat.reactive_defense > 0 {
+                p.combat.reactive_defense -= dt;
+                if p.combat.reactive_defense <= 0 {
+                    let ad = tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+                    p.auras.modify_aura_state(&ad, 1, false);
+                    tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
+                    p.auras.packets.clear();
+                }
+            }
+            let mut clear_combo = false;
+            if p.combat.reactive_overpower > 0 {
+                p.combat.reactive_overpower -= dt;
+                clear_combo = p.combat.reactive_overpower <= 0 && p.class == 1;
+            }
+            if clear_combo {
+                self.clear_combo_points(account);
+            }
+            let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { continue };
             if p.combat.dead || p.fields.get(UNIT_FIELD_HEALTH) == 0 {
                 p.regen.timer = 0;
                 continue;
