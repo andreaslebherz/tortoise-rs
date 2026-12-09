@@ -48,6 +48,10 @@ pub struct Cast {
 #[derive(Clone, Debug, Default)]
 pub struct Casting {
     pub current: Option<Cast>,
+    /** @brief Next-swing spell (`CURRENT_MELEE_SPELL`), cast by the next main-hand swing. */
+    pub melee: Option<Cast>,
+    /** @brief The last `finish_cast` went through (`isSuccessCast`). */
+    pub last_ok: bool,
     /** @brief `m_spellCooldowns`: spell -> (end, category end, category) in unix seconds. */
     pub cooldowns: HashMap<u32, (i64, i64, u32)>,
     /** @brief Global cooldowns: start recovery category -> end in world ms. */
@@ -75,6 +79,30 @@ fn self_aura_only(s: &tw_game::spell::SpellEntry) -> bool {
             SPELL_EFFECT_APPLY_AURA if s.effect_implicit_target_a[i] == TARGET_UNIT_CASTER => any = true,
             _ => return false,
         }
+    }
+    any
+}
+
+/** @brief A friendly buff cast on oneself (target self or none): every effect applies an aura (plain or
+ * area) on a target the caster stands for when alone (`self_effect_mask`). */
+fn self_buff(s: &tw_game::spell::SpellEntry, store: &tw_game::spell::SpellStore, target: u64, me: u64) -> bool {
+    if target != 0 && target != me {
+        return false;
+    }
+    if !s.is_positive_spell(store) {
+        return false;
+    }
+    let mask = tw_game::aura::self_effect_mask(s);
+    let mut any = false;
+    for (i, &e) in s.effect.iter().enumerate() {
+        if e == 0 {
+            continue;
+        }
+        let aura = e == SPELL_EFFECT_APPLY_AURA || tw_game::spell::is_area_aura_effect(e);
+        if !aura || mask & (1 << i) == 0 {
+            return false;
+        }
+        any = true;
     }
     any
 }
@@ -115,15 +143,39 @@ impl World {
         if self.player_mut(account).and_then(|p| p.casting.current.as_ref()).is_some_and(|c| c.spell == spell) {
             return self.cancel_cast(account);
         }
+        if let Some(p) = self.player_mut(account)
+            && p.casting.melee.as_ref().is_some_and(|c| c.spell == spell)
+        {
+            p.casting.melee = None;
+            let guid = p.guid;
+            self.send_to_viewers(guid, &interrupted(guid, spell));
+            return vec![Packet::new(op::SMSG_CAST_RESULT, cast::cast_result(spell, SPELL_FAILED_INTERRUPTED))];
+        }
         Vec::new()
     }
 
     /** @brief `Spell::prepare` for a player cast. */
     fn prepare_cast(&mut self, account: u32, spell: u32, targets: CastTargets) -> Vec<Packet> {
         let Some(s) = self.game.spells.get(spell).cloned() else { return Vec::new() };
+        let next_swing = s.attributes & (SPELL_ATTR_ON_NEXT_SWING_1 | SPELL_ATTR_ON_NEXT_SWING_2) != 0;
         let Some(p) = self.player_mut(account) else { return Vec::new() };
-        if p.casting.current.is_some() {
+        if p.casting.current.is_some() && !next_swing {
             return vec![Packet::new(op::SMSG_CAST_RESULT, cast::cast_result(spell, SPELL_FAILED_SPELL_IN_PROGRESS))];
+        }
+        if next_swing {
+            // Prepared into the melee slot (a queued one is replaced); the next main-hand swing casts it.
+            let cost = self.power_cost(account, &s);
+            let result = self.check_cast(account, &s, &targets, cost, true);
+            if result != SPELL_CAST_OK {
+                return vec![Packet::new(op::SMSG_CAST_RESULT, cast::cast_result(spell, result))];
+            }
+            let Some(p) = self.player_mut(account) else { return Vec::new() };
+            let guid = p.guid;
+            let start = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
+            let start_packet = Packet::new(op::SMSG_SPELL_START, cast::spell_start(guid, spell, CAST_FLAG_UNKNOWN2, 0, &targets));
+            p.casting.melee = Some(Cast { spell, targets, timer: 0, power_cost: cost, start });
+            self.send_to_viewers(guid, &start_packet);
+            return Vec::new();
         }
         let cost = self.power_cost(account, &s);
         let result = self.check_cast(account, &s, &targets, cost, true);
@@ -246,7 +298,10 @@ impl World {
             }
             // HasMorePowerfulSpellActive (POWERFUL_CHAIN groups), widened to higher ranks of the same chain
             // on self: deliberate deviation from C++ (which takes the mana and drops the aura), as on retail 1.12.
-            if (t.unit == 0 || t.unit == p.guid) && self_aura_only(s) && s.is_positive_spell(&self.game.spells) {
+            if (t.unit == 0 || t.unit == p.guid)
+                && (self_aura_only(s) || self_buff(s, &self.game.spells, t.unit, p.guid))
+                && s.is_positive_spell(&self.game.spells)
+            {
                 let rules = &self.game.rules;
                 let maps = &self.game.maps;
                 let bounced = p.auras.holders.iter().any(|h| {
@@ -394,13 +449,27 @@ impl World {
 
     /** @brief `Spell::cast` + `handle_immediate` for a player's prepared cast. */
     fn finish_cast(&mut self, account: u32) -> Vec<Packet> {
-        let Some(c) = self.player_mut(account).and_then(|p| p.casting.current.clone()) else { return Vec::new() };
+        let Some(c) = self.player_mut(account).and_then(|p| p.casting.current.take()) else { return Vec::new() };
+        self.finish_cast_of(account, c)
+    }
+
+    /** @brief The queued next-swing spell on the swing's target; `last_ok` tells whether it replaced the swing. */
+    pub(super) fn finish_melee_cast(&mut self, account: u32, target: u64) -> Vec<Packet> {
+        let Some(mut c) = self.player_mut(account).and_then(|p| p.casting.melee.take()) else { return Vec::new() };
+        c.targets.unit = target;
+        self.finish_cast_of(account, c)
+    }
+
+    /** @brief `Spell::cast` + `handle_immediate` of a prepared cast taken out of its slot. */
+    fn finish_cast_of(&mut self, account: u32, c: Cast) -> Vec<Packet> {
+        if let Some(p) = self.player_mut(account) {
+            p.casting.last_ok = false;
+        }
         let Some(s) = self.game.spells.get(c.spell).cloned() else { return Vec::new() };
         let cost = self.power_cost(account, &s);
         let result = self.check_cast(account, &s, &c.targets, cost, false);
         if result != SPELL_CAST_OK {
             let p = self.player_mut(account).expect("player");
-            p.casting.current = None;
             let guid = p.guid;
             self.send_to_viewers(guid, &interrupted(guid, c.spell));
             return vec![Packet::new(op::SMSG_CAST_RESULT, cast::cast_result(c.spell, result))];
@@ -408,7 +477,7 @@ impl World {
         let now = unix_now();
         let game = &self.game;
         let p = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()).expect("player");
-        p.casting.current = None;
+        p.casting.last_ok = true;
         // SendSpellCooldown -> AddSpellAndCategoryCooldowns (seconds; the client runs its own timer).
         if s.attributes & (SPELL_ATTR_DISABLED_WHILE_ACTIVE | SPELL_ATTR_PASSIVE) == 0 {
             let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
@@ -457,7 +526,7 @@ impl World {
         let game = &self.game;
         let p = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()).expect("player");
         let mut aura_packets = Vec::new();
-        if self_aura_only(&s) {
+        if self_aura_only(&s) || self_buff(&s, &game.spells, c.targets.unit, guid) {
             let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
             p.auras.cast_self(&ad, s.id, 0);
             tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);

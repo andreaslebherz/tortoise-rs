@@ -46,7 +46,7 @@ const UNIT_FLAG_IN_COMBAT: u32 = 0x0008_0000;
 const UNIT_DYNFLAG_DEAD: u32 = 0x20;
 
 /** @brief Field store view of `tw-kernel` fields. */
-struct Fs<'a>(&'a Fields);
+pub(super) struct Fs<'a>(pub(super) &'a Fields);
 
 impl FieldStore for Fs<'_> {
     fn get(&self, index: u16) -> u32 {
@@ -746,6 +746,17 @@ impl World {
                 continue;
             }
             p.combat.swing_ms = attack_time.max(100);
+            // A queued next-swing spell (Heroic Strike, Cleave) is cast instead of the swing.
+            if p.casting.melee.is_some() {
+                let out = self.finish_melee_cast(account, target);
+                let ok = self.player_mut(account).is_some_and(|p| p.casting.last_ok);
+                if let Some(s) = self.sessions.get_mut(&account) {
+                    s.outbox.extend(out);
+                }
+                if ok {
+                    continue;
+                }
+            }
             let p = self.sessions[&account].player.as_ref().expect("player");
             let attacker = Self::player_combatant(&self.game, p);
             let Some(victim) = self.creature_combatant(index, attacker.level) else { continue };

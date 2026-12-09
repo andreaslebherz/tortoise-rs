@@ -23,7 +23,11 @@ pub const SPELL_DAMAGE_CLASS_MELEE: u32 = 2;
 pub const SPELL_DAMAGE_CLASS_RANGED: u32 = 3;
 
 pub const SPELL_MISS_NONE: u8 = 0;
+pub const SPELL_MISS_MISS: u8 = 1;
 pub const SPELL_MISS_RESIST: u8 = 2;
+pub const SPELL_MISS_DODGE: u8 = 3;
+pub const SPELL_MISS_PARRY: u8 = 4;
+pub const SPELL_MISS_BLOCK: u8 = 5;
 pub const SPELL_MISS_EVADE: u8 = 6;
 pub const SPELL_MISS_IMMUNE: u8 = 7;
 
@@ -163,9 +167,17 @@ pub fn magic_hit_chance(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, s
     ((hit * 100.0) as i32).clamp(100, 9900)
 }
 
-/** @brief `SpellHitResult` for a harmful spell on a living victim: evade, immunity, then the magic roll
- * (melee and ranged classes always hit here). */
-pub fn spell_hit_result(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, s: &SpellEntry, area: bool, rng: &mut MtRand) -> u8 {
+/** @brief `SpellHitResult` for a harmful spell on a living victim: evade, immunity, then the magic or
+ * melee table. */
+pub fn spell_hit_result(
+    a: &Combatant,
+    x: Option<&CasterExtra>,
+    v: &Combatant,
+    s: &SpellEntry,
+    area: bool,
+    from_behind: bool,
+    rng: &mut MtRand,
+) -> u8 {
     if v.evading {
         return SPELL_MISS_EVADE;
     }
@@ -180,8 +192,123 @@ pub fn spell_hit_result(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, s
             let miss = 10000 - magic_hit_chance(a, x, v, s, area);
             if rng.irand(0, 10000) < miss { SPELL_MISS_RESIST } else { SPELL_MISS_NONE }
         }
+        SPELL_DAMAGE_CLASS_MELEE | SPELL_DAMAGE_CLASS_RANGED => melee_spell_hit_result(a, x, v, s, from_behind, rng),
         _ => SPELL_MISS_NONE,
     }
+}
+
+/** @brief `MeleeSpellMissChance`. */
+fn melee_spell_miss_chance(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, att: usize, skill_diff: i32) -> f32 {
+    if !v.standing {
+        return 0.0;
+    }
+    let mut miss = if v.is_player { 5.0 - skill_diff as f32 * 0.04 } else { 5.0 - skill_diff as f32 * 0.2 };
+    if !v.is_player && v.level < 10 {
+        miss *= v.level as f32 / 10.0;
+    }
+    let mut hit = 0.0f32;
+    if let Some(x) = x {
+        (x.spell_mod)(SPELLMOD_RESIST_MISS_CHANCE, &mut hit);
+    }
+    hit += a.mod_hit_chance(att);
+    hit += v.total(if att == melee::RANGED_ATTACK {
+        SPELL_AURA_MOD_ATTACKER_RANGED_HIT_CHANCE
+    } else {
+        SPELL_AURA_MOD_ATTACKER_MELEE_HIT_CHANCE
+    }) as f32;
+    (miss - hit).clamp(0.0, 60.0)
+}
+
+/** @brief `MeleeSpellHitResult`: one roll over miss, mechanic resist, dodge, parry; block for fully
+ * blockable spells. */
+pub fn melee_spell_hit_result(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, s: &SpellEntry, from_behind: bool, rng: &mut MtRand) -> u8 {
+    use crate::defines::attr::SPELL_ATTR_IMPOSSIBLE_DODGE_PARRY_BLOCK;
+    use crate::defines::attr_ex3::SPELL_ATTR_EX3_COMPLETELY_BLOCKED;
+    let att = if s.dmg_class == SPELL_DAMAGE_CLASS_RANGED { melee::RANGED_ATTACK } else { melee::BASE_ATTACK };
+    if s.fits_family(crate::defines::family::SPELLFAMILY_WARRIOR, 1u64 << crate::defines::class_flag::CF_WARRIOR_EXECUTE) && s.id != 20647 {
+        return SPELL_MISS_NONE;
+    }
+    let lft = |c: &Combatant| if c.level_for_target != 0 { c.level_for_target } else { c.level };
+    let weapon_skill = if s.range_index == 2 || s.equipped_item_class == 2 { a.weapon_skill[att] as i32 } else { (lft(a) * 5) as i32 };
+    let v_max = (lft(v) * 5) as i32;
+    let skill_diff = weapon_skill - v_max;
+    let full_diff = weapon_skill - v.defense_skill as i32;
+    let capped = (lft(a) as i32 * 5).min(weapon_skill) - v_max;
+    let roll = rng.urand(0, 9999);
+    let miss = (melee_spell_miss_chance(a, x, v, att, full_diff) * 100.0) as u32;
+    let mut tmp = if s.attributes_ex3 & SPELL_ATTR_EX3_ALWAYS_HIT != 0 { 0 } else { miss };
+    if roll < tmp {
+        return SPELL_MISS_MISS;
+    }
+    if s.mechanic != 0 {
+        tmp = (tmp as i32 + v.mods_by_misc_value(SPELL_AURA_MOD_MECHANIC_RESISTANCE, s.mechanic as i32) * 100) as u32;
+    }
+    if roll < tmp {
+        return SPELL_MISS_RESIST;
+    }
+    if s.attributes & SPELL_ATTR_IMPOSSIBLE_DODGE_PARRY_BLOCK != 0 || att == melee::RANGED_ATTACK {
+        return SPELL_MISS_NONE;
+    }
+    let mut can_dodge = true;
+    let mut can_parry = true;
+    let mut can_block = s.attributes_ex3 & SPELL_ATTR_EX3_COMPLETELY_BLOCKED != 0;
+    if from_behind {
+        if a.is_player && v.is_player {
+            can_dodge = false;
+        }
+        can_parry = false;
+        can_block = false;
+    }
+    if v.is_player {
+        can_parry &= v.can_parry;
+        can_block &= v.can_block;
+    } else {
+        can_parry &= !v.no_parry;
+        can_block &= !v.no_block;
+    }
+    if can_dodge {
+        let modifier = if v.is_player { skill_diff * 4 } else { skill_diff * 10 };
+        let mut chance = ((melee::dodge_chance(v) * 100.0) as i32 - modifier).max(0);
+        if !v.is_player && v.level < 10 {
+            chance = (chance as f32 * (v.level as f32 / 10.0)) as i32;
+        }
+        tmp += chance as u32;
+        if roll < tmp {
+            return SPELL_MISS_DODGE;
+        }
+    }
+    if can_parry {
+        let modifier = if v.is_player {
+            skill_diff * 4
+        } else if capped < -10 {
+            60 * capped
+        } else {
+            20 * capped
+        };
+        let mut chance = ((melee::parry_chance(v) * 100.0) as i32 - modifier).max(0);
+        if !v.is_player && v.level < 10 {
+            chance = (chance as f32 * (v.level as f32 / 10.0)) as i32;
+        }
+        tmp += chance as u32;
+        if roll < tmp {
+            return SPELL_MISS_PARRY;
+        }
+    }
+    if can_block {
+        // RollSpellBlockChanceOutcome.
+        let diff = a.weapon_skill[att] as i32 - v_max;
+        let mut chance = melee::block_chance(v) - if v.is_player { diff as f32 * 0.04 } else { diff as f32 * 0.1 };
+        if !v.is_player {
+            chance = chance.min(5.0);
+            if v.level < 10 {
+                chance *= v.level as f32 / 10.0;
+            }
+        }
+        if f64::from(chance) > rng.rand_chance() {
+            return SPELL_MISS_BLOCK;
+        }
+    }
+    SPELL_MISS_NONE
 }
 
 /** @brief `SpellEntry::GetCastTimeForBonus` for direct damage. */
@@ -385,8 +512,8 @@ pub fn crit_bonus(a: &Combatant, x: Option<&CasterExtra>, v: &Combatant, s: &Spe
     ((damage as i32 + bonus) as f32 * m) as u32
 }
 
-/** @brief Magic branch of `CalculateSpellDamage(SpellNonMeleeDamage*)`: done, taken, crit; then armor for
- * physical schools. Returns (damage, hit info). */
+/** @brief `CalculateSpellDamage(SpellNonMeleeDamage*)`: done, taken (melee or spell bonuses by damage class),
+ * crit; then armor for physical schools. Returns (damage, hit info). */
 #[allow(clippy::too_many_arguments)]
 pub fn calculate(
     a: &Combatant,
@@ -403,8 +530,15 @@ pub fn calculate(
     if damage < 0 {
         return (0, 0);
     }
-    let mut d = bonus_done(a, x, v, s, store, eff, damage as u32, rank_mod, false);
-    d = bonus_taken(x, v, s, eff, d, area, false);
+    let melee_class = matches!(s.dmg_class, SPELL_DAMAGE_CLASS_MELEE | SPELL_DAMAGE_CLASS_RANGED);
+    let mut d = if melee_class {
+        let att = if s.dmg_class == SPELL_DAMAGE_CLASS_RANGED { melee::RANGED_ATTACK } else { melee::BASE_ATTACK };
+        let d = melee::bonus_done(a, v, damage as u32, att);
+        melee::bonus_taken(v, a, d, att)
+    } else {
+        let d = bonus_done(a, x, v, s, store, eff, damage as u32, rank_mod, false);
+        bonus_taken(x, v, s, eff, d, area, false)
+    };
     let mut hit_info = 0;
     if crit && s.attributes_ex3 & SPELL_ATTR_EX3_IGNORE_CASTER_MODIFIERS == 0 {
         hit_info |= SPELL_HIT_TYPE_CRIT;

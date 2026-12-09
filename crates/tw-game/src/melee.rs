@@ -170,7 +170,7 @@ pub struct Combatant {
 
 impl Combatant {
     /** @brief `GetSkillMaxForLevel(other side)`. */
-    fn skill_max(&self) -> i32 {
+    pub fn skill_max(&self) -> i32 {
         let level = if self.level_for_target != 0 { self.level_for_target } else { self.level };
         (level * 5) as i32
     }

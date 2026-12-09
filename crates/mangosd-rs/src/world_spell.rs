@@ -35,7 +35,18 @@ fn target_aura_effect(s: &tw_game::spell::SpellEntry, i: usize) -> bool {
 
 /** @brief The spell deals direct school damage or puts a harmful aura on its unit target. */
 pub(super) fn deals_school_damage(s: &tw_game::spell::SpellEntry, store: &tw_game::spell::SpellStore) -> bool {
-    s.effect.contains(&SPELL_EFFECT_SCHOOL_DAMAGE) || ((0..3).any(|i| target_aura_effect(s, i)) && !s.is_positive_spell(store))
+    s.effect.contains(&SPELL_EFFECT_SCHOOL_DAMAGE)
+        || s.effect.iter().any(|&e| is_weapon_effect(e))
+        || ((0..3).any(|i| target_aura_effect(s, i)) && !s.is_positive_spell(store))
+}
+
+/** @brief The weapon damage effects (`EffectWeaponDmg`). */
+fn is_weapon_effect(e: u32) -> bool {
+    use tw_game::defines::effect::*;
+    matches!(
+        e,
+        SPELL_EFFECT_WEAPON_DAMAGE | SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL | SPELL_EFFECT_NORMALIZED_WEAPON_DMG | SPELL_EFFECT_WEAPON_PERCENT_DAMAGE
+    )
 }
 
 /** @brief Aura update fields of a creature from its aura state. */
@@ -74,7 +85,11 @@ impl World {
         let x = CasterExtra { class, intellect, spirit, spell_mod: &spell_mod, base_cast_time: 0, duration: 0 };
         let positive = s.is_positive_spell(&game.spells);
         let crit = sd::can_crit(s) && sd::is_spell_crit(&a, Some(&x), &v, s, positive, &mut self.rng);
-        let miss = sd::spell_hit_result(&a, Some(&x), &v, s, false, &mut self.rng);
+        let ms = self.world_ms();
+        let victim_pos = self.creatures.unit_mut(index).map(|c| c.position(ms))?;
+        let p = self.sessions.get(&account)?.player.as_ref()?;
+        let from_behind = super::combat::behind(victim_pos, [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]]);
+        let miss = sd::spell_hit_result(&a, Some(&x), &v, s, false, from_behind, &mut self.rng);
         Some((crit, miss))
     }
 
@@ -212,6 +227,49 @@ impl World {
                 }
                 amounts[i] = Some(v_amount);
             }
+        }
+        // EffectWeaponDmg (at the last weapon effect): effect bonuses, weapon percent, then the weapon roll.
+        if s.effect.iter().any(|&e| is_weapon_effect(e)) {
+            use tw_game::defines::effect::*;
+            let (mut bonus, mut pct, mut normalized) = (0i32, 1.0f32, false);
+            for j in 0..3 {
+                match s.effect[j] {
+                    SPELL_EFFECT_WEAPON_DAMAGE | SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL => {
+                        bonus += auras.effect_value_roll(&ad, &s, j, None, &mut |lo, hi| rng.irand(lo, hi));
+                    }
+                    SPELL_EFFECT_NORMALIZED_WEAPON_DMG => {
+                        bonus += auras.effect_value_roll(&ad, &s, j, None, &mut |lo, hi| rng.irand(lo, hi));
+                        normalized = true;
+                    }
+                    SPELL_EFFECT_WEAPON_PERCENT_DAMAGE => {
+                        pct *= auras.effect_value_roll(&ad, &s, j, None, &mut |lo, hi| rng.irand(lo, hi)) as f32 / 100.0;
+                        bonus = (bonus as f32 * pct) as i32;
+                    }
+                    _ => {}
+                }
+            }
+            let att = if s.dmg_class == sd::SPELL_DAMAGE_CLASS_RANGED { melee::RANGED_ATTACK } else { melee::BASE_ATTACK };
+            if bonus != 0 {
+                bonus = (bonus as f32 * a.damage_total_pct[att]) as i32;
+            }
+            if v.immune_school_mask & 1 == 0 {
+                let (mut lo, mut hi) = if normalized {
+                    p.stats.min_max_damage(&super::combat::Fs(&p.fields), att, true)
+                } else {
+                    a.damage[att]
+                };
+                lo = lo.max(0.0);
+                hi = hi.max(0.0);
+                if lo > hi {
+                    std::mem::swap(&mut lo, &mut hi);
+                }
+                if hi == 0.0 {
+                    hi = 5.0;
+                }
+                bonus += (rng.urand(lo as u32, hi as u32) as f32 * pct) as i32;
+            }
+            first_eff.get_or_insert(s.effect.iter().position(|&e| is_weapon_effect(e)).unwrap_or(0));
+            damage += bonus.max(0);
         }
         // AddSpellAuraHolder on the creature (DoSpellHitOnUnit), before the damage.
         if amounts.iter().any(Option::is_some)

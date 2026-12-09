@@ -1267,8 +1267,36 @@ impl PlayerStats {
 
     /** @brief `CalculateMinMaxDamage` + `UpdateDamagePhysical`. */
     fn update_damage(&self, fs: &mut dyn FieldStore, att: usize) {
+        let (min, max) = self.min_max_damage(fs, att, false);
+        let (fmin, fmax) = match att {
+            BASE_ATTACK => (f::UNIT_FIELD_MINDAMAGE, f::UNIT_FIELD_MAXDAMAGE),
+            OFF_ATTACK => (f::UNIT_FIELD_MINOFFHANDDAMAGE, f::UNIT_FIELD_MAXOFFHANDDAMAGE),
+            _ => (f::UNIT_FIELD_MINRANGEDDAMAGE, f::UNIT_FIELD_MAXRANGEDDAMAGE),
+        };
+        fs.set_f32(fmin, min.max(0.0));
+        fs.set_f32(fmax, max.max(0.0));
+    }
+
+    /** @brief `GetAPMultiplier`: attack time in seconds, or the normalized speed of the weapon type. */
+    fn ap_multiplier(&self, fs: &dyn FieldStore, att: usize, normalized: bool) -> f32 {
+        if !normalized {
+            return self.attack_time(fs, att) as f32 / 1000.0;
+        }
+        match self.weapon(fs, att, true, false) {
+            None => 2.4,
+            Some(w) => match w.inventory_type {
+                17 => 3.3,
+                15 | 26 | 25 => 2.8,
+                _ if w.subclass == 15 => 1.7,
+                _ => 2.4,
+            },
+        }
+    }
+
+    /** @brief `Player::CalculateMinMaxDamage` (index 0). */
+    pub fn min_max_damage(&self, fs: &dyn FieldStore, att: usize, normalized: bool) -> (f32, f32) {
         let um = [UNIT_MOD_DAMAGE_MAINHAND, UNIT_MOD_DAMAGE_OFFHAND, UNIT_MOD_DAMAGE_RANGED][att];
-        let att_speed = self.attack_time(fs, att) as f32 / 1000.0 * self.recalc_damage_pct[att];
+        let att_speed = self.ap_multiplier(fs, att, normalized) * self.recalc_damage_pct[att];
         let base_value = self.modifier_value(um, BASE_VALUE) + Self::total_attack_power(fs, att) / 14.0 * att_speed;
         let base_pct = self.modifier_value(um, BASE_PCT);
         let mut total_value = self.modifier_value(um, TOTAL_VALUE);
@@ -1291,13 +1319,7 @@ impl PlayerStats {
         }
         let min = ((base_value + wmin) * base_pct + total_value + total_phys) * total_pct;
         let max = ((base_value + wmax) * base_pct + total_value + total_phys) * total_pct;
-        let (fmin, fmax) = match att {
-            BASE_ATTACK => (f::UNIT_FIELD_MINDAMAGE, f::UNIT_FIELD_MAXDAMAGE),
-            OFF_ATTACK => (f::UNIT_FIELD_MINOFFHANDDAMAGE, f::UNIT_FIELD_MAXOFFHANDDAMAGE),
-            _ => (f::UNIT_FIELD_MINRANGEDDAMAGE, f::UNIT_FIELD_MAXRANGEDDAMAGE),
-        };
-        fs.set_f32(fmin, min.max(0.0));
-        fs.set_f32(fmax, max.max(0.0));
+        (min, max)
     }
 
     /** @brief `GetMeleeCritFromAgility` / `GetDodgeFromAgility`. */

@@ -1,13 +1,14 @@
 # Manual test protocol (real client)
 
 Checks what the Rust server can do now, on the real 1.12 client. Updated with each slice. Version: 2026-12-08
-(M5 step 5 done, step 7 slices S1 + S2).
+evening (M5 step 5 done, step 7 S1 + S2, fixes from the first user test, S4 part 1, regen, runtime auras,
+loot items).
 
 ## Setup
 
-1. Restart the Rust world server with the current build (the one running on 8191 is from this morning):
+1. Restart the Rust world server with the current build (the one running on 8191 is older):
    ```
-   kill 266195            # or Ctrl+C in its terminal
+   # Ctrl+C in its terminal (pts/5), then:
    cd ~/tortoise-wow/oracle/run/mangosd-rs && ~/tortoise-wow/rs/target/release/mangosd-rs -c mangosd.conf
    ```
 2. Log in as before (realm "Tortoise RS", account RSTEST).
@@ -29,36 +30,39 @@ Checks what the Rust server can do now, on the real 1.12 client. Updated with ea
 
 | # | Do | Expect |
 |---|---|---|
-| B1 | Auto attack a mob of your level | Rage bar fills on your hits and on hits you take (about 1-3 rage per hit at 60) |
-| B2 | Watch combat text when the mob dodges or you get parried | Small rage gain also on your dodged swings |
-| B3 | Keep fighting (Lixxi after setup step 3) | "Your skill in Daggers has increased to ..." and Defense skill-ups; values survive logout/login |
-| B4 | Switch stances (Battle / Defensive / Berserker) | Stance bar changes, buff icon changes, 1 s shared stance cooldown |
-| B5 | Optional: fight an elemental mob (fire/frost hitting) | Combat log shows partial "(x resisted)" on some hits |
+| B1 | Auto attack a mob of your level | Rage bar fills on your hits and on hits you take |
+| B2 | Leave combat, wait | Rage drops 1 per second (2 every 2 s); combat icon on your portrait goes away |
+| B3 | Switch Battle / Defensive / Berserker | Stance button lights up on the bar, buff icon changes; rage above 0 is lost on each switch (unless Tactical Mastery) |
+| B4 | In Defensive Stance cast Taunt; in Berserker try Taunt | Defensive: cast goes through (no taunt effect yet); Berserker: "Must be in Defensive Stance" (correct) |
+| B5 | Let a mob hit you from behind (turn away) | Sometimes "Dazed" debuff for 4 s, you run at half speed, normal speed after it ends |
+| B6 | Kill a mob, loot an item | Item lands in the backpack or a bag, "You receive loot: ..." in chat; still there after relog |
+| B7 | Out of combat, damaged | Health regenerates every 2 s (faster sitting) |
 
-Known missing: rage does not decay out of combat; Heroic Strike, Rend and other abilities only use rage, no
-effect yet; no daze; no durability loss.
+Known missing: abilities (Heroic Strike, Rend, Sunder, Charge, shouts) only use rage; no durability loss; items
+cannot be moved, equipped or deleted yet.
 
 ## C. Spell casting (Hinge 41 or Bubbleboi 60, priest)
 
 | # | Do | Expect |
 |---|---|---|
-| C1 | Cast Inner Fire | Instant, mana spent, buff appears with 10 min duration, global cooldown on the bar |
-| C2 | Spam two instant spells | Second one fails with "Spell is not ready yet" during the global cooldown |
-| C3 | Cast Smite on a mob (not in Shadowform) | 2.5 s cast bar, mana spent at the end; no damage yet (S4) |
-| C4 | Start Smite, then move | Cast interrupted, "Interrupted" message, no mana spent |
-| C5 | Smite a mob 50 yards away / behind a wall | "Out of range" / "Target not in line of sight" |
-| C6 | In Shadowform, cast Smite | "Can't do that while shapeshifted" |
-| C7 | Cast Fade | Works once, then "not ready" for 30 s |
+| C1 | Cast Inner Fire, right-click the buff | Buff appears with 10 min duration; right-click removes it |
+| C2 | With Inner Fire up, cast a lower rank of it | "A more powerful spell is already active", no mana spent |
+| C3 | Cast Mind Blast / Smite on a mob | Damage in the combat log (crits, partial resists possible), mob attacks you |
+| C4 | Cast Shadow Word: Pain on a mob | Debuff on the mob's frame, damage every 3 s for 18 s, debuff disappears |
+| C5 | Kill a mob with spells only | It dies, XP, loot |
+| C6 | Out of Shadowform, Flash Heal / Lesser Heal yourself | Health goes up, heal (and crit) in the combat log |
+| C7 | Cast a spell, then watch mana | No mana regen for 5 s after the cast, then it ticks every 2 s |
+| C8 | Any buff or debuff on you | It disappears when its timer reaches 0 |
 
-Known missing: no damage, heal or debuff on other units (S4), no mana regeneration (S7), buffs on targets
-other than yourself do nothing, buffs do not expire on time yet (S6).
+Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
+procs, wands, creature spells.
 
 ## D. Regression (anything)
 
 | # | Do | Expect |
 |---|---|---|
 | D1 | Walk among creatures, aggro one, run away 60+ yards | It chases, then gives up and runs home |
-| D2 | Kill a mob, loot it | Money looted, corpse decays |
+| D2 | Kill a mob, loot it | Money and items looted, corpse decays |
 | D3 | Die, release, run back, resurrect | Ghost speed, corpse reclaim works |
 
 ## Reporting
