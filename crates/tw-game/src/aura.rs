@@ -490,6 +490,31 @@ impl UnitAuras {
         if h.is_empty() {
             return false;
         }
+        // SetStackAmount with the caster present: a stacking aura of the same caster grows by one stack,
+        // its amounts become stack x value (modifiers reapplied) and its duration refreshes.
+        if s.stack_amount != 0
+            && let Some(idx) = self.holders.iter().position(|o| o.spell == spell && o.caster == caster && o.cast_item == 0)
+        {
+            let serial = self.holders[idx].serial;
+            let stack = (self.holders[idx].stack + h.stack).min(s.stack_amount);
+            if stack != self.holders[idx].stack {
+                self.apply_modifiers(data, serial, false);
+                let idx = self.holder_index(serial).expect("holder");
+                let old = &mut self.holders[idx];
+                old.stack = stack;
+                for i in 0..MAX_EFFECT_INDEX {
+                    if let (Some(a), Some(n)) = (old.auras[i].as_mut(), h.auras[i].as_ref()) {
+                        a.amount = n.amount.wrapping_mul(stack as i32);
+                    }
+                }
+                self.update_application(idx);
+                self.apply_modifiers(data, serial, true);
+            }
+            let idx = self.holder_index(serial).expect("holder");
+            self.holders[idx].duration = h.duration;
+            self.holders[idx].max_duration = h.max_duration;
+            return true;
+        }
         self.add_holder(data, h)
     }
 
