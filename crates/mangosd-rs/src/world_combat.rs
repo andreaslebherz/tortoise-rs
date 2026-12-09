@@ -1122,7 +1122,7 @@ impl World {
     }
 
     /** @brief `FactionTemplateEntry::IsHostileTo` (enemy and friend faction lists, then the masks). */
-    fn factions_hostile(&self, a: u32, b: u32) -> bool {
+    pub(super) fn factions_hostile(&self, a: u32, b: u32) -> bool {
         let (Some(fa), Some(fb)) = (self.faction_templates.get(&a), self.faction_templates.get(&b)) else { return false };
         if fb.faction != 0 {
             if fa.enemies.contains(&fb.faction) {

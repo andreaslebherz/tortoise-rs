@@ -96,19 +96,70 @@ impl World {
         for account in accounts {
             let in_combat = self.player_in_combat(account);
             let rates = self.combat_rates;
-            let game = &self.game;
             let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { continue };
             let flags = p.fields.get(UNIT_FIELD_FLAGS);
             let want = if in_combat { flags | UNIT_FLAG_IN_COMBAT } else { flags & !UNIT_FLAG_IN_COMBAT };
             if want != flags {
                 p.fields.set(UNIT_FIELD_FLAGS, want);
             }
-            // SpellAuraHolder::Update, then remove the expired ones (AURA_REMOVE_BY_EXPIRE).
+            // SpellAuraHolder::Update (periodic ticks of heals and energize), then remove the expired ones
+            // (AURA_REMOVE_BY_EXPIRE).
+            let mut ticks: Vec<(u32, u64, u32, i32, i32)> = Vec::new(); // spell, caster, aura type, amount, misc
+            let dead = p.combat.dead;
             for h in &mut p.auras.holders {
                 if h.duration > 0 {
                     h.duration = (h.duration - dt).max(0);
                 }
+                for a in h.auras.iter_mut().flatten() {
+                    if a.periodic <= 0
+                        || !matches!(a.aura_type, SPELL_AURA_PERIODIC_HEAL | SPELL_AURA_OBS_MOD_HEALTH | SPELL_AURA_PERIODIC_ENERGIZE)
+                    {
+                        continue;
+                    }
+                    a.tick_timer -= dt;
+                    if a.tick_timer <= 0 {
+                        a.tick_timer = if a.tick_timer < -a.periodic { 0 } else { a.tick_timer + a.periodic };
+                        if !dead {
+                            ticks.push((h.spell, h.caster, a.aura_type, a.amount, a.misc));
+                        }
+                    }
+                }
             }
+            let guid = p.guid;
+            let mut logs = Vec::new();
+            for (spell, caster, ty, amount, misc) in ticks {
+                let amount = amount.max(0) as u32;
+                let mut body = Vec::new();
+                tw_game::spell_damage::pack_guid(&mut body, guid);
+                tw_game::spell_damage::pack_guid(&mut body, caster);
+                body.extend_from_slice(&spell.to_le_bytes());
+                body.extend_from_slice(&1u32.to_le_bytes());
+                body.extend_from_slice(&ty.to_le_bytes());
+                match ty {
+                    SPELL_AURA_PERIODIC_ENERGIZE => {
+                        if !(0..5).contains(&misc) || p.fields.get(UNIT_FIELD_MAXPOWER1 + misc as u16) == 0 {
+                            continue;
+                        }
+                        let i = UNIT_FIELD_POWER1 + misc as u16;
+                        let max = p.fields.get(UNIT_FIELD_MAXPOWER1 + misc as u16);
+                        p.fields.set(i, (p.fields.get(i) + amount).min(max));
+                        body.extend_from_slice(&(misc as u32).to_le_bytes());
+                        body.extend_from_slice(&amount.to_le_bytes());
+                    }
+                    _ => {
+                        let max = p.fields.get(UNIT_FIELD_MAXHEALTH);
+                        let heal = if ty == SPELL_AURA_OBS_MOD_HEALTH { max * amount / 100 } else { amount };
+                        p.fields.set(UNIT_FIELD_HEALTH, (p.fields.get(UNIT_FIELD_HEALTH) + heal).min(max));
+                        body.extend_from_slice(&heal.to_le_bytes());
+                    }
+                }
+                logs.push(Packet::new(op::SMSG_PERIODICAURALOG, body));
+            }
+            for l in &logs {
+                self.send_to_viewers(guid, l);
+            }
+            let game = &self.game;
+            let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { continue };
             let expired: Vec<u64> =
                 p.auras.holders.iter().filter(|h| !(h.permanent || h.passive) && h.duration == 0).map(|h| h.serial).collect();
             if !expired.is_empty() {

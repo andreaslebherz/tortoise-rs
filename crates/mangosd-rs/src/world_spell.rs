@@ -49,6 +49,20 @@ fn is_weapon_effect(e: u32) -> bool {
     )
 }
 
+/** @brief Radius of an area spell around the caster (`TARGET_LOCATION_CASTER_SRC` + enemies at the source),
+ * the largest of its effects; None for other spells. */
+pub(super) fn area_radius(s: &tw_game::spell::SpellEntry, cast: &tw_game::cast::CastData) -> Option<f32> {
+    use tw_game::defines::target::{TARGET_ENUM_UNITS_ENEMY_AOE_AT_SRC_LOC, TARGET_LOCATION_CASTER_SRC};
+    (0..3)
+        .filter(|&i| {
+            s.effect[i] != 0
+                && s.effect_implicit_target_b[i] == TARGET_ENUM_UNITS_ENEMY_AOE_AT_SRC_LOC
+                && matches!(s.effect_implicit_target_a[i], TARGET_LOCATION_CASTER_SRC | 0)
+        })
+        .map(|i| cast.radii.get(&s.effect_radius_index[i]).copied().unwrap_or(0.0))
+        .reduce(f32::max)
+}
+
 /** @brief Aura update fields of a creature from its aura state. */
 pub(super) fn creature_aura_fields(f: &mut tw_kernel::fields::Fields, ua: &tw_game::aura::UnitAuras) {
     for (i, &v) in ua.field_aura.iter().enumerate() {
@@ -91,6 +105,31 @@ impl World {
         let from_behind = super::combat::behind(victim_pos, [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]]);
         let miss = sd::spell_hit_result(&a, Some(&x), &v, s, false, from_behind, &mut self.rng);
         Some((crit, miss))
+    }
+
+    /** @brief Living creatures within `radius` of the player that are hostile either way (area spells). */
+    pub(super) fn enemies_around(&mut self, account: u32, radius: f32) -> Vec<u64> {
+        let Some(p) = self.sessions.get(&account).and_then(|s| s.player.as_ref()) else { return Vec::new() };
+        let me = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
+        let my_faction = p.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
+        let visible: Vec<u64> = p.visible.iter().copied().collect();
+        let ms = self.world_ms();
+        let mut out = Vec::new();
+        for g in visible {
+            let Some(i) = self.creatures.index_of(g) else { continue };
+            let Some(c) = self.creatures.unit_mut(i) else { continue };
+            if c.died_at.is_some() {
+                continue;
+            }
+            let q = c.position(ms);
+            let reach = f32_field(&c.fields, UNIT_FIELD_BOUNDINGRADIUS);
+            let d = ((q[0] - me[0]).powi(2) + (q[1] - me[1]).powi(2) + (q[2] - me[2]).powi(2)).sqrt();
+            let faction = c.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
+            if d - reach <= radius && (self.factions_hostile(faction, my_faction) || self.factions_hostile(my_faction, faction)) {
+                out.push(g);
+            }
+        }
+        out
     }
 
     /** @brief Queues or applies the hit, by the spell's speed and the distance to the target. */
@@ -156,6 +195,46 @@ impl World {
         p.fields.set(UNIT_FIELD_HEALTH, (cur + heal).min(max));
         let log = Packet::new(op::SMSG_SPELLHEALLOG, sd::heal_log(guid, guid, s.id, heal, crit));
         self.send_to_viewers(guid, &log);
+    }
+
+    /** @brief `EffectEnergize` on the caster: dice, `ModifyPower`, SMSG_SPELLENERGIZELOG. */
+    pub(super) fn self_energize(&mut self, account: u32, s: &tw_game::spell::SpellEntry) {
+        use tw_game::defines::effect::SPELL_EFFECT_ENERGIZE;
+        let game = &self.game;
+        let rng = &mut self.rng;
+        let Some(p) = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()) else { return };
+        if p.combat.dead {
+            return;
+        }
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let guid = p.guid;
+        let mut logs = Vec::new();
+        for i in 0..3 {
+            if s.effect[i] != SPELL_EFFECT_ENERGIZE {
+                continue;
+            }
+            let power = s.effect_misc_value[i];
+            if !(0..5).contains(&power) {
+                continue;
+            }
+            let amount = p.auras.effect_value_roll(&ad, s, i, None, &mut |lo, hi| rng.irand(lo, hi)).max(0) as u32;
+            let max = p.fields.get(UNIT_FIELD_MAXPOWER1 + power as u16);
+            if max == 0 {
+                continue;
+            }
+            let idx = UNIT_FIELD_POWER1 + power as u16;
+            p.fields.set(idx, (p.fields.get(idx) + amount).min(max));
+            let mut b = Vec::new();
+            sd::pack_guid(&mut b, guid);
+            sd::pack_guid(&mut b, guid);
+            b.extend_from_slice(&s.id.to_le_bytes());
+            b.extend_from_slice(&(power as u32).to_le_bytes());
+            b.extend_from_slice(&amount.to_le_bytes());
+            logs.push(Packet::new(op::SMSG_SPELLENERGIZELOG, b));
+        }
+        for l in &logs {
+            self.send_to_viewers(guid, l);
+        }
     }
 
     /** @brief Per tick: hits whose missiles arrived. */

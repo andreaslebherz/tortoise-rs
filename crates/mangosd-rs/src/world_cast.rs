@@ -98,11 +98,13 @@ fn self_buff(s: &tw_game::spell::SpellEntry, store: &tw_game::spell::SpellStore,
         if e == 0 {
             continue;
         }
+        use tw_game::defines::effect::{SPELL_EFFECT_ENERGIZE, SPELL_EFFECT_HEAL};
         let aura = e == SPELL_EFFECT_APPLY_AURA || tw_game::spell::is_area_aura_effect(e);
-        if !aura || mask & (1 << i) == 0 {
+        // Energize and heal effects on oneself are handled next to the auras.
+        if !(aura || e == SPELL_EFFECT_ENERGIZE || e == SPELL_EFFECT_HEAL) || mask & (1 << i) == 0 {
             return false;
         }
-        any = true;
+        any |= aura;
     }
     any
 }
@@ -513,14 +515,33 @@ impl World {
             session.outbox.push(Packet::new(op::SMSG_CAST_RESULT, cast::cast_result(s.id, SPELL_CAST_OK)));
         }
         let mut out = Vec::new();
-        // FillTargetMap -> AddUnitTarget: a creature target of a damage spell gets its crit and hit rolls.
-        let creature_target = c.targets.unit != 0 && c.targets.unit != guid && super::spell::deals_school_damage(&s, &self.game.spells);
-        let rolled = if creature_target { self.roll_spell_target(account, &s, c.targets.unit) } else { None };
+        // FillTargetMap -> AddUnitTarget: creature targets of a harmful spell (the unit target, or every enemy
+        // around the caster for area spells) get their crit and hit rolls.
+        let area = super::spell::area_radius(&s, &self.game.cast);
+        let targets: Vec<u64> = if let Some(radius) = area {
+            self.enemies_around(account, radius)
+        } else if c.targets.unit != 0 && c.targets.unit != guid && super::spell::deals_school_damage(&s, &self.game.spells) {
+            vec![c.targets.unit]
+        } else {
+            Vec::new()
+        };
+        let mut rolls: Vec<(u64, bool, u8)> = Vec::new();
+        for t in targets {
+            if let Some((crit, miss)) = self.roll_spell_target(account, &s, t) {
+                rolls.push((t, crit, miss));
+            }
+        }
+        let rolled = (!rolls.is_empty() || area.is_some()).then_some(());
         let (mut hits, mut misses): (Vec<u64>, Vec<(u64, u8)>) = (Vec::new(), Vec::new());
-        match rolled {
-            Some((_, miss)) if miss != 0 => misses.push((c.targets.unit, miss)),
-            _ if c.targets.unit != 0 => hits.push(c.targets.unit),
-            _ => {}
+        for &(t, _, miss) in &rolls {
+            if miss != 0 {
+                misses.push((t, miss));
+            } else {
+                hits.push(t);
+            }
+        }
+        if rolls.is_empty() && area.is_none() && c.targets.unit != 0 {
+            hits.push(c.targets.unit);
         }
         let go = Packet::new(op::SMSG_SPELL_GO, cast::spell_go(guid, s.id, CAST_FLAG_UNKNOWN9, &hits, &misses, &c.targets));
         let game = &self.game;
@@ -533,17 +554,38 @@ impl World {
             aura_packets = p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect();
         } else if rolled.is_none()
             && !s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_HEAL)
+            && !s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_ENERGIZE)
+            && !s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_TRIGGER_SPELL)
             && p.casting.reported.insert(s.id)
         {
             eprintln!("mangosd-rs: spell {} ({}) cast; its effects {:?} are not ported yet", s.id, s.name, s.effect);
         }
         self.send_to_viewers(guid, &go);
         out.extend(aura_packets);
-        if let Some((crit, miss)) = rolled {
-            self.launch_spell_hit(account, &s, c.targets.unit, crit, miss);
+        for (t, crit, miss) in rolls {
+            self.launch_spell_hit(account, &s, t, crit, miss);
         }
         if s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_HEAL) && (c.targets.unit == 0 || c.targets.unit == guid) {
             self.self_heal(account, &s);
+        }
+        if s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_ENERGIZE) && (c.targets.unit == 0 || c.targets.unit == guid) {
+            self.self_energize(account, &s);
+        }
+        // EffectTriggerSpell on the caster: triggered self buffs (Bloodrage's rage over time).
+        for i in 0..3 {
+            let trig = s.effect_trigger_spell[i];
+            if s.effect[i] != tw_game::defines::effect::SPELL_EFFECT_TRIGGER_SPELL || trig == 0 || s.effect_implicit_target_a[i] != TARGET_UNIT_CASTER {
+                continue;
+            }
+            let Some(ts) = self.game.spells.get(trig).cloned() else { continue };
+            if self_aura_only(&ts) || self_buff(&ts, &self.game.spells, 0, guid) {
+                let game = &self.game;
+                let Some(p) = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()) else { break };
+                let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+                p.auras.cast_self(&ad, trig, 0);
+                tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
+                out.extend(p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)));
+            }
         }
         out
     }

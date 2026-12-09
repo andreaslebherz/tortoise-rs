@@ -304,7 +304,7 @@ fn cast_script(
                 match p.opcode {
                     op::SMSG_SPELL_START | op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELL_FAILED_OTHER
                     | op::SMSG_SPELL_FAILURE | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_UPDATE_AURA_DURATION
-                    | op::SMSG_PERIODICAURALOG | op::SMSG_SPELLHEALLOG => {
+                    | op::SMSG_PERIODICAURALOG | op::SMSG_SPELLHEALLOG | op::SMSG_SPELLENERGIZELOG => {
                         let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
                         println!("{t:6} ms {} {hex}", tw_proto::opcodes::name(p.opcode));
                     }

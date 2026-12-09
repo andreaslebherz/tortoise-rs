@@ -964,6 +964,66 @@ impl World {
         if let Err(e) = self.save_skill_ups(p) {
             eprintln!("mangosd-rs: saving skills of {}: {e}", p.name);
         }
+        if let Err(e) = self.save_auras(p) {
+            eprintln!("mangosd-rs: saving auras of {}: {e}", p.name);
+        }
+    }
+
+    /** @brief `_SaveAuras` (with `SaveAura`'s filter) and the logout time the next login counts aura time from. */
+    fn save_auras(&self, p: &InWorld) -> Result<(), tw_db::mysql::Error> {
+        use tw_db::mysql::prelude::Queryable;
+        use tw_game::defines::aura::*;
+        const NOT_SAVED: u32 = 0x0008_0000 | 0x0040_0000; // CHANGE_MAP | TELEPORTED
+        let low = p.guid as u32;
+        let mut c = self.chars.get_conn()?;
+        c.exec_drop("DELETE FROM character_aura WHERE guid = ?", (low,))?;
+        c.exec_drop("UPDATE characters SET logout_time = ? WHERE guid = ?", (unix_now(), low))?;
+        for h in &p.auras.holders {
+            let Some(s) = self.game.spells.get(h.spell) else { continue };
+            let channeled = s.attributes_ex & (tw_game::defines::attr_ex::SPELL_ATTR_EX_CHANNELED_1 | tw_game::defines::attr_ex::SPELL_ATTR_EX_CHANNELED_2) != 0;
+            if s.aura_interrupt_flags & NOT_SAVED != 0 || h.passive || channeled {
+                continue;
+            }
+            let mut mask = 0u32;
+            let (mut dmg, mut per) = ([0i32; 3], [0u32; 3]);
+            let mut skip = false;
+            for a in h.auras.iter().flatten() {
+                if matches!(a.aura_type, SPELL_AURA_BIND_SIGHT | SPELL_AURA_MOD_POSSESS | SPELL_AURA_MOD_CHARM | SPELL_AURA_FAR_SIGHT | SPELL_AURA_AOE_CHARM)
+                    || (tw_game::spell::is_area_aura_effect(s.effect[a.eff]) && h.caster != p.guid)
+                {
+                    skip = true;
+                }
+                dmg[a.eff] = a.amount;
+                per[a.eff] = a.periodic.max(0) as u32;
+                mask |= 1 << a.eff;
+            }
+            if skip || mask == 0 {
+                continue;
+            }
+            c.exec_drop(
+                "INSERT INTO character_aura (guid, caster_guid, item_guid, spell, stackcount, remaincharges, basepoints0, \
+                 basepoints1, basepoints2, periodictime0, periodictime1, periodictime2, maxduration, remaintime, effIndexMask) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                tw_db::mysql::Params::Positional(vec![
+                    low.into(),
+                    h.caster.into(),
+                    (h.cast_item as u32).into(),
+                    h.spell.into(),
+                    h.stack.into(),
+                    h.charges.into(),
+                    dmg[0].into(),
+                    dmg[1].into(),
+                    dmg[2].into(),
+                    per[0].into(),
+                    per[1].into(),
+                    per[2].into(),
+                    h.max_duration.into(),
+                    h.duration.into(),
+                    mask.into(),
+                ]),
+            )?;
+        }
+        Ok(())
     }
 
     /** @brief Name of a player: from the world if online, else from the character database. */
