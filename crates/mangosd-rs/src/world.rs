@@ -344,6 +344,7 @@ impl World {
             }
         }
         self.update_casts();
+        self.update_charges();
         self.update_spell_hits();
         self.update_auras();
         self.update_creature_auras();

@@ -22,6 +22,7 @@ use super::combat::{f32_field, los, terrain_around};
 use super::*;
 
 const SPELL_EFFECT_APPLY_AURA: u32 = 6;
+const SPELL_EFFECT_CHARGE: u32 = 96;
 const TARGET_UNIT_CASTER: u32 = 1;
 /** @brief `SPELL_INTERRUPT_FLAG_MOVEMENT`. */
 const SPELL_INTERRUPT_FLAG_MOVEMENT: u32 = 0x01;
@@ -292,6 +293,10 @@ impl World {
         }
         if strict && s.start_recovery_category != 0 && p.casting.global.get(&s.start_recovery_category).is_some_and(|&e| e > ms) {
             return if s.attributes & SPELL_ATTR_DISABLED_WHILE_ACTIVE != 0 { SPELL_FAILED_DONT_REPORT } else { SPELL_FAILED_NOT_READY };
+        }
+        // IsNonCombatSpell (Charge and the like) while in combat.
+        if strict && s.attributes & SPELL_ATTR_CANT_USED_IN_COMBAT != 0 && p.fields.get(UNIT_FIELD_FLAGS) & 0x0008_0000 != 0 {
+            return SPELL_FAILED_AFFECTING_COMBAT;
         }
         if strict {
             let r = self.shapeshift_error(s, p.auras.form);
@@ -572,6 +577,7 @@ impl World {
             && !s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_HEAL)
             && !s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_ENERGIZE)
             && !s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_TRIGGER_SPELL)
+            && !s.effect.contains(&SPELL_EFFECT_CHARGE)
             && p.casting.reported.insert(s.id)
         {
             eprintln!("mangosd-rs: spell {} ({}) cast; its effects {:?} are not ported yet", s.id, s.name, s.effect);
@@ -591,8 +597,22 @@ impl World {
         if s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_HEAL) && (c.targets.unit == 0 || c.targets.unit == guid) {
             self.self_heal(account, &s);
         }
-        if s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_ENERGIZE) && (c.targets.unit == 0 || c.targets.unit == guid) {
+        let energize_self = (0..3).any(|i| {
+            s.effect[i] == tw_game::defines::effect::SPELL_EFFECT_ENERGIZE
+                && (c.targets.unit == 0 || c.targets.unit == guid || s.effect_implicit_target_a[i] == TARGET_UNIT_CASTER)
+        });
+        if energize_self {
             self.self_energize(account, &s);
+        }
+        // Charge: the caster runs to the target (OnSpellLaunch); the triggered stun lands on the target.
+        if s.effect.contains(&SPELL_EFFECT_CHARGE) && c.targets.unit != 0 && c.targets.unit != guid {
+            self.launch_charge(account, c.targets.unit);
+            for i in 0..3 {
+                let trig = s.effect_trigger_spell[i];
+                if s.effect[i] == tw_game::defines::effect::SPELL_EFFECT_TRIGGER_SPELL && trig != 0 && s.effect_implicit_target_a[i] != TARGET_UNIT_CASTER {
+                    self.creature_spell_aura(account, trig, c.targets.unit);
+                }
+            }
         }
         if combo_spell {
             self.clear_combo_points(account);

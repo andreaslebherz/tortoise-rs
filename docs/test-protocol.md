@@ -48,8 +48,9 @@ loot items).
 | B16 | Defensive Stance: Revenge after you dodge, parry or block | Usable for 4 s after it |
 | B17 | Execute a mob under 20% health | Big hit that uses all your rage; above 20%: refused |
 | B18 | Sunder Armor 5 times | Debuff stacks to 5, each cast refreshes its time |
+| B19 | Out of combat, Charge a mob 8-25 yards away | You rush to it, +rage, mob stunned ~1 s, auto attack starts on arrival; in combat: refused |
 
-Known missing: Charge, Intercept, Hamstring slowing the mob, Shield Block/Bash, stance procs, durability loss;
+Known missing: Intercept, Hamstring slowing the mob, Shield Block/Bash, stance procs, durability loss;
 items cannot be moved, equipped or deleted yet.
 
 ## C. Spell casting (Hinge 41 or Bubbleboi 60, priest)

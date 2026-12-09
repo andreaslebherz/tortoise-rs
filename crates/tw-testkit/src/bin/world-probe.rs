@@ -271,9 +271,11 @@ fn cast_script(
             let dx = me[0] - t.1[0];
             let dy = me[1] - t.1[1];
             let len = (dx * dx + dy * dy).sqrt().max(0.01);
-            let pos = [t.1[0] + dx / len * 15.0, t.1[1] + dy / len * 15.0, t.1[2], (-dy).atan2(-dx)];
+            // PROBE_CAST_DIST: yards from the target (default 15).
+            let yards: f32 = std::env::var("PROBE_CAST_DIST").ok().and_then(|v| v.parse().ok()).unwrap_or(15.0);
+            let pos = [t.1[0] + dx / len * yards, t.1[1] + dy / len * yards, t.1[2], (-dy).atan2(-dx)];
             world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(pos))?;
-            println!("target {:#x} (level {}) at 15 yards", t.0, t.2);
+            println!("target {:#x} (level {}) at {yards} yards", t.0, t.2);
             body.extend_from_slice(&0x0002u16.to_le_bytes());
             let mut packed = vec![0u8];
             for i in 0..8 {
@@ -304,7 +306,8 @@ fn cast_script(
                 match p.opcode {
                     op::SMSG_SPELL_START | op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELL_FAILED_OTHER
                     | op::SMSG_SPELL_FAILURE | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_UPDATE_AURA_DURATION
-                    | op::SMSG_PERIODICAURALOG | op::SMSG_SPELLHEALLOG | op::SMSG_SPELLENERGIZELOG => {
+                    | op::SMSG_PERIODICAURALOG | op::SMSG_SPELLHEALLOG | op::SMSG_SPELLENERGIZELOG | op::SMSG_ATTACKSTART
+                    | op::SMSG_MONSTER_MOVE | op::SMSG_COMPRESSED_MOVES => {
                         let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
                         println!("{t:6} ms {} {hex}", tw_proto::opcodes::name(p.opcode));
                     }

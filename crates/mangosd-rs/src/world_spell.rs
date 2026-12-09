@@ -274,6 +274,30 @@ impl World {
         self.apply_spell_hit(&hit);
     }
 
+    /** @brief A triggered aura spell of the player on a creature (no hit roll: triggered spells of charges and
+     * the like land), e.g. Charge Stun. */
+    pub(super) fn creature_spell_aura(&mut self, account: u32, spell: u32, target: u64) {
+        let Some(index) = self.creatures.index_of(target) else { return };
+        let game = &self.game;
+        let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
+        let caster = p.guid;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        if c.died_at.is_some() {
+            return;
+        }
+        let level = c.fields.get(UNIT_FIELD_LEVEL);
+        let ua = c.auras.get_or_insert_with(|| tw_game::aura::UnitAuras::new(target, level, false));
+        ua.add_from_caster(&ad, spell, caster, [None; 3]);
+        ua.events.clear();
+        ua.packets.clear();
+        let ua = c.auras.take().expect("auras");
+        creature_aura_fields(&mut c.fields, &ua);
+        c.auras = Some(ua);
+        self.pending_values.insert(index);
+        self.recalc_creature_stats(index);
+    }
+
     /** @brief Per tick: hits whose missiles arrived. */
     pub(super) fn update_spell_hits(&mut self) {
         let now = u64::from(self.world_ms());

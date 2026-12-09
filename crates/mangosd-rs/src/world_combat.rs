@@ -156,6 +156,8 @@ pub struct PlayerCombat {
     /** @brief Reactive timers (ms left): AURA_STATE_DEFENSE (Revenge) and the Overpower mark. */
     pub reactive_defense: i32,
     pub reactive_overpower: i32,
+    /** @brief A running charge: world ms it ends, end point, victim (`ChargeMovementGenerator`). */
+    pub charge: Option<(u32, [f32; 3], u64)>,
 }
 
 pub(super) fn f32_field(f: &Fields, i: u16) -> f32 {
@@ -705,6 +707,89 @@ impl World {
         Vec::new()
     }
 
+    /** @brief `Spell::OnSpellLaunch` for a charge: swing delay, path to the victim's hitbox, a spline for
+     * the player at 4 x run speed (at most 24), auto attack once it ends. */
+    pub(super) fn launch_charge(&mut self, account: u32, target: u64) {
+        let ms = self.world_ms();
+        let Some(index) = self.creatures.index_of(target) else { return };
+        let Some(c) = self.creatures.unit_mut(index) else { return };
+        let v4 = c.position(ms);
+        let victim = [v4[0], v4[1], v4[2]];
+        let v_bound = bounding(&c.fields);
+        let Some(p) = self.sessions.get(&account).and_then(|s| s.player.as_ref()) else { return };
+        let from = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
+        let reach = melee_reach(&p.fields);
+        let map = p.map;
+        let guid = p.guid;
+        // GetSpeed(MOVE_RUN) x 4, capped at 24 (speed auras are not taken into account here).
+        let speed = (BASE_RUN_SPEED * 4.0).min(24.0);
+        let mover = Mover { can_walk: true, can_swim: true, can_fly: false, is_player: true, ignore_pathfinding: false };
+        let mut points: Vec<[f32; 3]> = {
+            let mut path = PathInfo::new(mover);
+            let terrain = terrain_around(&mut self.terrain, &self.data_dir, map, &[from, victim]);
+            let query = terrain.and_then(|t| t.move_map()).and_then(|m| m.query());
+            match terrain {
+                Some(t) => path.calculate(query.as_ref(), &TerrainEnv { terrain: t }, from, victim, false),
+                None => path.calculate(None, &NoTerrain, from, victim, false),
+            }
+            path.points().to_vec()
+        };
+        if points.len() < 2 {
+            points = vec![from, victim];
+        }
+        // UpdateForMelee: stop at melee reach of the victim (its size counts in IsWithinDist3d).
+        let reach_to = reach + v_bound;
+        if dist(from, victim) <= reach_to {
+            points = vec![from, from];
+        } else if let Some(i) = (1..points.len()).find(|&i| dist(points[i], victim) <= reach_to) {
+            let prev = points[i - 1];
+            let dir = [victim[0] - prev[0], victim[1] - prev[1], victim[2] - prev[2]];
+            let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt().max(0.001);
+            let go = dist(prev, victim) - reach_to;
+            points[i] = [prev[0] + dir[0] * go / len, prev[1] + dir[1] * go / len, prev[2] + dir[2] * go / len];
+            points.truncate(i + 1);
+        }
+        points[0] = from;
+        points.truncate(MAX_POINTS_PER_PACKET + 2);
+        self.spline_id = self.spline_id.wrapping_add(1);
+        let facing = Some((victim[1] - from[1]).atan2(victim[0] - from[0]));
+        let motion = crate::creatures::Motion::new(points, speed, ms, self.spline_id, facing);
+        let end = motion.destination();
+        let packet = launch_packet(monster_move(guid, &motion));
+        let Some(p) = self.player_mut(account) else { return };
+        let delay = 200 + (40.0 * dist(from, victim)) as i32;
+        p.combat.swing_ms += delay;
+        p.combat.charge = Some((ms + motion.duration(), end, target));
+        if let Some(s) = self.sessions.get_mut(&account) {
+            s.outbox.push(packet.clone());
+        }
+        self.send_to_viewers_except(guid, &packet);
+    }
+
+    /** @brief Finished charges: the player stands at the end point and attacks (`Finalize`). */
+    pub(super) fn update_charges(&mut self) {
+        let ms = self.world_ms();
+        let accounts: Vec<u32> = self.sessions.keys().copied().collect();
+        for account in accounts {
+            let Some(p) = self.player_mut(account) else { continue };
+            let Some((end_ms, end, target)) = p.combat.charge else { continue };
+            if ms.wrapping_sub(end_ms) > u32::MAX / 2 {
+                continue;
+            }
+            p.combat.charge = None;
+            p.movement.pos[0] = end[0];
+            p.movement.pos[1] = end[1];
+            p.movement.pos[2] = end[2];
+            p.seen_from = None;
+            if p.combat.target != Some(target) {
+                let out = self.attack_swing(account, target);
+                if let Some(s) = self.sessions.get_mut(&account) {
+                    s.outbox.extend(out);
+                }
+            }
+        }
+    }
+
     /** @brief CMSG_ATTACKSTOP. */
     pub(super) fn attack_stop_handler(&mut self, account: u32) -> Vec<Packet> {
         let Some(p) = self.player_mut(account) else { return Vec::new() };
@@ -855,6 +940,13 @@ impl World {
             {
                 self.evade(index);
                 changed_creatures.insert(index);
+                continue;
+            }
+            // Stunned (Charge Stun and the like): no chase, no swing.
+            let stunned = c.auras.as_ref().is_some_and(|ua| {
+                ua.holders.iter().flat_map(|h| h.auras.iter().flatten()).any(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_MOD_STUN)
+            });
+            if stunned {
                 continue;
             }
             let reach = in_melee(&c.fields, [c_pos[0], c_pos[1], c_pos[2]], &p.fields, p_pos3);
