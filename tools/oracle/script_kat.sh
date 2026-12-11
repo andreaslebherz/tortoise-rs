@@ -76,6 +76,15 @@ S=$CORE/src/scripts/spells
       'bool IsShadowVulnerabilityProcSpell(' 'float GetShadowVulnerabilityCritBonus('
   python3 -I "$HERE/extract_hooks.py" "$S/spell_warlock.cpp" spell_warlock_cheat_death spell_warlock_consequences \
       spell_warlock_felstone spell_warlock_pyroclasm spell_warlock_shadow_vulnerability spell_warlock_unleashed_potential
+  sed -n '/^enum ItemSpells/,/^};/p' "$S/spell_item.cpp"
+  python3 -I "$HERE/extract_functions.py" "$S/spell_item.cpp" 'uint32 GetClassBuffForTarget('
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_bonus_healing spell_item_corrupted_healing \
+      spell_item_dreamwalker_healing_touch spell_item_dreamwalker_regrowth spell_item_dreamwalker_rejuvenation \
+      spell_item_greater_heal_t3 spell_item_healing_touch_refund spell_item_holy_power spell_item_lesser_healing_wave_relic \
+      spell_item_mana_surge spell_item_oracle_healing_bonus spell_item_persistent_shield \
+      spell_item_ten_storms_lightning_shield spell_item_totemic_power spell_item_trifang_shredders \
+      spell_item_unrelenting_strikes spell_item_vial_of_potent_venoms spell_item_wild_regeneration \
+      spell_loop_of_infused_renewal
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

@@ -71,7 +71,10 @@ enum Mechanics { MECHANIC_ROOT = 7, MECHANIC_FREEZE = 13 };
 enum SpellSchoolMask { SPELL_SCHOOL_MASK_NONE = 0, SPELL_SCHOOL_MASK_ARCANE = 64 };
 enum ShapeshiftForm { FORM_NONE = 0, FORM_CAT = 1 };
 enum SpellSchools { SPELL_SCHOOL_NORMAL = 0 };
-enum SpellEffects { SPELL_EFFECT_SCHOOL_DAMAGE = 2, SPELL_EFFECT_ADD_COMBO_POINTS = 80 };
+enum SpellEffects { SPELL_EFFECT_SCHOOL_DAMAGE = 2, SPELL_EFFECT_HEAL = 10, SPELL_EFFECT_ADD_COMBO_POINTS = 80 };
+enum Classes { CLASS_WARRIOR = 1, CLASS_PALADIN = 2, CLASS_HUNTER = 3, CLASS_ROGUE = 4, CLASS_PRIEST = 5, CLASS_SHAMAN = 7,
+               CLASS_MAGE = 8, CLASS_WARLOCK = 9, CLASS_DRUID = 11 };
+#define SPELL_INTERNAL_AOE 0x080
 #define SPELL_AURA_PERIODIC_DAMAGE 3
 #define SPELL_AURA_PERIODIC_HEAL 8
 #define SPELL_AURA_DAMAGE_SHIELD 15
@@ -151,6 +154,7 @@ struct SpellEntry
     int32 EffectBasePoints[3] = {};
     int32 EffectDieSides[3] = {};
     bool IsDirectDamageSpell() const { return Internal & SPELL_INTERNAL_DIRECT_DAMAGE; }
+    bool IsAreaOfEffectSpell() const { return Internal & SPELL_INTERNAL_AOE; }
     SpellSchoolMask GetSpellSchoolMask() const { return SpellSchoolMask(1u << School); }
     int32 CalculateSimpleValue(SpellEffectIndex eff) const { return EffectBasePoints[eff] + int32(EffectBaseDice[eff]); }
     bool HasEffect(SpellEffects effect) const
@@ -423,6 +427,12 @@ public:
     bool IsValidAttackTarget(Unit const*) const { return katAttackable; }
     uint32 health = 0;
     uint32 GetHealth() const { return health; }
+    bool HealthBelowPct(int32 pct) const { return GetHealth() * 100 < GetMaxHealth() * pct; }
+    bool HealthBelowPctDamaged(int32 pct, uint32 damage) const { return (int32(GetHealth()) - damage) * 100 < GetMaxHealth() * pct; }
+    uint8 cls = 0;
+    uint8 GetClass() const { return cls; }
+    bool extraMute = false;
+    bool IsExtraAttacksLocked() const { return extraMute; }
     Unit* pet = nullptr;
     Unit* charm = nullptr;
     Unit* GetPet() const { return pet; }

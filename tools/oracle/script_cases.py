@@ -56,6 +56,22 @@ PROC = {
     "spell_paladin_shield_specialization": [20148, 20149],
     "spell_shaman_call_of_earth": [58238, 58239, 1],
     "spell_shaman_elemental_weapons": [16266, 29079, 29080, 1],
+    "spell_item_corrupted_healing": [23401],
+    "spell_item_dreamwalker_healing_touch": [28719],
+    "spell_item_dreamwalker_regrowth": [28744],
+    "spell_item_dreamwalker_rejuvenation": [28716],
+    "spell_item_greater_heal_t3": [28809],
+    "spell_item_healing_touch_refund": [28847],
+    "spell_item_holy_power": [28789, 51821],
+    "spell_item_lesser_healing_wave_relic": [28849],
+    "spell_item_mana_surge": [23572],
+    "spell_item_oracle_healing_bonus": [26169],
+    "spell_item_persistent_shield": [26467],
+    "spell_item_ten_storms_lightning_shield": [23551, 23552],
+    "spell_item_totemic_power": [28823],
+    "spell_item_trifang_shredders": [58185],
+    "spell_item_wild_regeneration": [44070],
+    "spell_loop_of_infused_renewal": [51022],
     "spell_warlock_cheat_death": [28845],
     "spell_warlock_felstone": [51697],
     "spell_warlock_pyroclasm": [18096, 18073],
@@ -86,6 +102,10 @@ CHECK = {
     "spell_paladin_seal_of_righteousness": [20154, 21084, 20293],
     "spell_shaman_call_of_earth": [58238, 58239, 1],
     "spell_shaman_elemental_weapons": [16266, 29080, 1],
+    "spell_item_bonus_healing": [45842],
+    "spell_item_unrelenting_strikes": [49368],
+    "spell_item_vial_of_potent_venoms": [45417],
+    "spell_loop_of_infused_renewal": [51022],
     "spell_warlock_consequences": [18119, 52633],
     "spell_warlock_pyroclasm": [18096, 18073],
     "spell_warlock_shadow_vulnerability": [17793, 17796, 17801, 17802, 17803, 1],
@@ -296,6 +316,31 @@ def shape(r, script, t):
             t.append(f"cd=O:{r.choice([26364, 26363, 26370])}")
         if script in ("spell_shaman_call_of_earth", "spell_shaman_undertow", "spell_shaman_elemental_weapons"):
             shaman_holders(r, script, t)
+    elif script.startswith(("spell_item_", "spell_loop_")):
+        put(t, "victim", r.choice(["alive", "alive", "dead", "none"]))
+        put(t, "is_victim", r.choice([0, 0, 1]))
+        put(t, "v_pct", r.choice([10.0, 50.0, 50.5, 100.0]))
+        put(t, "v_ptype", r.choice([0, 1, 2, 3]))
+        put(t, "v_class", r.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11]))
+        put(t, "o_xmute", r.choice([0, 1]))
+        put(t, "p_int", r.choice([0, 0x80, 0x81]))
+        put(t, "p_e0", r.choice([10, 10, 2, 6]))
+        put(t, "p_e1", r.choice([0, 0, 10]))
+        put(t, "p_mana", r.choice([0, r.randint(1, 1000), 4000000000]))
+        fam, ff = r.choice([(7, 1 << 4), (7, 1 << 5), (7, 1 << 6), (6, 1 << 12), (11, 1 << 6), (10, 1 << 14), (10, 1 << 31), (10, 1 << 6), (6, 1 << 5), (0, 0)])
+        put(t, "p_fam", fam)
+        put(t, "p_ff", f"{ff:x}")
+        put(t, "damage", r.choice([0, r.randint(1, 3000), r.randint(1, 9), 3000000000]))
+        mx = r.choice([0, 100, r.randint(1, 10000)])
+        put(t, "o_maxhp", mx)
+        put(t, "o_hp", r.choice([0, mx * 35 // 100, mx * 35 // 100 + 1, r.randint(0, mx + 1)]))
+        want = {"spell_item_dreamwalker_regrowth": [(7, 1 << 6)], "spell_item_dreamwalker_rejuvenation": [(7, 1 << 4)],
+                "spell_loop_of_infused_renewal": [(7, 1 << 5), (6, 1 << 12), (11, 1 << 6), (10, 1 << 14), (10, 1 << 31)]}.get(script)
+        if want and r.random() < 0.6:
+            fam, ff = r.choice(want)
+            put(t, "p_fam", fam)
+            put(t, "p_ff", f"{ff:x}")
+            put(t, "victim", "alive")
     elif script.startswith("spell_warlock_"):
         put(t, "victim", r.choice(["alive", "alive", "dead", "none"]))
         put(t, "is_victim", r.choice([0, 0, 1]))
@@ -475,7 +520,7 @@ def main():
             t.append(f"e_pct={r.choice([20.0, 19.99, 20.01, r.uniform(0, 100)]):.2f}")
             t.append(f"e_armor={r.randint(1, 100)}")
         t.append(steps(r, pid, script))
-        if not check or script.startswith(("spell_hunter_", "spell_paladin_", "spell_shaman_", "spell_warlock_")):
+        if not check or script.startswith(("spell_hunter_", "spell_paladin_", "spell_shaman_", "spell_warlock_", "spell_item_", "spell_loop_")):
             shape(r, script, t)
         for k in ("r1", "r2"):
             if r.random() < 0.8:

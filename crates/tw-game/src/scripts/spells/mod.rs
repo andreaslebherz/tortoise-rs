@@ -6,6 +6,7 @@
 
 mod druid;
 mod hunter;
+mod item;
 mod mage;
 mod paladin;
 mod priest;
@@ -114,6 +115,12 @@ pub trait ProcWorld {
     fn owner_weapon_enchant(&self, offhand: bool) -> u32;
     /** @brief Whether the owner (a player) has a shield in the off hand. */
     fn owner_offhand_shield(&self) -> bool;
+    /** @brief `GetPowerType()` of the victim; mana without one. */
+    fn victim_power_type(&self) -> u32;
+    /** @brief `GetClass()` of the victim, 0 without one. */
+    fn victim_class(&self) -> u32;
+    /** @brief `IsExtraAttacksLocked()` of the owner. */
+    fn owner_extra_attacks_locked(&self) -> bool;
     /** @brief `GetHealth()` of the owner. */
     fn owner_health(&self) -> u32;
     /** @brief The owner's pet, else its charm, if that is a living demon (`IsControlledDemon`). */
@@ -303,6 +310,15 @@ impl ProcWorld for NoWorld {
     fn owner_health(&self) -> u32 {
         0
     }
+    fn victim_power_type(&self) -> u32 {
+        0
+    }
+    fn victim_class(&self) -> u32 {
+        0
+    }
+    fn owner_extra_attacks_locked(&self) -> bool {
+        false
+    }
     fn owner_demon(&self) -> Option<u64> {
         None
     }
@@ -327,6 +343,22 @@ pub fn on_proc(
         "spell_hunter_experimental_ammunition" => hunter::experimental_ammunition(ctx, h, aura, out),
         "spell_paladin_blessed_strikes" => paladin::blessed_strikes(ctx, h, rng, out),
         "spell_shaman_earth_shield" | "spell_shaman_water_shield" => return shaman::shell_on_shield(ctx, h, eff, out),
+        "spell_item_corrupted_healing" => item::corrupted_healing(ctx, h, out),
+        "spell_item_dreamwalker_healing_touch" => item::dreamwalker_healing_touch(ctx, h, out),
+        "spell_item_dreamwalker_regrowth" => item::dreamwalker_regrowth(ctx, h, out),
+        "spell_item_dreamwalker_rejuvenation" => item::dreamwalker_rejuvenation(ctx, h, out),
+        "spell_item_greater_heal_t3" => item::self_cast(h, 28810, out),
+        "spell_item_healing_touch_refund" => item::self_cast(h, 28848, out),
+        "spell_item_lesser_healing_wave_relic" => item::self_cast(h, 28850, out),
+        "spell_item_holy_power" => item::class_buff_proc(ctx, h, [28795, 28793, 28791, 28790], out),
+        "spell_item_totemic_power" => item::class_buff_proc(ctx, h, [28824, 28825, 28826, 28827], out),
+        "spell_item_mana_surge" => item::mana_surge(ctx, h, out),
+        "spell_item_oracle_healing_bonus" => item::oracle_healing_bonus(ctx, h, out),
+        "spell_item_persistent_shield" => item::persistent_shield(ctx, h, out),
+        "spell_item_ten_storms_lightning_shield" => item::ten_storms_lightning_shield(ctx, h, out),
+        "spell_item_trifang_shredders" => item::trifang_shredders(ctx, h, rng, out),
+        "spell_item_wild_regeneration" => return item::wild_regeneration(ctx),
+        "spell_loop_of_infused_renewal" => item::loop_of_infused_renewal(ctx, out),
         "spell_warlock_cheat_death" => return warlock::cheat_death(ctx),
         "spell_warlock_felstone" => warlock::felstone(ctx, h, aura, out),
         "spell_warlock_pyroclasm" => warlock::pyroclasm(ctx, h, out),
@@ -397,6 +429,10 @@ pub fn on_check_proc(
         "spell_rogue_setup" => Some((rogue::setup_check(aura_spell, q, world, rng), None)),
         "spell_druid_aessinas_bloom" => druid::aessinas_bloom_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_hunter_coordinated_assault" => hunter::coordinated_assault_check(q, world).map(|c| (c, None)),
+        "spell_item_bonus_healing" => item::bonus_healing_check(q, world).map(|c| (c, None)),
+        "spell_item_unrelenting_strikes" => item::unrelenting_strikes_check(q, world).map(|c| (c, None)),
+        "spell_item_vial_of_potent_venoms" => item::vial_of_potent_venoms_check(q).map(|c| (c, None)),
+        "spell_loop_of_infused_renewal" => item::loop_of_infused_renewal_check(q).map(|c| (c, None)),
         "spell_warlock_consequences" => warlock::consequences_check(world).map(|c| (c, None)),
         "spell_warlock_pyroclasm" => Some((warlock::pyroclasm_check(aura_spell, q, world, rng), None)),
         "spell_warlock_shadow_vulnerability" => Some((warlock::shadow_vulnerability_check(aura_spell, q, world, rng), None)),

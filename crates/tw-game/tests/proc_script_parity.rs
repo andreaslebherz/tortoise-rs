@@ -277,6 +277,15 @@ impl ProcWorld for Case {
     fn owner_health(&self) -> u32 {
         self.u("o_hp")
     }
+    fn victim_power_type(&self) -> u32 {
+        if self.s("victim") == "none" { 0 } else { self.u("v_ptype") }
+    }
+    fn victim_class(&self) -> u32 {
+        if self.s("victim") == "none" { 0 } else { self.u("v_class") }
+    }
+    fn owner_extra_attacks_locked(&self) -> bool {
+        self.s("o_xmute") == "1"
+    }
     fn owner_demon(&self) -> Option<u64> {
         let demon = |k: &str| self.s(k).split_once(':').is_some_and(|(t, alive)| t == "3" && alive == "1");
         if demon("pet") {
@@ -416,7 +425,7 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             dmg_class: c.u("p_dc"),
             mechanic: c.u("p_mech"),
             effect_mechanic: emech,
-            effect: [c.u("p_e0"), 0, 0],
+            effect: [c.u("p_e0"), c.u("p_e1"), 0],
             ..Default::default()
         }
     });

@@ -374,6 +374,19 @@ impl ProcWorld for WorldView<'_> {
         self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_HEALTH))
     }
 
+    fn victim_power_type(&self) -> u32 {
+        self.other.and_then(|o| self.w.side_fields(o)).map_or(0, |f| f.get(UNIT_FIELD_BYTES_0) >> 24)
+    }
+
+    fn victim_class(&self) -> u32 {
+        self.other.and_then(|o| self.w.side_fields(o)).map_or(0, |f| (f.get(UNIT_FIELD_BYTES_0) >> 8) & 0xff)
+    }
+
+    fn owner_extra_attacks_locked(&self) -> bool {
+        // Extra attacks are not modelled yet, so they are never locked.
+        false
+    }
+
     fn owner_demon(&self) -> Option<u64> {
         // No pets or charms in the world yet.
         None

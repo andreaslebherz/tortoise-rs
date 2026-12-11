@@ -94,6 +94,25 @@ int main()
         {"spell_warlock_pyroclasm", [] { return new spell_warlock_pyroclasm(); }},
         {"spell_warlock_shadow_vulnerability", [] { return new spell_warlock_shadow_vulnerability(); }},
         {"spell_warlock_unleashed_potential", [] { return new spell_warlock_unleashed_potential(); }},
+        {"spell_item_bonus_healing", [] { return new spell_item_bonus_healing(); }},
+        {"spell_item_corrupted_healing", [] { return new spell_item_corrupted_healing(); }},
+        {"spell_item_dreamwalker_healing_touch", [] { return new spell_item_dreamwalker_healing_touch(); }},
+        {"spell_item_dreamwalker_regrowth", [] { return new spell_item_dreamwalker_regrowth(); }},
+        {"spell_item_dreamwalker_rejuvenation", [] { return new spell_item_dreamwalker_rejuvenation(); }},
+        {"spell_item_greater_heal_t3", [] { return new spell_item_greater_heal_t3(); }},
+        {"spell_item_healing_touch_refund", [] { return new spell_item_healing_touch_refund(); }},
+        {"spell_item_holy_power", [] { return new spell_item_holy_power(); }},
+        {"spell_item_lesser_healing_wave_relic", [] { return new spell_item_lesser_healing_wave_relic(); }},
+        {"spell_item_mana_surge", [] { return new spell_item_mana_surge(); }},
+        {"spell_item_oracle_healing_bonus", [] { return new spell_item_oracle_healing_bonus(); }},
+        {"spell_item_persistent_shield", [] { return new spell_item_persistent_shield(); }},
+        {"spell_item_ten_storms_lightning_shield", [] { return new spell_item_ten_storms_lightning_shield(); }},
+        {"spell_item_totemic_power", [] { return new spell_item_totemic_power(); }},
+        {"spell_item_trifang_shredders", [] { return new spell_item_trifang_shredders(); }},
+        {"spell_item_unrelenting_strikes", [] { return new spell_item_unrelenting_strikes(); }},
+        {"spell_item_vial_of_potent_venoms", [] { return new spell_item_vial_of_potent_venoms(); }},
+        {"spell_item_wild_regeneration", [] { return new spell_item_wild_regeneration(); }},
+        {"spell_loop_of_infused_renewal", [] { return new spell_loop_of_infused_renewal(); }},
         {"spell_hunter_coordinated_assault", [] { return new spell_hunter_coordinated_assault(); }},
         {"spell_hunter_experimental_ammunition", [] { return new spell_hunter_experimental_ammunition(); }},
         {"spell_hunter_improved_mend_pet", [] { return new spell_hunter_improved_mend_pet(); }},
@@ -204,6 +223,10 @@ int main()
             else if (k == "spower") katSpellPower = i();
             else if (k == "o_basecost") katBaseCost = u();
             else if (k == "o_hp") owner.health = u();
+            else if (k == "v_ptype") victim.powerType = u();
+            else if (k == "v_class") victim.cls = uint8(u());
+            else if (k == "o_xmute") owner.extraMute = v == "1";
+            else if (k == "p_e1") proc.Effect[1] = u();
             else if (k == "pet" || k == "charm")
             {
                 Unit& d = k == "pet" ? pet : charm;
