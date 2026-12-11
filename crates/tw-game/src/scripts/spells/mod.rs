@@ -101,11 +101,32 @@ pub trait ProcWorld {
     fn owner_spell_mod(&self, spell: &SpellEntry, op: u32, value: f32) -> f32;
     /** @brief `SpellBaseDamageBonusDone(school_mask)` of the owner. */
     fn owner_spell_power(&self, school_mask: u32) -> i32;
+    /** @brief The owner's first holder of `spell` (`GetSpellAuraHolder`). */
+    fn owner_holder(&self, spell: u32) -> Option<HolderView>;
+    /** @brief `GetSpellModOwner()->ApplySpellMod(spell id, op, value)` on an integer; unchanged without a mod owner. */
+    fn owner_spell_mod_int(&self, spell: u32, op: u32, value: i32) -> i32;
+    /** @brief `owner->IsValidAttackTarget(victim)`. */
+    fn victim_attackable(&self) -> bool;
+    /** @brief `spell->IsPositiveSpell()`. */
+    fn is_positive(&self, spell: &SpellEntry) -> bool;
+    /** @brief The temporary enchantment of the owner's main or off hand weapon (0 = none, or not a player). */
+    fn owner_weapon_enchant(&self, offhand: bool) -> u32;
+    /** @brief Whether the owner (a player) has a shield in the off hand. */
+    fn owner_offhand_shield(&self) -> bool;
     /** @brief `owner->IsWithinDistInMap(unit, dist)`. */
     fn unit_within(&self, unit: ProcUnit, dist: f32) -> bool;
     /** @brief The owner's base power cost of a spell: cost, per level and percent parts, without spell mods
      * (spell_shaman.cpp `CalculateBasePowerCost`). */
     fn owner_base_power_cost(&self, spell: &SpellEntry) -> u32;
+}
+
+/** @brief What scripts read of an aura holder. */
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HolderView {
+    pub charges: u32,
+    pub caster: u64,
+    /** @brief `GetSpellProto()->procCharges`. */
+    pub proc_charges: u32,
 }
 
 /** @brief One aura effect on a unit, with what scripts read of its spell. */
@@ -256,6 +277,24 @@ impl ProcWorld for NoWorld {
     fn unit_within(&self, _: ProcUnit, _: f32) -> bool {
         false
     }
+    fn owner_holder(&self, _: u32) -> Option<HolderView> {
+        None
+    }
+    fn owner_spell_mod_int(&self, _: u32, _: u32, value: i32) -> i32 {
+        value
+    }
+    fn victim_attackable(&self) -> bool {
+        false
+    }
+    fn is_positive(&self, _: &SpellEntry) -> bool {
+        false
+    }
+    fn owner_weapon_enchant(&self, _: bool) -> u32 {
+        0
+    }
+    fn owner_offhand_shield(&self) -> bool {
+        false
+    }
     fn owner_base_power_cost(&self, _: &SpellEntry) -> u32 {
         0
     }
@@ -277,6 +316,9 @@ pub fn on_proc(
         "spell_hunter_experimental_ammunition" => hunter::experimental_ammunition(ctx, h, aura, out),
         "spell_paladin_blessed_strikes" => paladin::blessed_strikes(ctx, h, rng, out),
         "spell_shaman_earth_shield" | "spell_shaman_water_shield" => return shaman::shell_on_shield(ctx, h, eff, out),
+        "spell_shaman_call_of_earth" => return shaman::call_of_earth(ctx, h, eff, aura, out),
+        "spell_shaman_undertow" => return shaman::undertow(ctx, h, out),
+        "spell_shaman_elemental_weapons" => return shaman::elemental_weapons(ctx, h, eff, aura, out),
         "spell_shaman_elemental_focus" => return shaman::elemental_focus(ctx, h, eff, out),
         "spell_shaman_lightning_shield" => shaman::lightning_shield(ctx, h, cooldown, out),
         "spell_shaman_tidal_surge" => return shaman::tidal_surge(ctx, h, eff, aura, out),
@@ -341,6 +383,8 @@ pub fn on_check_proc(
         "spell_rogue_setup" => Some((rogue::setup_check(aura_spell, q, world, rng), None)),
         "spell_druid_aessinas_bloom" => druid::aessinas_bloom_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_hunter_coordinated_assault" => hunter::coordinated_assault_check(q, world).map(|c| (c, None)),
+        "spell_shaman_call_of_earth" => shaman::call_of_earth_check(aura_spell, q, world).map(|c| (c, None)),
+        "spell_shaman_elemental_weapons" => shaman::elemental_weapons_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_shaman_lightning_speed" => Some((shaman::lightning_speed_check(q, rng), None)),
         "spell_shaman_stormstrike" => shaman::stormstrike_check(aura_spell, q).map(|c| (c, None)),
         "spell_shaman_tidal_surge" => shaman::tidal_surge_check(aura_spell, q, world).map(|c| (c, None)),

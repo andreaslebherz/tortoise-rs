@@ -25,6 +25,8 @@ Unit* katAuraCaster = nullptr;
 uint64 katOwnerGuid = 0;
 int32 katDuration = 0;
 int32 katSpellPower = 0;
+int32 katChargesMod = 0;
+bool katAttackable = false;
 uint32 katBaseCost = 0;
 bool katNear = false;
 Unit* katAuraTarget = nullptr;
@@ -83,6 +85,9 @@ int main()
         {"spell_shaman_stormstrike", [] { return new spell_shaman_stormstrike(); }},
         {"spell_shaman_tidal_surge", [] { return new spell_shaman_tidal_surge(); }},
         {"spell_shaman_water_shield", [] { return new spell_shaman_water_shield(); }},
+        {"spell_shaman_call_of_earth", [] { return new spell_shaman_call_of_earth(); }},
+        {"spell_shaman_elemental_weapons", [] { return new spell_shaman_elemental_weapons(); }},
+        {"spell_shaman_undertow", [] { return new spell_shaman_undertow(); }},
         {"spell_hunter_coordinated_assault", [] { return new spell_hunter_coordinated_assault(); }},
         {"spell_hunter_experimental_ammunition", [] { return new spell_hunter_experimental_ammunition(); }},
         {"spell_hunter_improved_mend_pet", [] { return new spell_hunter_improved_mend_pet(); }},
@@ -108,6 +113,8 @@ int main()
         katRadius = 0.0f;
         katDuration = 0;
         katSpellPower = 0;
+        katChargesMod = 0;
+        katAttackable = false;
         katBaseCost = 0;
         katNear = false;
         katPowerCost = 0;
@@ -126,6 +133,7 @@ int main()
         owner.isPlayer = true;
         katOwnerGuid = owner.guid.raw;
         Item mainhand;
+        Item offhand;
         Unit lowFriend;
         lowFriend.name = 'F';
         std::deque<SpellAuraHolder> listHolders;
@@ -182,6 +190,23 @@ int main()
             else if (k == "dur") katDuration = i();
             else if (k == "spower") katSpellPower = i();
             else if (k == "o_basecost") katBaseCost = u();
+            else if (k == "charges_mod") katChargesMod = i();
+            else if (k == "attackable") katAttackable = v == "1";
+            else if (k == "p_pos") proc.positive = v == "1";
+            else if (k == "mh_ench")
+            {
+                mainhand.tempEnchant = u();
+                owner.mainhand = &mainhand;
+            }
+            else if (k == "oh")
+            {
+                std::istringstream f(v);
+                std::string x;
+                std::getline(f, x, ':'); offhand.proto.Class = std::stoul(x);
+                std::getline(f, x, ':'); offhand.proto.SubClass = std::stoul(x);
+                std::getline(f, x, ':'); offhand.tempEnchant = std::stoul(x);
+                owner.offhand = &offhand;
+            }
             else if (k == "near") katNear = v == "1";
             else if (k == "v_player") victim.isPlayer = v == "1";
             else if (k == "p_icon") proc.SpellIconID = u();
@@ -245,6 +270,10 @@ int main()
                 char c = x[5][0];
                 h.caster.raw = c == 'O' ? owner.guid.raw : c == 'V' ? 9 : c == 'C' ? 5 : 3;
                 h.stack = std::stoul(x[9]);
+                if (x.size() > 10)
+                    h.charges = std::stoul(x[10]);
+                if (x.size() > 11)
+                    h.proto.procCharges = std::stoul(x[11]);
                 listAuras.emplace_back();
                 Aura& a = listAuras.back();
                 a.holder = &h;
@@ -365,7 +394,14 @@ int main()
             }
             else
             {
+                std::vector<int32> before;
+                for (Aura* a : owner.auraList)
+                    before.push_back(a->mod.m_amount);
                 auto r = s->OnProc(&owner, pVictim, damage, int32(damage), &aura, procSpell, flag, ex, cooldown);
+                size_t n = 0;
+                for (Aura* a : owner.auraList)
+                    if (a->mod.m_amount != before[n++])
+                        katOut += " amount:" + std::to_string(a->GetId()) + ":" + std::to_string(int(a->eff)) + ":" + std::to_string(a->mod.m_amount);
                 res = !r ? "none" : *r == SPELL_AURA_PROC_OK ? "ok" : *r == SPELL_AURA_PROC_FAILED ? "failed" : "cant";
             }
             if (auto* b = dynamic_cast<spell_priest_book_of_prayer*>(s))

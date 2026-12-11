@@ -4,9 +4,16 @@
 
 use tw_common::rng::MtRand;
 
-use super::{ProcWorld, cast};
-use crate::defines::proc_ex::{PROC_EX_CRITICAL_HIT, PROC_EX_NORMAL_HIT};
-use crate::defines::proc_flag::PROC_FLAG_DEAL_HELPFUL_SPELL;
+use super::{HolderView, ProcWorld, cast, custom};
+use crate::defines::proc_ex::{
+    PROC_EX_CAST_END, PROC_EX_CRITICAL_HIT, PROC_EX_NORMAL_HIT, PROC_EX_PERIODIC_POSITIVE,
+};
+use crate::defines::proc_flag::{
+    PROC_FLAG_DEAL_HARMFUL_ABILITY, PROC_FLAG_DEAL_HARMFUL_PERIODIC, PROC_FLAG_DEAL_HARMFUL_SPELL,
+    PROC_FLAG_DEAL_HELPFUL_SPELL, PROC_FLAG_DEAL_MELEE_ABILITY, PROC_FLAG_DEAL_MELEE_SWING,
+    PROC_FLAG_DEAL_RANGED_ABILITY, PROC_FLAG_DEAL_RANGED_ATTACK, PROC_FLAG_OFF_HAND_WEAPON_SWING,
+};
+use crate::defines::spellmod::SPELLMOD_CHARGES;
 use crate::proc_event::{ProcQuery, TriggerCheck};
 use crate::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
 use crate::spell::SpellEntry;
@@ -34,6 +41,15 @@ const LIGHTNING_SHIELD_DAMAGE: [(u32, u32); 7] = [
     (10432, 26363),
 ];
 const VISIBILITY_DISTANCE_NORMAL: f32 = 100.0;
+const CALL_OF_EARTH: [u32; 2] = [58238, 58239];
+const UNDERTOW: [u32; 2] = [51372, 51373];
+const ELEMENTAL_WEAPONS: [u32; 3] = [16266, 29079, 29080];
+const EARTHEN_BULWARK: [u32; 3] = [58128, 58129, 58130];
+const EARTH_SHIELD: [u32; 3] = [45525, 51525, 51526];
+const WATER_SHIELD: [u32; 5] = [45527, 51533, 51534, 51535, 51536];
+/** @brief Rockbiter Weapon temporary enchantments (`IsRockbiterEnchantment`). */
+const ROCKBITER: [u32; 7] = [1, 6, 29, 503, 683, 1663, 1664];
+const SPELL_SCHOOL_MASK_NATURE: u32 = 1 << 3;
 const POWER_MANA: u32 = 0;
 
 /** @brief `IsFitToFamily<SPELLFAMILY_SHAMAN, ...>()`. */
@@ -217,5 +233,268 @@ pub(super) fn tidal_surge(
             power: POWER_MANA,
         });
     }
+    Some(ProcResult::Ok)
+}
+
+/** @brief The owner's first holder among the ranks, with its spell. */
+fn first_holder(world: &dyn ProcWorld, ranks: &[u32]) -> Option<(u32, HolderView)> {
+    ranks
+        .iter()
+        .find_map(|&s| world.owner_holder(s).map(|h| (s, h)))
+}
+
+/** @brief `GetEarthShieldMaxCharges` / `GetWaterShieldMaxCharges`: the spell's charges with the owner's mods. */
+fn max_charges(ctx: &ProcContext, spell: u32, holder: &HolderView) -> u32 {
+    if !ctx.owner_is_player {
+        return holder.proc_charges;
+    }
+    ctx.world
+        .owner_spell_mod_int(spell, SPELLMOD_CHARGES, holder.proc_charges as i32) as u32
+}
+
+/** @brief `IsOffensiveNatureDirectSpell`: a direct, landed, harmful nature spell on an attackable victim. */
+fn offensive_nature_direct(q: &ProcQuery, world: &dyn ProcWorld) -> bool {
+    let Some(p) = q.proc_spell else { return false };
+    if world.victim_guid() == 0 || q.is_victim || !world.victim_attackable() {
+        return false;
+    }
+    if (1 << p.school) & SPELL_SCHOOL_MASK_NATURE == 0 || world.is_positive(p) {
+        return false;
+    }
+    if q.proc_extra & (PROC_EX_CAST_END | PROC_EX_PERIODIC_POSITIVE) != 0 {
+        return false;
+    }
+    let direct = PROC_FLAG_DEAL_HARMFUL_ABILITY | PROC_FLAG_DEAL_HARMFUL_SPELL;
+    if q.proc_flag & direct == 0 || q.proc_flag & PROC_FLAG_DEAL_HARMFUL_PERIODIC != 0 {
+        return false;
+    }
+    q.proc_extra & (PROC_EX_NORMAL_HIT | PROC_EX_CRITICAL_HIT) != 0
+}
+
+/** @brief `spell_shaman_call_of_earth::OnCheckProc`: offensive nature spells while Earth Shield is up. */
+pub(super) fn call_of_earth_check(
+    aura_spell: &SpellEntry,
+    q: &ProcQuery,
+    world: &dyn ProcWorld,
+) -> Option<TriggerCheck> {
+    if !CALL_OF_EARTH.contains(&aura_spell.id) {
+        return None;
+    }
+    if !offensive_nature_direct(q, world) {
+        return Some(TriggerCheck::Failed);
+    }
+    // HasEarthShield
+    let shield = world
+        .unit_auras(ProcUnit::Owner)
+        .iter()
+        .any(|a| a.family == SPELLFAMILY_SHAMAN && a.family_flags & CF_EARTH_SHIELD != 0);
+    Some(if shield {
+        TriggerCheck::Ok
+    } else {
+        TriggerCheck::Failed
+    })
+}
+
+/** @brief `spell_shaman_call_of_earth::OnProc`: effect 2 gives Earth Shield charges back, up to its maximum. */
+pub(super) fn call_of_earth(
+    ctx: &ProcContext,
+    h: &ProcHolder,
+    eff: usize,
+    aura: &ProcAura,
+    out: &mut Vec<ProcAction>,
+) -> Option<ProcResult> {
+    if !CALL_OF_EARTH.contains(&h.spell.id) {
+        return None;
+    }
+    if eff != 2 {
+        return Some(ProcResult::CantTrigger);
+    }
+    let Some((spell, shield)) = first_holder(ctx.world, &EARTH_SHIELD) else {
+        return Some(ProcResult::Failed);
+    };
+    let max = max_charges(ctx, spell, &shield);
+    let replenish = aura.amount.max(0) as u32;
+    if max == 0 || replenish == 0 {
+        return Some(ProcResult::Failed);
+    }
+    let charges = shield.charges.wrapping_add(replenish).min(max);
+    if charges != shield.charges {
+        out.push(ProcAction::SetCharges { spell, charges });
+    }
+    out.push(ProcAction::RefreshAura {
+        target: ProcUnit::Owner,
+        spell,
+        caster: shield.caster,
+    });
+    Some(ProcResult::Ok)
+}
+
+/** @brief `spell_shaman_undertow::OnProc`: adds a Water Shield charge, or at the maximum uses one up. */
+pub(super) fn undertow(
+    ctx: &ProcContext,
+    h: &ProcHolder,
+    out: &mut Vec<ProcAction>,
+) -> Option<ProcResult> {
+    if !UNDERTOW.contains(&h.spell.id) {
+        return None;
+    }
+    let Some((spell, shield)) = first_holder(ctx.world, &WATER_SHIELD) else {
+        return Some(ProcResult::Failed);
+    };
+    let max = max_charges(ctx, spell, &shield);
+    if max == 0 {
+        return Some(ProcResult::Failed);
+    }
+    if shield.charges >= max {
+        out.push(ProcAction::DropCharge { spell });
+        if shield.charges == 1 {
+            out.push(ProcAction::RemoveHolder { spell });
+        }
+        return Some(ProcResult::Ok);
+    }
+    out.push(ProcAction::SetCharges {
+        spell,
+        charges: shield.charges + 1,
+    });
+    out.push(ProcAction::RefreshAura {
+        target: ProcUnit::Owner,
+        spell,
+        caster: shield.caster,
+    });
+    Some(ProcResult::Ok)
+}
+
+/** @brief `IsDamageDealtProc`. */
+fn damage_dealt(flag: u32, extra: u32) -> bool {
+    if flag & PROC_FLAG_DEAL_HARMFUL_PERIODIC != 0 {
+        return extra & PROC_EX_PERIODIC_POSITIVE == 0;
+    }
+    let damage = PROC_FLAG_DEAL_MELEE_SWING
+        | PROC_FLAG_DEAL_MELEE_ABILITY
+        | PROC_FLAG_DEAL_RANGED_ATTACK
+        | PROC_FLAG_DEAL_RANGED_ABILITY
+        | PROC_FLAG_DEAL_HARMFUL_ABILITY
+        | PROC_FLAG_DEAL_HARMFUL_SPELL;
+    flag & damage != 0 && extra & (PROC_EX_NORMAL_HIT | PROC_EX_CRITICAL_HIT) != 0
+}
+
+/** @brief `HasRockbiterEnchantment`: either weapon. */
+fn rockbiter(world: &dyn ProcWorld) -> bool {
+    ROCKBITER.contains(&world.owner_weapon_enchant(false))
+        || ROCKBITER.contains(&world.owner_weapon_enchant(true))
+}
+
+/** @brief `HasRockbiterEnchantmentForSwing`: the weapon that swung. */
+fn rockbiter_for_swing(world: &dyn ProcWorld, flag: u32) -> bool {
+    ROCKBITER.contains(&world.owner_weapon_enchant(flag & PROC_FLAG_OFF_HAND_WEAPON_SWING != 0))
+}
+
+/** @brief `spell_shaman_elemental_weapons::OnCheckProc`: Rockbiter swings; with Earthen Bulwark any dealt damage
+ * while a weapon carries Rockbiter. Spells go to the normal check. */
+pub(super) fn elemental_weapons_check(
+    aura_spell: &SpellEntry,
+    q: &ProcQuery,
+    world: &dyn ProcWorld,
+) -> Option<TriggerCheck> {
+    if !ELEMENTAL_WEAPONS.contains(&aura_spell.id) {
+        return None;
+    }
+    if q.is_victim {
+        return Some(TriggerCheck::Failed);
+    }
+    if q.proc_spell.is_some() {
+        return None;
+    }
+    if !damage_dealt(q.proc_flag, q.proc_extra) {
+        return Some(TriggerCheck::Failed);
+    }
+    let ok = if EARTHEN_BULWARK
+        .iter()
+        .any(|&s| world.has_aura(ProcUnit::Owner, s))
+    {
+        rockbiter(world)
+    } else {
+        q.proc_flag & PROC_FLAG_DEAL_MELEE_SWING != 0 && rockbiter_for_swing(world, q.proc_flag)
+    };
+    Some(if ok {
+        TriggerCheck::Ok
+    } else {
+        TriggerCheck::Failed
+    })
+}
+
+/** @brief `spell_shaman_elemental_weapons::OnProc`: effect 2 builds the Earthen Bulwark shield from the damage
+ * (three times with a shield), capped at a share of maximum health (`CastElementalWeaponsTrigger`). */
+pub(super) fn elemental_weapons(
+    ctx: &ProcContext,
+    h: &ProcHolder,
+    eff: usize,
+    aura: &ProcAura,
+    out: &mut Vec<ProcAction>,
+) -> Option<ProcResult> {
+    if !ELEMENTAL_WEAPONS.contains(&h.spell.id) {
+        return None;
+    }
+    match eff {
+        0 | 1 => return Some(ProcResult::CantTrigger),
+        2 => {}
+        _ => return None,
+    }
+    let w = ctx.world;
+    if ctx.amount == 0 || !damage_dealt(ctx.proc_flag, ctx.proc_extra) {
+        return Some(ProcResult::Failed);
+    }
+    let bulwark = EARTHEN_BULWARK
+        .iter()
+        .any(|&s| w.has_aura(ProcUnit::Owner, s));
+    if bulwark && !rockbiter(w) {
+        return Some(ProcResult::Failed);
+    }
+    if !bulwark
+        && (ctx.proc_spell.is_some()
+            || ctx.proc_flag & PROC_FLAG_DEAL_MELEE_SWING == 0
+            || !rockbiter_for_swing(w, ctx.proc_flag))
+    {
+        return Some(ProcResult::Failed);
+    }
+    let pct = u64::from(aura.amount.max(0) as u32);
+    let mut amount = (u64::from(ctx.amount) * pct / 100) as u32;
+    if w.owner_offhand_shield() {
+        amount = amount.wrapping_mul(3);
+    }
+    let spell = h.spell.effect_trigger_spell[eff];
+    if spell == 0 {
+        return Some(ProcResult::Ok);
+    }
+    if amount == 0 {
+        out.push(cast(ProcUnit::Owner, spell, h));
+        return Some(ProcResult::Ok);
+    }
+    let cap = (u64::from(ctx.owner_max_health) * pct / 100) as u32;
+    if cap == 0 {
+        return Some(ProcResult::Ok);
+    }
+    if let Some((_, current)) = w.aura_stack(ProcUnit::Owner, spell, 0) {
+        let amount = current.wrapping_add(amount as i32).min(cap as i32);
+        out.push(ProcAction::SetAuraAmount {
+            spell,
+            eff: 0,
+            amount,
+        });
+        let caster = w.owner_holder(spell).map_or(0, |x| x.caster);
+        out.push(ProcAction::RefreshAura {
+            target: ProcUnit::Owner,
+            spell,
+            caster,
+        });
+        return Some(ProcResult::Ok);
+    }
+    out.push(custom(
+        ProcUnit::Owner,
+        ProcUnit::Owner,
+        spell,
+        amount.min(cap) as i32,
+        h,
+    ));
     Some(ProcResult::Ok)
 }

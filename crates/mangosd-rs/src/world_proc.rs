@@ -332,6 +332,44 @@ impl ProcWorld for WorldView<'_> {
         tw_game::spell_damage::base_damage_done(&World::player_combatant(&self.w.game, p), &self.w.game.spells, school_mask)
     }
 
+    fn owner_holder(&self, spell: u32) -> Option<tw_game::scripts::spells::HolderView> {
+        let h = self.w.side_auras(self.owner)?.holders.iter().find(|h| h.spell == spell)?;
+        let proc_charges = self.w.game.spells.get(spell).map_or(0, |s| s.proc_charges);
+        Some(tw_game::scripts::spells::HolderView { charges: h.charges, caster: h.caster, proc_charges })
+    }
+
+    fn owner_spell_mod_int(&self, spell: u32, op: u32, value: i32) -> i32 {
+        let ProcSide::Player(a) = self.owner else { return value };
+        let Some(spell) = self.w.game.spells.get(spell) else { return value };
+        let Some(p) = self.w.sessions.get(&a).and_then(|s| s.player.as_ref()) else { return value };
+        let game = &self.w.game;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let mut v = value;
+        p.auras.apply_spell_mod_i32(&ad, spell, op, &mut v);
+        v
+    }
+
+    fn victim_attackable(&self) -> bool {
+        // IsValidAttackTarget reduced to what the world knows: a living victim of a hostile faction.
+        let Some(v) = self.other else { return false };
+        let (Some(a), Some(b)) = (self.w.side_fields(self.owner), self.w.side_fields(v)) else { return false };
+        self.w.side_alive(v) && self.w.factions_hostile(a.get(UNIT_FIELD_FACTIONTEMPLATE), b.get(UNIT_FIELD_FACTIONTEMPLATE))
+    }
+
+    fn is_positive(&self, spell: &tw_game::spell::SpellEntry) -> bool {
+        spell.is_positive_spell(&self.w.game.spells)
+    }
+
+    fn owner_weapon_enchant(&self, _: bool) -> u32 {
+        // Temporary enchantments (Rockbiter) come with M6 items.
+        0
+    }
+
+    fn owner_offhand_shield(&self) -> bool {
+        let ProcSide::Player(a) = self.owner else { return false };
+        self.w.sessions.get(&a).and_then(|s| s.player.as_ref()).and_then(|p| p.stats.offhand_item).is_some_and(|i| i.class == 4 && i.subclass == 6)
+    }
+
     fn unit_within(&self, unit: ProcUnit, dist: f32) -> bool {
         // Bounding radii are left out: a yard at 100 yards does not matter here.
         let (Some(a), Some(b)) = (self.pos(self.owner), self.side(unit).and_then(|s| self.pos(s))) else { return false };
@@ -886,6 +924,35 @@ impl World {
                 }
             }
             ProcAction::HolderState { .. } => {}
+            ProcAction::SetCharges { spell, charges } => {
+                self.with_auras(owner, |ua, _| {
+                    if let Some(h) = ua.holders.iter_mut().find(|h| h.spell == spell) {
+                        h.charges = charges;
+                    }
+                });
+                self.sync_side_auras(owner);
+            }
+            ProcAction::DropCharge { spell } => {
+                self.with_auras(owner, |ua, _| {
+                    if let Some(h) = ua.holders.iter_mut().find(|h| h.spell == spell) {
+                        h.charges = h.charges.saturating_sub(1);
+                    }
+                });
+                self.sync_side_auras(owner);
+            }
+            // All holders of the spell go; the shields this serves exist once per unit.
+            ProcAction::RemoveHolder { spell } => {
+                self.with_auras(owner, |ua, ad| ua.remove_spell(ad, spell));
+                self.sync_side_auras(owner);
+            }
+            ProcAction::SetAuraAmount { spell, eff, amount } => {
+                self.with_auras(owner, |ua, ad| {
+                    if let Some(stack) = ua.holders.iter().find(|h| h.spell == spell).map(|h| h.stack) {
+                        ua.restack(ad, spell, eff, stack, Some(amount));
+                    }
+                });
+                self.sync_side_auras(owner);
+            }
             // The original caster (threat, credit) is not modelled yet: the cast goes out as the caster's own.
             ProcAction::CastAs { caster, target, spell, .. } => self.proc_cast(unit(caster), unit(target), spell, None, 0),
             ProcAction::Energize { spell, amount, power } => {

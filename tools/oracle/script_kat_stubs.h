@@ -90,6 +90,21 @@ enum SpellEffects { SPELL_EFFECT_SCHOOL_DAMAGE = 2, SPELL_EFFECT_ADD_COMBO_POINT
 #define INVENTORY_SLOT_BAG_0 255
 #define EQUIPMENT_SLOT_MAINHAND 15
 extern int32 katSpellPower;
+extern int32 katChargesMod;
+extern bool katAttackable;
+#define SPELLMOD_CHARGES 4
+#define PROC_EX_PERIODIC_POSITIVE 0x40000
+#define PROC_EX_CAST_END 0x80000
+#define PROC_FLAG_DEAL_RANGED_ABILITY 0x100
+#define PROC_FLAG_DEAL_HARMFUL_ABILITY 0x1000
+#define PROC_FLAG_DEAL_HARMFUL_SPELL 0x10000
+#define PROC_FLAG_DEAL_HARMFUL_PERIODIC 0x40000
+#define PROC_FLAG_OFF_HAND_WEAPON_SWING 0x800000
+#define SPELL_SCHOOL_MASK_NATURE 8
+#define TEMP_ENCHANTMENT_SLOT 1
+#define EQUIPMENT_SLOT_OFFHAND 16
+#define ITEM_CLASS_ARMOR 4
+#define ITEM_SUBCLASS_ARMOR_SHIELD 6
 extern uint32 katBaseCost;
 extern bool katNear;
 #define VISIBILITY_DISTANCE_NORMAL 100.0f
@@ -118,6 +133,9 @@ struct SpellEntry
     uint32 procChance = 0;
     uint32 SpellIconID = 0;
     uint32 Category = 0;
+    uint32 procCharges = 0;
+    bool positive = false;
+    bool IsPositiveSpell() const { return positive; }
     uint32 DmgClass = 0;
     uint32 EffectBaseDice[3] = {};
     uint32 EffectAmplitude[3] = {};
@@ -200,6 +218,8 @@ class Unit;
 struct ItemPrototype
 {
     uint32 Delay = 0;
+    uint32 Class = 2;
+    uint32 SubClass = 0;
 };
 /** @brief The main hand weapon: delay and whether `isOneHandedWeapon()` (the subclass test is the world's). */
 struct Item
@@ -208,6 +228,8 @@ struct Item
     bool oneHanded = true;
     ItemPrototype const* GetProto() const { return &proto; }
     bool isOneHandedWeapon() const { return oneHanded; }
+    uint32 tempEnchant = 0;
+    uint32 GetEnchantmentId(int) const { return tempEnchant; }
 };
 
 struct SpellModifier;
@@ -239,6 +261,19 @@ public:
     uint32 charges = 0;
     uint32 stack = 1;
     uint32 GetAuraCharges() const { return charges; }
+    void SetAuraCharges(uint32 n)
+    {
+        charges = n;
+        katOut += " setcharges:" + std::to_string(proto.Id) + ":" + std::to_string(n);
+    }
+    bool DropAuraCharge()
+    {
+        if (charges == 0)
+            return false;
+        --charges;
+        katOut += " dropcharge:" + std::to_string(proto.Id);
+        return charges == 0;
+    }
     SpellEntry const* GetSpellProto() const { return &proto; }
     uint32 GetId() const { return proto.Id; }
     bool ModStackAmount(int32 num)
@@ -346,6 +381,7 @@ public:
     }
 
     Player* ToPlayer() { return isPlayer ? reinterpret_cast<Player*>(this) : nullptr; }
+    Player const* ToPlayer() const { return isPlayer ? reinterpret_cast<Player const*>(this) : nullptr; }
     Creature const* ToCreature() const { return isCreature ? reinterpret_cast<Creature const*>(this) : nullptr; }
     Powers GetPowerType() const { return Powers(powerType); }
     uint32 GetPower(Powers) const { return power; }
@@ -353,15 +389,37 @@ public:
     uint32 GetCreateMana() const { return createMana; }
     uint32 GetCreateHealth() const { return createHealth; }
     Spell* GetCurrentSpell(CurrentSpellTypes) const { return current; }
-    Aura* GetAura(uint32 id, SpellEffectIndex eff) const { return id == 12654 && eff == EFFECT_INDEX_0 ? ignite : nullptr; }
+    Aura* GetAura(uint32 id, SpellEffectIndex eff) const
+    {
+        if (id == 12654 && eff == EFFECT_INDEX_0)
+            return ignite;
+        for (Aura* a : auraList)
+            if (a->GetId() == id && a->GetEffIndex() == eff)
+                return a;
+        return nullptr;
+    }
     void RemoveAurasDueToSpell(uint32 id) { katOut += " remove:" + std::to_string(id); }
     void RemoveAurasDueToSpellByCancel(uint32 id) { katOut += " remove:" + std::to_string(id); }
     bool IsWithinDistInMap(Unit const*, float) const { return katNear; }
     SpellAuraHolder* GetSpellAuraHolder(uint32 id) const
     {
+        for (Aura* a : auraList)
+            if (a->GetId() == id)
+                return a->holder;
         static SpellAuraHolder any;
-        return HasAura(id) ? &any : nullptr;
+        return auras.count(id) ? &any : nullptr;
     }
+    typedef std::multimap<uint32, SpellAuraHolder*> SpellAuraHolderMap;
+    SpellAuraHolderMap GetSpellAuraHolderMap() const
+    {
+        SpellAuraHolderMap m;
+        for (Aura* a : auraList)
+            m.emplace(a->GetId(), a->holder);
+        return m;
+    }
+    void RemoveSpellAuraHolder(SpellAuraHolder* h) { katOut += " removeholder:" + std::to_string(h->GetId()); }
+    bool IsValidAttackTarget(Unit const*) const { return katAttackable; }
+    Item* offhand = nullptr;
     void RemoveSpellCooldown(uint32 id, bool) { katOut += " clearcd:" + std::to_string(id); }
     void DealHeal(Unit*, uint32 amount, SpellEntry const* s) { katOut += " heal:" + std::to_string(amount) + ":" + std::to_string(s->Id); }
     void RemoveAurasByCasterSpell(uint32 id, ObjectGuid caster) { katOut += " removecaster:" + std::to_string(id) + ":" + std::to_string(caster.raw); }
@@ -426,7 +484,8 @@ class Player : public Unit
 {
 public:
     void ApplySpellMod(uint32, int, float& v, void* = nullptr) { v += katChanceMod; }
-    Item* GetItemByPos(uint8, uint8) const { return mainhand; }
+    Item* GetItemByPos(uint8, uint8 slot) const { return slot == EQUIPMENT_SLOT_OFFHAND ? offhand : mainhand; }
+    void ApplySpellMod(uint32, int, uint32& v) { v += katChargesMod; }
     void CastItemCombatSpell(Unit*, WeaponAttackType att) { katOut += " itemcombat:" + std::to_string(int(att)); }
     bool HasOption(int) const { return false; }
 };

@@ -58,11 +58,18 @@ S=$CORE/src/scripts/spells
       spell_paladin_repentance_passive spell_paladin_righteous_defense spell_paladin_sanctified_command \
       spell_paladin_seal_of_righteousness spell_paladin_shield_specialization
   sed -n '/^enum ShamanSpells/,/^};/p' "$S/spell_shaman.cpp"
-  python3 -I "$HERE/extract_functions.py" "$S/spell_shaman.cpp" 'bool IsLightningStrikeNatureDamageSpell(' \
-      'bool IsWaterShieldSpell(' 'bool IsTidalSurgeSpell(' 'bool IsEarthShieldSpell(' 'uint32 GetLightningShieldDamageSpell(' \
+  python3 -I "$HERE/extract_functions.py" "$S/spell_shaman.cpp" 'bool IsElementalWeaponsSpell(' 'bool IsRockbiterEnchantment(' \
+      'bool IsCallOfEarthSpell(' 'bool IsLightningStrikeNatureDamageSpell(' 'bool IsWaterShieldSpell(' 'bool IsUndertowSpell(' \
+      'bool IsTidalSurgeSpell(' 'bool IsEarthShieldSpell(' 'bool HasEarthShield(' 'bool HasRockbiterEnchantmentForSwing(' \
+      'bool HasRockbiterEnchantment(' 'bool HasEarthenBulwark(' 'bool HasShieldEquipped(' 'bool IsDamageDealtProc(' \
+      'uint32 CalculatePct(' 'uint32 GetEarthenBulwarkBuildPct(' 'uint32 GetEarthenBulwarkBuildAmount(' \
+      'uint32 GetEarthenBulwarkCap(' 'void CastElementalWeaponsTrigger(' 'uint32 GetLightningShieldDamageSpell(' \
+      'SpellAuraHolder* GetActiveEarthShieldHolder(' 'SpellAuraHolder* GetActiveWaterShieldHolder(' \
+      'uint32 GetWaterShieldMaxCharges(' 'uint32 GetEarthShieldMaxCharges(' 'bool IsOffensiveNatureDirectSpell(' \
       'void TriggerElementalShell('
-  python3 -I "$HERE/extract_hooks.py" "$S/spell_shaman.cpp" spell_shaman_earth_shield spell_shaman_elemental_focus \
-      spell_shaman_lightning_shield spell_shaman_lightning_speed spell_shaman_stormstrike spell_shaman_tidal_surge \
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_shaman.cpp" spell_shaman_call_of_earth spell_shaman_earth_shield \
+      spell_shaman_elemental_focus spell_shaman_elemental_weapons spell_shaman_lightning_shield \
+      spell_shaman_lightning_speed spell_shaman_stormstrike spell_shaman_tidal_surge spell_shaman_undertow \
       spell_shaman_water_shield
   echo '#undef private'
 } > "$OUT/script_ref.inc"

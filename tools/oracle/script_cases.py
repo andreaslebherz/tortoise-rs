@@ -54,6 +54,9 @@ PROC = {
     "spell_paladin_sanctified_command": [45955],
     "spell_paladin_seal_of_righteousness": [20154, 21084, 20293],
     "spell_paladin_shield_specialization": [20148, 20149],
+    "spell_shaman_call_of_earth": [58238, 58239, 1],
+    "spell_shaman_elemental_weapons": [16266, 29079, 29080, 1],
+    "spell_shaman_undertow": [51372, 51373, 1],
     "spell_shaman_earth_shield": [45525, 51525, 1],
     "spell_shaman_elemental_focus": [16164],
     "spell_shaman_lightning_shield": [324, 325, 905, 945, 8134, 10431, 10432, 1],
@@ -78,6 +81,8 @@ CHECK = {
     "spell_paladin_repentance_passive": [51556],
     "spell_paladin_sanctified_command": [45955],
     "spell_paladin_seal_of_righteousness": [20154, 21084, 20293],
+    "spell_shaman_call_of_earth": [58238, 58239, 1],
+    "spell_shaman_elemental_weapons": [16266, 29080, 1],
     "spell_shaman_lightning_speed": [51500],
     "spell_shaman_stormstrike": [52412, 17364],
     "spell_shaman_tidal_surge": [51491, 51492, 51490],
@@ -109,6 +114,58 @@ def put(t, key, value):
             t[i] = f"{key}={value}"
             return
     t.append(f"{key}={value}")
+
+
+ROCKBITER = [1, 6, 29, 503, 683, 1663, 1664]
+
+
+def shaman_holders(r, script, t):
+    """@brief Shields with charges, weapons with enchantments and the flags the charge-editing shaman hooks read."""
+    for _ in range(r.randint(0, 2)):
+        sid = r.choice([45525, 51525, 51526, 45527, 51533, 51536, 324])
+        flags = 1 << 40 if sid in (45525, 51525, 51526) else 1 << 43
+        charges, proc = r.randint(0, 10), r.choice([0, 1, 1, 3, 6, 9, 10])
+        t.append(f"aura=O:{sid}:{r.choice([11, 11, 0])}:{flags:x}:0:{r.choice('OOC')}:4:0:0:1:{charges}:{proc}")
+    put(t, "charges_mod", r.choice([0, 0, 2, -3]))
+    put(t, "attackable", r.choice([1, 1, 0]))
+    put(t, "p_pos", r.choice([0, 0, 1]))
+    put(t, "p_school", r.choice([3, 3, 2]))
+    put(t, "flag", r.choice([0x10000, 0x1000, 0x10000 | 0x40000, 4, 4 | 0x800000, 0x40000, 16, 0]))
+    put(t, "ex", r.choice([1, 2, 0x40000, 0x80000 | 1, 0]))
+    put(t, "damage", r.choice([0, r.randint(1, 3000), 4000000000]))
+    put(t, "o_maxhp", r.choice([0, r.randint(1, 8000)]))
+    put(t, "a_trig", r.choice([58131, 58131, 0]))
+    if r.random() < 0.4:
+        t.append(f"aura=O:58131:0:0:0:O:69:{r.randint(-10, 3000)}:0:1")
+    if r.random() < 0.7:
+        put(t, "mh_ench", r.choice(ROCKBITER + [0, 2, 7]))
+    if r.random() < 0.5:
+        put(t, "oh", f"{r.choice([4, 2])}:{r.choice([6, 0])}:{r.choice(ROCKBITER + [0])}")
+    for a in r.sample([58128, 58130, 1], r.randint(0, 1)):
+        t.append(f"o_aura={a}")
+    if script == "spell_shaman_elemental_weapons" and r.random() < 0.5:
+        t[:] = [x for x in t if not x.startswith("p_")]
+    if r.random() < 0.6:
+        put(t, "eff", 2)
+        put(t, "a_id", {"spell_shaman_call_of_earth": 58238, "spell_shaman_undertow": 51372}.get(script, 16266))
+        put(t, "victim", "alive")
+        put(t, "is_victim", 0)
+        put(t, "attackable", 1)
+        put(t, "p_pos", r.choice([0, 0, 0, 1]))
+        put(t, "p_school", r.choice([3, 3, 3, 2, 6]))
+        put(t, "damage", r.randint(1, 3000))
+        put(t, "o_maxhp", r.randint(100, 8000))
+        put(t, "mh_ench", r.choice(ROCKBITER))
+        if script == "spell_shaman_elemental_weapons":
+            put(t, "flag", r.choice([4, 4 | 0x800000]))
+            put(t, "ex", r.choice([1, 2]))
+            put(t, "amount", r.randint(1, 50))
+            if r.random() < 0.6:
+                t[:] = [x for x in t if not x.startswith("p_")]
+        else:
+            put(t, "flag", 0x10000)
+            put(t, "ex", r.choice([1, 2]))
+            t.append(f"aura=O:{r.choice([45525, 51525, 51526])}:11:{1 << 40:x}:0:O:4:0:0:1:{r.randint(0, 9)}:{r.choice([3, 6, 9])}")
 
 
 def paladin_focus(r, script, t):
@@ -230,6 +287,8 @@ def shape(r, script, t):
             t.append("v_aura=29203")
         if r.random() < 0.3:
             t.append(f"cd=O:{r.choice([26364, 26363, 26370])}")
+        if script in ("spell_shaman_call_of_earth", "spell_shaman_undertow", "spell_shaman_elemental_weapons"):
+            shaman_holders(r, script, t)
     elif script == "spell_druid_eclipse":
         put(t, "eff", 0)
         put(t, "a_trig", r.choice([51442, 51443, 51443, 7]))

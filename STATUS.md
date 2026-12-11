@@ -86,14 +86,17 @@ Repentance, Righteous Defense, Sanctified Command, Seal of Righteousness with we
 Shield Specialization; new intents `CastAs` (original caster not modelled in the world yet), `Energize`,
 `ItemCombatSpell` (no-op until M6 items)), shaman part 1 (Earth/Water Shield shell, Elemental Focus, Lightning
 Shield cast by its near caster, Lightning Speed, Stormstrike, Tidal Surge base-cost refund; "remove by cancel" is a
-plain removal). L1 now 10000/10000
+plain removal), shaman part 2 (Call of Earth and Undertow edit shield charges: `SetCharges`, `DropCharge`,
+`RemoveHolder`; Elemental Weapons builds Earthen Bulwark via `SetAuraAmount`; Rockbiter needs temp enchantments,
+which the world lacks until M6, so it never procs live; `IsValidAttackTarget` = alive + hostile faction).
+L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:
 `ModifyPower`, `StackAura` (Ignite grows the victim's aura: `UnitAuras::restack`), `OwnerState` (C++ static
 per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spell*`), creature
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT S8d shaman part 2 (Call of Earth, Undertow, Elemental Weapons: holder charges)/warlock/item/special, creature casts (S9) and EventAI (step 6),
+NEXT S8d warlock/item/special, creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

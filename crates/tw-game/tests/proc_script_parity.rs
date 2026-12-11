@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use tw_common::rng::MtRand;
 use tw_game::proc_event::{ProcQuery, TriggerCheck};
 use tw_game::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
-use tw_game::scripts::spells::{self, AuraView, CurrentSpell, ProcWorld};
+use tw_game::scripts::spells::{self, AuraView, CurrentSpell, HolderView, ProcWorld};
 use tw_game::spell::{SpellEntry, SpellStore};
 use tw_game::spell_maps::{ChainNode, SpellMaps};
 use tw_game::spell_rules::SpellRules;
@@ -28,8 +28,8 @@ struct Case {
     owner_state: Cell<[i64; 4]>,
     /** @brief `cd=` tokens: unit name (O, V, C) and spell. */
     cooldowns: HashSet<(char, u32)>,
-    /** @brief `aura=` tokens: the unit (O, V) and the aura. */
-    aura_list: Vec<(char, AuraView)>,
+    /** @brief `aura=` tokens: the unit (O, V), the aura and its holder's charges and spell charges. */
+    aura_list: Vec<(char, AuraView, u32, u32)>,
     /** @brief Spells of `tspell=` (id, base points 0, dice 0, amplitude 0, mana cost) and `cdspell=` (an owner
      * cooldown: id, family, flags) tokens, in token order: a later token with the same id wins. */
     extra_spells: Vec<SpellEntry>,
@@ -82,7 +82,9 @@ impl Case {
                         misc: x[8].parse().expect("misc"),
                         stack: x[9].parse().expect("stack"),
                     };
-                    c.aura_list.push((x[0].chars().next().expect("unit"), a));
+                    let charges = x.get(10).map_or(0, |v| v.parse().expect("charges"));
+                    let proc_charges = x.get(11).map_or(0, |v| v.parse().expect("proc charges"));
+                    c.aura_list.push((x[0].chars().next().expect("unit"), a, charges, proc_charges));
                 }
                 "cd" => {
                     let (who, id) = v.split_once(':').expect("cd");
@@ -163,6 +165,9 @@ impl ProcWorld for Case {
         self.now.get().2
     }
     fn aura_stack(&self, unit: ProcUnit, spell: u32, eff: usize) -> Option<(u32, i32)> {
+        if unit == ProcUnit::Owner {
+            return self.aura_list.iter().find(|x| x.0 == 'O' && x.1.spell == spell && eff == 0).map(|x| (x.1.stack, x.1.amount));
+        }
         if unit != ProcUnit::Victim || spell != 12654 || eff != 0 || self.s("victim") == "none" {
             return None;
         }
@@ -205,7 +210,7 @@ impl ProcWorld for Case {
     }
     fn unit_auras(&self, unit: ProcUnit) -> Vec<AuraView> {
         let Some(n) = self.unit_name(unit) else { return Vec::new() };
-        self.aura_list.iter().filter(|(u, _)| *u == n).map(|(_, a)| *a).collect()
+        self.aura_list.iter().filter(|x| x.0 == n).map(|x| x.1).collect()
     }
     fn owner_combo_points(&self) -> u32 {
         self.u("combo")
@@ -242,6 +247,29 @@ impl ProcWorld for Case {
     }
     fn owner_spell_power(&self, _: u32) -> i32 {
         self.s("spower").parse().unwrap_or(0)
+    }
+    fn owner_holder(&self, spell: u32) -> Option<HolderView> {
+        let x = self.aura_list.iter().find(|x| x.0 == 'O' && x.1.spell == spell)?;
+        Some(HolderView { charges: x.2, caster: x.1.caster, proc_charges: x.3 })
+    }
+    fn owner_spell_mod_int(&self, _: u32, _: u32, value: i32) -> i32 {
+        if self.owner_is_player() { value.wrapping_add(self.s("charges_mod").parse().unwrap_or(0)) } else { value }
+    }
+    fn victim_attackable(&self) -> bool {
+        self.s("attackable") == "1"
+    }
+    fn is_positive(&self, _: &SpellEntry) -> bool {
+        self.s("p_pos") == "1"
+    }
+    fn owner_weapon_enchant(&self, offhand: bool) -> u32 {
+        if !self.owner_is_player() {
+            return 0;
+        }
+        if offhand { self.s("oh").split(':').nth(2).map_or(0, |v| v.parse().expect("enchant")) } else { self.u("mh_ench") }
+    }
+    fn owner_offhand_shield(&self) -> bool {
+        let mut x = self.s("oh").split(':');
+        self.owner_is_player() && x.next() == Some("4") && x.next() == Some("6")
     }
     fn unit_within(&self, _: ProcUnit, _: f32) -> bool {
         self.s("near") == "1"
@@ -295,6 +323,10 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
         ProcAction::Cooldown { spell, seconds } => format!("ucd:O:{spell}:{seconds}"),
         ProcAction::AddToCurrentSpell { spell } => format!("addcur:{spell}"),
         ProcAction::ClearCooldown { spell } => format!("clearcd:{spell}"),
+        ProcAction::SetCharges { spell, charges } => format!("setcharges:{spell}:{charges}"),
+        ProcAction::DropCharge { spell } => format!("dropcharge:{spell}"),
+        ProcAction::RemoveHolder { spell } => format!("removeholder:{spell}"),
+        ProcAction::SetAuraAmount { spell, eff, amount } => format!("amount:{spell}:{eff}:{amount}"),
         ProcAction::CastAs { caster, target, spell, by_spell, original } => {
             format!("castas:{}:{}:{spell}:{by_spell}:{}", name(*caster), name(*target), name(*original))
         }
@@ -476,6 +508,8 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             }
         }
         texts = out.iter().filter_map(|a| action(a, c)).collect();
+        // The harness sees changed aura amounts only after the hook returns.
+        texts.sort_by_key(|t| t.starts_with("amount:"));
         match r {
             None => "none",
             Some(ProcResult::Ok) => "ok",

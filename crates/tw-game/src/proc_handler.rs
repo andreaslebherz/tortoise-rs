@@ -66,6 +66,14 @@ pub enum ProcAction {
     Energize { spell: u32, amount: u32, power: u32 },
     /** @brief `Player::CastItemCombatSpell(victim, att)`: the weapon's chance-on-hit spells. */
     ItemCombatSpell { att: usize },
+    /** @brief `SetAuraCharges(charges)` on the owner's first holder of `spell`. */
+    SetCharges { spell: u32, charges: u32 },
+    /** @brief `DropAuraCharge()` on the owner's first holder of `spell` (removal is a separate `RemoveHolder`). */
+    DropCharge { spell: u32 },
+    /** @brief `RemoveSpellAuraHolder` of the owner's first holder of `spell`. */
+    RemoveHolder { spell: u32 },
+    /** @brief Sets the amount of the owner's aura (`spell`, `eff`) in place and refreshes its holder. */
+    SetAuraAmount { spell: u32, eff: usize, amount: i32 },
     /** @brief `RemoveSpellCooldown(spell)` of the owner. */
     ClearCooldown { spell: u32 },
     /** @brief `DealHeal(owner, amount)`: a direct heal of the owner without a spell cast. */
