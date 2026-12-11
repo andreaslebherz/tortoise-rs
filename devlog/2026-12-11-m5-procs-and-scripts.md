@@ -68,6 +68,11 @@ Findings worth telling:
   aura code already reported every modifier change as an event for the stat system; scripted spells now also
   queue a script event with everything the hook reads (remove mode, remaining duration, stack, caster), because
   on removal the holder is gone by the time the hook runs. The world runs the queue at the end of the tick.
+- **Faithfully copying a bug, then not.** The first live run of the apply hooks: Shadowmeld casts its helper
+  21009 on apply and removes "every 21009" on cancel. Night elves already know 21009 as a passive, passives
+  stack with themselves, so the cancel also strips the learned one, in C++ too, until relog. The port keeps the
+  C++ steps (the L1 test still compares them 1:1) and the world puts a learned passive back afterwards; the
+  deviation is written down.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 

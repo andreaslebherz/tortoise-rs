@@ -104,8 +104,9 @@ now tracks `AuraRemoveMode` (stack, cancel, death, shield break, expire) and que
 change of a scripted spell; the world runs the hooks at the end of each tick (`run_aura_scripts`, C++ runs them
 inline) and applies their intents (`RemoveAuras` with unit/caster/mode, `RemoveAuraType`, `DealHeal`). L1 mode
 `hook=apply` runs the verbatim C++ hooks. Live (8192, Blackforge): Shadowmeld's hook casts 21009 on apply and
-removes it on cancel (remove mode 2); open: C++ replaces the learned 21009 passive holder, Rust adds a second one
-(same-spell passive stacking at runtime). `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+removes it on cancel (remove mode 2); C++ stacks a second 21009 next to the learned passive (passives stack with themselves) and the cancel removes
+both, so a night elf loses the learned stealth level until relog; Rust keeps the stacking but puts a learned
+passive back when a script removal leaves no holder of it (deliberate deviation, live-checked). `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:

@@ -933,10 +933,6 @@ impl World {
                         }
                     }
                 }
-                if trace_procs() && !actions.is_empty() {
-                    let spells: Vec<u32> = self.side_auras(side).map_or(Vec::new(), |ua| ua.holders.iter().map(|h| h.spell).collect());
-                    eprintln!("aura script intents to apply, holders before {spells:?}");
-                }
                 for a in &actions {
                     self.apply_proc_action(side, None, a);
                 }
@@ -974,9 +970,18 @@ impl World {
             }
             ProcAction::RemoveAuras { unit: u, spell, caster, mode } => {
                 let Some(side) = unit(u) else { return };
-                self.with_auras(side, |ua, ad| match caster {
-                    None => ua.remove_spell_by(ad, spell, mode),
-                    Some(c) => ua.remove_spell_by_caster(ad, spell, c),
+                self.with_auras(side, |ua, ad| {
+                    match caster {
+                        None => ua.remove_spell_by(ad, spell, mode),
+                        Some(c) => ua.remove_spell_by_caster(ad, spell, c),
+                    }
+                    // Deliberate deviation: C++ passives stack with themselves, so Shadowmeld's 21009 lands next
+                    // to the learned 21009 and RemoveAurasDueToSpell takes both; the learned one stays lost until
+                    // relog. Put a learned passive back once a script removal leaves no holder of it.
+                    let passive = ad.spells.get(spell).is_some_and(|s| s.attributes & tw_game::defines::attr::SPELL_ATTR_PASSIVE != 0);
+                    if passive && ua.known_spells.binary_search(&spell).is_ok() && !ua.holders.iter().any(|h| h.spell == spell) {
+                        ua.cast_self(ad, spell, 0);
+                    }
                 });
             }
             ProcAction::RemoveAuraType { unit: u, aura_type } => {

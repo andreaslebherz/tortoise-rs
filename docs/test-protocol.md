@@ -123,7 +123,7 @@ Procs only fire for talents and items the character has; rows for talents a char
 | # | Do | Expect |
 |---|---|---|
 | F1 | Blackforge (night elf): Shadowmeld out of combat, stand still | You fade into stealth |
-| F2 | Right-click the Shadowmeld buff | It ends, no error; afterwards Shadowmeld still works when cast again |
+| F2 | Right-click the Shadowmeld buff, cast it again | It ends, no error, works again; night elf rogue: Stealth after it still as good as before (the C++ server loses the racial stealth bonus here until relog; Rust keeps it) |
 | F3 | Any buff with a timer (Battle Shout, Inner Fire): let it run out | It disappears at 0, server stays up (scripts now run on expiry) |
 
 Known missing in E/F: pets and demons (Felstone, Unleashed Potential, Eyes of the Beast do nothing), item procs
