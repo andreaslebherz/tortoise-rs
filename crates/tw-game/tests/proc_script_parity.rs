@@ -489,6 +489,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     }
     let mut texts = Vec::new();
     let mut st = *state;
+    let regen_text: String;
     let res = if c.s("hook") == "apply" && spells::is_mod_script(script) {
         let smask = c.keys.get("smask").map(|m| u64::from_str_radix(m, 16).expect("smask"));
         let h = spells::ModHook {
@@ -504,6 +505,12 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
                 "none" => None,
                 v => Some(v.parse::<u32>().expect("slam") as i32),
             },
+            ghost_wolf_speed: c
+                .aura_list
+                .iter()
+                .find(|x| x.0 == 'O' && x.1.spell == 2645)
+                .filter(|x| x.1.eff == 1)
+                .map(|_| c.s("gw").parse().expect("gw")),
             script_state: *state,
         };
         let mut out = Vec::new();
@@ -512,6 +519,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             format!("{}:{}:{}:{}:{:x}:{}", m.op & 0xff, m.kind & 0xff, m.value, m.spell, m.mask, m.charges)
         };
         let mut mask = None;
+        let mut amounts = Vec::new();
         for e in &out {
             match e {
                 spells::ModEdit::SetMask(m) => mask = Some(*m),
@@ -519,14 +527,30 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
                 spells::ModEdit::ScriptMod(m, on) => texts.push(format!("spellmod:{}:{}", mod_text(m), u8::from(*on))),
                 spells::ModEdit::CastTimePercent(a, on) => texts.push(format!("casttime:{a}:{}", u8::from(*on))),
                 spells::ModEdit::State(v) => st = *v,
+                spells::ModEdit::SetAuraAmount { spell, eff, amount } => {
+                    // The harness lists changed amounts after the hook.
+                    let old = c.aura_list.iter().find(|x| x.0 == 'O' && x.1.spell == *spell).map(|x| x.1.amount);
+                    if old != Some(*amount) {
+                        amounts.push(format!("amount:{spell}:{eff}:{amount}"));
+                    }
+                }
+                spells::ModEdit::UpdateRunSpeed => texts.push("speed".to_owned()),
             }
         }
+        texts.append(&mut amounts);
         if let (Some(m), Some(orig)) = (mask, smask)
             && m != orig
         {
             texts.push(format!("mask:{m:x}"));
         }
         "applied"
+    } else if c.s("hook") == "regen" {
+        let (mut base, mut mp5): (f32, f32) = (c.s("base").parse().expect("base"), c.s("mp5").parse().expect("mp5"));
+        let charges =
+            spells::water_shield_charges(|s| c.aura_list.iter().find(|x| x.0 == 'O' && x.1.spell == s).map(|x| x.2));
+        spells::on_mana_regen_calculate(&aura_spell, eff, c.s("amount").parse().expect("amount"), charges, &mut base, &mut mp5);
+        regen_text = format!("regen {:08x} {:08x}", base.to_bits(), mp5.to_bits());
+        &regen_text
     } else if c.s("hook") == "apply" {
         let hk = spells::AuraHook {
             spell: &aura_spell,

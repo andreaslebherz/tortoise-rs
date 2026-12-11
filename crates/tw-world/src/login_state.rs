@@ -368,6 +368,7 @@ fn equipped(d: &LoginData, item: &tw_game::inventory::ItemInstance) -> Option<Eq
         delay: p.delay,
         broken: item.is_broken(p.max_durability),
         ammo_type: p.ammo_type,
+        armor: p.resistances[0] as u32,
     })
 }
 

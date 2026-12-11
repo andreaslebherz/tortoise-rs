@@ -1,7 +1,8 @@
 """
 @brief Copies AuraScript structs out of a scripts/spells/*.cpp file, keeping only their proc hooks (OnProc,
 OnCheckProc), static helpers and data members verbatim, so script_kat compiles the original hook bodies against stub classes.
-Usage: extract_hooks.py FILE STRUCT[:apply] [...] > out.cpp (":apply" also keeps OnBeforeApply / OnAfterApply)
+Usage: extract_hooks.py FILE STRUCT[:mode[+mode]] [...] > out.cpp (":apply" also keeps OnBeforeApply / OnAfterApply,
+":regen" OnManaRegenCalculate)
 """
 import re
 import sys
@@ -60,7 +61,9 @@ def main():
     text = open(path, encoding="utf-8", errors="replace").read()
     for arg in sys.argv[2:]:
         name, _, extra = arg.partition(":")
-        hooks = HOOKS + (("OnBeforeApply(", "OnAfterApply(") if extra == "apply" else ())
+        modes = extra.split("+")
+        hooks = HOOKS + (("OnBeforeApply(", "OnAfterApply(") if "apply" in modes else ())
+        hooks += ("OnManaRegenCalculate(",) if "regen" in modes else ()
         m = re.search(rf"^struct {name} : public AuraScript\s*\n", text, re.M)
         if not m:
             sys.exit(f"extract_hooks: struct {name} not found")

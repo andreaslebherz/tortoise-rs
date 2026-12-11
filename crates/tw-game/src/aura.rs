@@ -1222,6 +1222,13 @@ impl UnitAuras {
             owner_is_player: self.is_player,
             charges: h.charges,
             slam_cast_time: data.spells.get(1464).map(|slam| data.rules.cast_time_without_caster(slam)),
+            ghost_wolf_speed: self
+                .holders
+                .iter()
+                .find(|g| g.spell == 2645)
+                .filter(|g| g.auras[1].is_some())
+                .and_then(|_| data.spells.get(2645))
+                .map(|gw| self.effect_value(data, gw, 1, None)),
             script_state: h.script_state,
         };
         let mut edits = Vec::new();
@@ -1266,6 +1273,13 @@ impl UnitAuras {
                     self.events.push(AuraEvent { serial, apply: on, spell, aura, cast_item: item, script_cast_speed: true });
                 }
                 ModEdit::State(st) => self.holders[idx].script_state = st,
+                ModEdit::SetAuraAmount { spell, eff, amount } => {
+                    if let Some(aa) = self.holders.iter_mut().find(|g| g.spell == spell).and_then(|g| g.auras[eff].as_mut()) {
+                        aa.amount = amount;
+                    }
+                }
+                // Speeds are derived from the auras; the world sends them when they change.
+                ModEdit::UpdateRunSpeed => {}
             }
         }
     }

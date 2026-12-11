@@ -66,13 +66,14 @@ S=$CORE/src/scripts/spells
       'uint32 GetEarthenBulwarkCap(' 'void CastElementalWeaponsTrigger(' 'uint32 GetLightningShieldDamageSpell(' \
       'SpellAuraHolder* GetActiveEarthShieldHolder(' 'SpellAuraHolder* GetActiveWaterShieldHolder(' \
       'uint32 GetWaterShieldMaxCharges(' 'uint32 GetEarthShieldMaxCharges(' 'bool IsOffensiveNatureDirectSpell(' \
+      'uint32 GetWaterShieldCharges(' 'bool IsImprovedWaterShieldSpell(' \
       'void TriggerElementalShell('
   python3 -I "$HERE/extract_functions.py" "$S/spell_shaman.cpp" 'uint32 GetElementalWeaponsFrostbrandSpell(' \
       'void RemoveElementalWeaponsFrostbrandAuras('
   python3 -I "$HERE/extract_hooks.py" "$S/spell_shaman.cpp" spell_shaman_call_of_earth spell_shaman_earth_shield \
       spell_shaman_elemental_focus spell_shaman_elemental_weapons:apply spell_shaman_lightning_shield \
       spell_shaman_lightning_speed spell_shaman_stormstrike spell_shaman_tidal_surge spell_shaman_undertow \
-      spell_shaman_water_shield
+      spell_shaman_water_shield spell_shaman_improved_water_shield:regen spell_shaman_ghost_wolf_speed:apply
   sed -n '/^enum WarlockSpells/,/^};/p' "$S/spell_warlock.cpp"
   python3 -I "$HERE/extract_functions.py" "$S/spell_warlock.cpp" 'bool IsControlledDemon(' 'bool HasControlledDemon(' \
       'bool IsShadowVulnerabilityProcSpell(' 'float GetShadowVulnerabilityCritBonus('

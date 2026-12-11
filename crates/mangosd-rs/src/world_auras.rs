@@ -184,6 +184,10 @@ impl World {
                     s.outbox.extend(packets);
                 }
             }
+            let speed = self.resend_changed_speeds(account);
+            if let Some(s) = self.sessions.get_mut(&account) {
+                s.outbox.extend(speed);
+            }
             let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { continue };
             p.regen.last_mana_use = p.regen.last_mana_use.saturating_sub(dt as u32);
             // UpdateReactives: the defense state and the Overpower mark last 4 s.
@@ -215,12 +219,13 @@ impl World {
             if p.regen.timer > 0 {
                 continue;
             }
-            Self::regenerate_all(p, in_combat, &rates);
+            Self::regenerate_all(p, &self.game.spells, in_combat, &rates);
         }
     }
 
     /** @brief `Player::RegenerateAll`. */
-    fn regenerate_all(p: &mut InWorld, in_combat: bool, rates: &CombatRates) {
+    fn regenerate_all(p: &mut InWorld, spell_store: &tw_game::spell::SpellStore, in_combat: bool, rates: &CombatRates) {
+        use tw_game::scripts::spells;
         let a = &p.auras;
         let f = &mut p.fields;
         let spirit = f.get(UNIT_FIELD_STAT0 + 4) as f32;
@@ -269,8 +274,18 @@ impl World {
         let (cur, max) = (f.get(UNIT_FIELD_POWER1 + POWER_ENERGY), f.get(UNIT_FIELD_MAXPOWER1 + POWER_ENERGY));
         f.set(UNIT_FIELD_POWER1 + POWER_ENERGY, (cur + add as u32).min(max));
         // Mana (UpdateManaRegen folded in).
-        let power_regen = regen_mp_per_spirit(p.class, spirit) * multiplier_misc(a, SPELL_AURA_MOD_POWER_REGEN_PERCENT, 0);
-        let mp5 = total_misc(a, SPELL_AURA_MOD_POWER_REGEN, 0) as f32 / 5.0;
+        let mut power_regen = regen_mp_per_spirit(p.class, spirit) * multiplier_misc(a, SPELL_AURA_MOD_POWER_REGEN_PERCENT, 0);
+        let mut mp5 = total_misc(a, SPELL_AURA_MOD_POWER_REGEN, 0) as f32 / 5.0;
+        // OnManaRegenCalculate of the scripted holders, in holder map (spell id) order.
+        let water_shield = spells::water_shield_charges(|s| a.holders.iter().find(|h| h.spell == s).map(|h| h.charges));
+        let mut scripted: Vec<_> =
+            a.holders.iter().filter_map(|h| spell_store.get(h.spell).filter(|s| !s.script_name.is_empty()).map(|s| (s, h))).collect();
+        scripted.sort_by_key(|(s, _)| s.id);
+        for (s, h) in scripted {
+            for x in h.auras.iter().flatten() {
+                spells::on_mana_regen_calculate(s, x.eff, x.amount, water_shield, &mut power_regen, &mut mp5);
+            }
+        }
         let interrupt = total(a, SPELL_AURA_MOD_MANA_REGEN_INTERRUPT).min(100);
         let mut regen_interrupt = mp5 + power_regen * interrupt as f32 / 100.0;
         let mut regen = mp5 + power_regen;

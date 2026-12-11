@@ -4,7 +4,7 @@
 
 use tw_common::rng::MtRand;
 
-use super::{HolderView, ProcWorld, cast, custom};
+use super::{HolderView, ModEdit, ModHook, ProcWorld, cast, custom};
 use crate::defines::proc_ex::{
     PROC_EX_CAST_END, PROC_EX_CRITICAL_HIT, PROC_EX_NORMAL_HIT, PROC_EX_PERIODIC_POSITIVE,
 };
@@ -521,3 +521,42 @@ pub(super) fn elemental_weapons_after_apply(hk: &super::AuraHook, out: &mut Vec<
     }
     out.push(super::hook_cast(hk, ProcUnit::Owner, ProcUnit::Owner, frostbrand, true));
 }
+
+/** @brief `GetActiveWaterShieldHolder`'s rank order. */
+pub(super) const WATER_SHIELD_RANKS: [u32; 5] = [45527, 51533, 51534, 51535, 51536];
+const IMPROVED_WATER_SHIELD: [u32; 3] = [51369, 51370, 51371];
+const GHOST_WOLF: u32 = 2645;
+
+/** @brief `spell_shaman_improved_water_shield::OnManaRegenCalculate`: flat mp5 from effect 0 while Water Shield
+ * has charges, and a per-charge percent (tenths) on both parts. */
+pub(super) fn improved_water_shield_mana_regen(
+    spell: &SpellEntry,
+    eff: usize,
+    amount: i32,
+    charges: u32,
+    base: &mut f32,
+    mp5: &mut f32,
+) {
+    if eff != 1 || !IMPROVED_WATER_SHIELD.contains(&spell.id) {
+        return;
+    }
+    if charges == 0 {
+        return;
+    }
+    *mp5 += spell.simple_value(0) as f32 / 5.0;
+    let pct_tenths = amount.max(0);
+    if pct_tenths != 0 {
+        let multiplier = (1000.0 + (pct_tenths as u32).wrapping_mul(charges) as f32) / 1000.0;
+        *base *= multiplier;
+        *mp5 *= multiplier;
+    }
+}
+
+/** @brief `spell_shaman_ghost_wolf_speed::OnAfterApply`: Ghost Wolf's speed is recalculated with the talent's
+ * spell mod and the run speed updated. */
+pub(super) fn ghost_wolf_speed_after_apply(h: &ModHook, out: &mut Vec<ModEdit>) {
+    let Some(amount) = h.ghost_wolf_speed else { return };
+    out.push(ModEdit::SetAuraAmount { spell: GHOST_WOLF, eff: 1, amount });
+    out.push(ModEdit::UpdateRunSpeed);
+}
+

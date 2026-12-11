@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <ctime>
 #include <deque>
 #include <list>
@@ -134,6 +135,8 @@ extern bool katNear;
 #define SPELL_AURA_DUMMY 4
 extern int32 katDuration;
 extern uint32 katSlamCast;
+extern int32 katGhostWolf;
+enum UnitMoveType { MOVE_WALK, MOVE_RUN };
 #define UNIT_STAT_CAN_NOT_REACT 0x8
 #define ATTACK_DISTANCE 5.0f
 
@@ -317,6 +320,7 @@ struct KatEvents
 extern std::string katSpells;
 extern uint64 katOwnerGuid;
 
+class Aura;
 class SpellAuraHolder
 {
 public:
@@ -353,6 +357,7 @@ public:
     void SetStackAmount(uint32 s) { stack = s; }
     void Refresh(Unit* caster, Unit* target, SpellAuraHolder* with);
     uint32 GetStackAmount() const { return stack; }
+    Aura* GetAuraByEffectIndex(SpellEffectIndex eff) const;
     void RefreshHolder() { katOut += " refresh:" + std::string(1, targetName) + ":" + std::to_string(proto.Id) + ":" + std::string(1, katName(caster)); }
 };
 
@@ -457,6 +462,9 @@ public:
     }
 
     Player* ToPlayer() { return isPlayer ? reinterpret_cast<Player*>(this) : nullptr; }
+    int32 CalculateSpellDamage(Unit const*, SpellEntry const*, SpellEffectIndex) const { return katGhostWolf; }
+    float GetSpeedRatePersistance(UnitMoveType) const { return 1.0f; }
+    void UpdateSpeed(UnitMoveType, bool, float) { katOut += " speed"; }
     void ApplyCastTimePercentMod(float val, bool apply) { katOut += " casttime:" + std::to_string(int32(val)) + ":" + std::to_string(apply); }
     Player const* ToPlayer() const { return isPlayer ? reinterpret_cast<Player const*>(this) : nullptr; }
     Creature const* ToCreature() const { return isCreature ? reinterpret_cast<Creature const*>(this) : nullptr; }
@@ -630,6 +638,7 @@ struct AuraScript
     virtual std::optional<SpellAuraProcResult> OnProc(Unit*, Unit*, uint32, int32, Aura*, SpellEntry const*, uint32, uint32, uint32) { return std::nullopt; }
     virtual void OnBeforeApply(Aura*, bool) {}
     virtual void OnAfterApply(Aura*, bool) {}
+    virtual void OnManaRegenCalculate(Aura*, float&, float&) {}
     virtual std::optional<SpellProcEventTriggerCheck> OnCheckProc(Unit const*, Unit*, SpellAuraHolder*, SpellEntry const*, uint32, uint32, WeaponAttackType, bool) { return std::nullopt; }
 };
 

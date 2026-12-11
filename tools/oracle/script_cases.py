@@ -503,9 +503,11 @@ APPLY = {
     "spell_mage_arcane_rupture_buff": [52502],
     "spell_mage_magic_attunement": [11247],
     "spell_warrior_flurry": [12966, 12967, 12968, 12969, 12970],
+    "spell_shaman_ghost_wolf_speed": [22801],
 }
 
-MOD_SCRIPTS = ("spell_mage_arcane_rupture_buff", "spell_mage_magic_attunement", "spell_warrior_flurry")
+MOD_SCRIPTS = ("spell_mage_arcane_rupture_buff", "spell_mage_magic_attunement", "spell_warrior_flurry", "spell_shaman_ghost_wolf_speed")
+WATER_SHIELD = [45527, 51533, 51534, 51535, 51536]
 
 
 def mod_keys(r, script, t):
@@ -515,6 +517,11 @@ def mod_keys(r, script, t):
         t.append(f"misc={r.choice([0, 8, 14, r.randint(0, 30)])}")
     t.append(f"charges={r.choice([0, 0, 1, 3, r.randint(0, 70000)])}")
     t.append(f"slam={r.choice(['none', 0, 1, 1500, 1500, r.randint(0, 5000)])}")
+    if script == "spell_shaman_ghost_wolf_speed":
+        t.append(f"gw={r.choice([40, 55, 0, r.randint(-100, 300)])}")
+        for _ in range(r.randint(0, 2)):
+            t.append(f"aura=O:2645:0:0:0:O:31:{r.choice([40, 55])}:0:1:0:0:{r.choice([0, 1, 1, 2])}")
+        return
     if script == "spell_warrior_flurry":
         put(t, "atype", r.choice([65, 65, 65, 108, r.randint(0, 226)]))
         put(t, "eff", r.choice([1, 1, 0, 2]))
@@ -529,6 +536,27 @@ def mod_keys(r, script, t):
     else:
         put(t, "atype", r.choice([107, 108, 108, r.randint(0, 226)]))
         put(t, "amount", r.choice([19, 99, -50, r.randint(-3000, 3000)]))
+
+
+def regen_case(r):
+    """@brief One OnManaRegenCalculate call of Improved Water Shield with the owner's Water Shield charges."""
+    t = ["hook=regen", "script=spell_shaman_improved_water_shield"]
+    t.append(f"a_id={r.choice([51369, 51370, 51371, 51371, 45527, r.randint(1, 60000)])}")
+    t.append(f"eff={r.choice([1, 1, 1, 0, 2])}")
+    t.append(f"atype=4")
+    t.append(f"amount={r.choice([10, 15, 20, 0, -5, r.randint(-100, 1000)])}")
+    t.append(f"a_bp0={r.choice([2, 5, 8, -1, r.randint(-50, 500)])}")
+    t.append(f"a_dice0={r.choice([1, 1, 0, r.randint(0, 5)])}")
+    t.append(f"base={r.choice([0, r.uniform(0, 40), r.uniform(0, 400)]):.4f}")
+    t.append(f"mp5={r.choice([0, r.uniform(0, 30), r.uniform(-10, 200)]):.4f}")
+    t.append("victim=none")
+    t.append("o_player=1")
+    for _ in range(r.randint(0, 3)):
+        sid = r.choice(WATER_SHIELD + [324, 999])
+        t.append(f"aura=O:{sid}:11:0:0:O:42:0:0:1:{r.choice([0, 1, 3, 3, r.randint(0, 100), r.randint(0, 2**31)])}:0:0")
+    t.append(f"seed={r.randint(1, 2**31)}")
+    t.append("steps=1000:1000:0:0")
+    return t
 
 
 def steer_apply(r, script, t):
@@ -611,6 +639,9 @@ def main():
     for _ in range(count):
         if r.random() < 0.15:
             print(" ".join(apply_case(r, r.choice(list(APPLY)))))
+            continue
+        if r.random() < 0.04:
+            print(" ".join(regen_case(r)))
             continue
         check = r.random() < 0.2
         script = r.choice(list(CHECK if check else PROC))

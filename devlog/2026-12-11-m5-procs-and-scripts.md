@@ -24,6 +24,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8d special (2 hooks) | same harness | 10000 / 10000, 3 of 5 mutations caught (one exact-roll edge, one multiply that is the same in signed and unsigned) |
 | S8e aura apply hooks, part 1 (14 hooks) | same harness, new `hook=apply` mode with remove modes | 10000 / 10000, 16 of 16 mutations caught |
 | S8e spell-mod hooks (Arcane Rupture, Magic Attunement, Flurry) | same harness, spell modifiers on the stubs | 10000 / 10000, 10 of 11 mutations caught |
+| S8e stat hooks (Improved Water Shield regen, Ghost Wolf talent, Spirit Armor) | same harness, new `regen` hook kind | 10000 / 10000, 8 of 8 mutations caught |
 
 Findings worth telling:
 
@@ -81,6 +82,11 @@ Findings worth telling:
   changes it afterwards, so the client only sees the new mask when the aura goes.
 - **A mutation that does not compile proves nothing.** One "survivor" was a typo in the mutation itself:
   nothing compiled, so no case printed a difference. The mutation runner now also counts compile errors.
+- **Porting a cache away.** Half of the "stat" hooks only tell C++ to recompute its cached mana regen. The
+  Rust server works regen out from the auras on every tick, so those hooks have nothing to do. Looking for where
+  the speed hook should go showed a real gap instead: buffs a player cast on themselves (Ghost Wolf, Aspect of the
+  Cheetah) never told the client its new speed. Now the world compares the speed it last sent with the current
+  one every tick and sends a new one when they differ.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 

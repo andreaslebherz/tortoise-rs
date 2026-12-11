@@ -111,7 +111,14 @@ passive back when a script removal leaves no holder of it (deliberate deviation,
 `Aura.extra_mods` dropped before the aura's own mod), Magic Attunement (mask), Flurry (cast speed change undone,
 Slam gets a flat cast-time mod from `GetCastTime(nullptr)`, state = the reduction); L1 hook=apply 10000/10000, 10
 of 11 mutations caught (Slam <= 0 vs < 0 is equivalent); live: Bimsy's Flurry adds and drops the Slam mod. Spell
-mod charges are not used up by casts yet. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+mod charges are not used up by casts yet. S8e part 2b: Improved Water Shield `OnManaRegenCalculate` (new L1 hook kind `regen`, floats compared as
+bits) in the per-tick mana regen, Ghost Wolf talent (2645 effect 1 recalculated inline), Spirit Armor (Turtle
+shield-armor term in `update_armor`, recalc on its auras); L1 10000/10000, 8 of 8 mutations caught. Arcane Power
+and Water Shield `OnAfterApply` only call `UpdateManaRegen`: Rust derives regen from the auras every tick (no
+cache), so nothing to port. Self-cast speed auras (Ghost Wolf, Aspect of the Cheetah, Sprint) never sent forced
+speeds; the world now resends run+swim speeds whenever they differ from the last sent ones (live: Cheetah 9.1 on
+cast, 7.0 on cancel; C++ sends only the run speed for these). Brilliance Aura (45408, deprecated) waits for the
+periodic hooks. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:
@@ -120,7 +127,7 @@ per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spe
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT S8e part 2b (stat recalcs: arcane power/meditation regen, brilliance, water shield, spirit armor, ghost wolf, stoneform), Shadow of Death, Enlighten, then the other AuraScript hooks (periodic, value, absorb), creature casts (S9) and EventAI (step 6),
+NEXT S8f periodic AuraScript hooks (OnPeriodicTick/Dummy/Trigger/TickEnd, periodic amount calcs, Brilliance), stoneform dispel immunity, Shadow of Death, Enlighten, then the other AuraScript hooks (periodic, value, absorb), creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

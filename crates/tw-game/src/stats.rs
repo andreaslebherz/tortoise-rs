@@ -118,6 +118,8 @@ pub struct EquippedItem {
     pub delay: u32,
     pub broken: bool,
     pub ammo_type: u32,
+    /** @brief `ItemPrototype::Armor`. */
+    pub armor: u32,
 }
 
 impl EquippedItem {
@@ -810,6 +812,10 @@ impl PlayerStats {
         if !apply {
             self.auras.retain(|t| !(t.serial == ev.serial && t.eff == a.eff));
         }
+        // spell_spirit_armor::OnAfterApply runs UpdateArmor after each of its effects.
+        if sp.script_name == "spell_spirit_armor" {
+            self.update_armor(fs);
+        }
     }
 
     /** @brief `_ApplyWeaponDependentAuraCritMod`. */
@@ -1130,6 +1136,23 @@ impl PlayerStats {
             .collect();
         for amount in int_armor {
             dynamic += Self::stat(fs, 3) * (amount as f32 * 0.01);
+        }
+        // Turtle Spirit Armor: a part of the shield's armor per talent rank, shamans only.
+        if self.class == 7 {
+            for t in self.auras.iter().filter(|t| t.aura_type == SPELL_AURA_DUMMY && t.applied) {
+                let pct = match t.spell {
+                    45951 => 10.0,
+                    45952 => 20.0,
+                    45953 => 30.0,
+                    _ => continue,
+                };
+                if let Some(shield) = &self.offhand_item
+                    && shield.class == 4
+                    && matches!(shield.subclass, 5 | 6)
+                {
+                    dynamic += (shield.armor as f32 / 100.0 * pct).ceil();
+                }
+            }
         }
         self.mods[UNIT_MOD_ARMOR as usize][TOTAL_VALUE] += dynamic;
         let v = self.total_resistance(0, UNIT_MOD_ARMOR);

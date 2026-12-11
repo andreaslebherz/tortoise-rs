@@ -399,6 +399,10 @@ pub enum ModEdit {
     CastTimePercent(i32, bool),
     /** @brief New script state of the holder. */
     State(u64),
+    /** @brief `GetModifier()->m_amount = amount` of the first holder of `spell`, effect `eff`. */
+    SetAuraAmount { spell: u32, eff: usize, amount: i32 },
+    /** @brief `UpdateSpeed(MOVE_RUN, ...)`: the world sends the new speed when it changed. */
+    UpdateRunSpeed,
 }
 
 /** @brief Inputs of the spell-mod hooks (`OnAfterApply` of scripts that edit spell modifiers). */
@@ -416,12 +420,18 @@ pub struct ModHook<'a> {
     pub charges: u32,
     /** @brief `sSpellMgr.GetSpellEntry(SLAM_R1)->GetCastTime(nullptr)`; None when the spell is missing. */
     pub slam_cast_time: Option<i32>,
+    /** @brief Ghost Wolf (2645) on the owner: `CalculateSpellDamage` of its effect 1 now, when the first holder
+     * has that effect. */
+    pub ghost_wolf_speed: Option<i32>,
     pub script_state: u64,
 }
 
 /** @brief Scripts whose `OnAfterApply` only edits the owner's spell mods (run inline by the aura engine). */
 pub fn is_mod_script(name: &str) -> bool {
-    matches!(name, "spell_mage_arcane_rupture_buff" | "spell_mage_magic_attunement" | "spell_warrior_flurry")
+    matches!(
+        name,
+        "spell_mage_arcane_rupture_buff" | "spell_mage_magic_attunement" | "spell_warrior_flurry" | "spell_shaman_ghost_wolf_speed"
+    )
 }
 
 /** @brief `OnAfterApply` of the spell-mod scripts. */
@@ -430,8 +440,23 @@ pub fn on_after_apply_mods(h: &ModHook, out: &mut Vec<ModEdit>) {
         "spell_mage_arcane_rupture_buff" => mage::arcane_rupture_buff_after_apply(h, out),
         "spell_mage_magic_attunement" => mage::magic_attunement_after_apply(h, out),
         "spell_warrior_flurry" => warrior::flurry_after_apply(h, out),
+        "spell_shaman_ghost_wolf_speed" => shaman::ghost_wolf_speed_after_apply(h, out),
         _ => {}
     }
+}
+
+/** @brief `AuraScript::OnManaRegenCalculate` of one aura: edits the spirit (`base`) and mp5 parts of
+ * `Player::UpdateManaRegen`. `water_shield_charges` is `GetWaterShieldCharges(owner)`. */
+pub fn on_mana_regen_calculate(spell: &SpellEntry, eff: usize, amount: i32, water_shield_charges: u32, base: &mut f32, mp5: &mut f32) {
+    if spell.script_name == "spell_shaman_improved_water_shield" {
+        shaman::improved_water_shield_mana_regen(spell, eff, amount, water_shield_charges, base, mp5);
+    }
+}
+
+/** @brief `GetWaterShieldCharges`: charges of the first Water Shield rank the owner has (`has(spell)` gives a
+ * holder's charges). */
+pub fn water_shield_charges(has: impl Fn(u32) -> Option<u32>) -> u32 {
+    shaman::WATER_SHIELD_RANKS.iter().find_map(|&s| has(s)).unwrap_or(0)
 }
 
 /** @brief A triggered cast from an aura hook; `by_aura` passes the hook's aura as the triggering one. */

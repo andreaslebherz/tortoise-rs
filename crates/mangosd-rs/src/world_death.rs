@@ -92,6 +92,8 @@ pub struct Death {
     pub teleport: Option<[f32; 4]>,
     /** @brief Corpse words of the equipped items: display id | inventory type << 24. */
     pub equipment: [u32; 19],
+    /** @brief Run and swim speed last sent as a forced change; None = the create block's base speeds. */
+    pub sent_speeds: Option<(f32, f32)>,
 }
 
 /** @brief SMSG_SPELL_GO of a self cast (`Spell::SendSpellGo`: one hit, unit target). */
@@ -183,6 +185,18 @@ impl World {
         p.auras.packets.clear();
     }
 
+    /** @brief Forced speed changes when the auras' speeds differ from the last ones the client got (speed auras
+     * from casts, script amount changes such as the Ghost Wolf talent). */
+    pub(super) fn resend_changed_speeds(&mut self, account: u32) -> Vec<Packet> {
+        let ghost_rate = self.ghost_run_speed;
+        let Some(p) = self.player_mut(account) else { return Vec::new() };
+        let corpse_rate = if p.death.phase == Phase::Dead { ghost_rate } else { 1.0 };
+        if speeds(&p.auras, corpse_rate) == p.death.sent_speeds.unwrap_or((BASE_RUN, BASE_SWIM)) {
+            return Vec::new();
+        }
+        self.send_speeds(account)
+    }
+
     /** @brief Sends forced run and swim speeds matching the auras now (counter per change). */
     pub(super) fn send_speeds(&mut self, account: u32) -> Vec<Packet> {
         let ghost_rate = self.ghost_run_speed;
@@ -191,6 +205,7 @@ impl World {
         let (run, swim) = speeds(&p.auras, corpse_rate);
         let guid = p.guid;
         let d = &mut p.death;
+        d.sent_speeds = Some((run, swim));
         let a = forced(op::SMSG_FORCE_RUN_SPEED_CHANGE, guid, d.move_counter, &run.to_le_bytes());
         let b = forced(op::SMSG_FORCE_SWIM_SPEED_CHANGE, guid, d.move_counter + 1, &swim.to_le_bytes());
         d.move_counter += 2;

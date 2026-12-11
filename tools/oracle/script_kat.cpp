@@ -25,6 +25,16 @@ Unit* katAuraCaster = nullptr;
 uint64 katOwnerGuid = 0;
 int32 katDuration = 0;
 uint32 katSlamCast = 0;
+int32 katGhostWolf = 0;
+
+/** @brief The owner's aura of this holder with that effect index. */
+Aura* SpellAuraHolder::GetAuraByEffectIndex(SpellEffectIndex eff) const
+{
+    for (Aura* a : katAuraTarget->auraList)
+        if (a->holder == this && a->eff == eff)
+            return a;
+    return nullptr;
+}
 int32 katSpellPower = 0;
 int32 katChargesMod = 0;
 std::string katSpells;
@@ -107,6 +117,8 @@ int main()
         {"spell_item_endless_bond_target", [] { return new spell_item_endless_bond_target(); }},
         {"spell_discombobulate", [] { return new spell_discombobulate(); }},
         {"spell_mage_icicles", [] { return new spell_mage_icicles_aura(); }},
+        {"spell_shaman_improved_water_shield", [] { return new spell_shaman_improved_water_shield(); }},
+        {"spell_shaman_ghost_wolf_speed", [] { return new spell_shaman_ghost_wolf_speed(); }},
         {"spell_mage_arcane_rupture_buff", [] { return new spell_mage_arcane_rupture_buff(); }},
         {"spell_mage_magic_attunement", [] { return new spell_mage_magic_attunement(); }},
         {"spell_paladin_improved_devotion_aura", [] { return new spell_paladin_improved_devotion_aura(); }},
@@ -207,6 +219,7 @@ int main()
         uint32 flag = 0, ex = 0, damage = 0, seed = 1;
         uint64 state = 0;
         bool smod = false;
+        float regenBase = 0.0f, regenMp5 = 0.0f;
         uint64 smask = 0;
         WeaponAttackType att = BASE_ATTACK;
         std::string steps = "0:0:0:0";
@@ -386,6 +399,9 @@ int main()
                 (who == 'O' ? owner : who == 'V' ? victim : third).cooldowns.insert(id);
             }
             else if (k == "charges") holder.charges = u();
+            else if (k == "gw") katGhostWolf = i();
+            else if (k == "base") regenBase = std::stof(v);
+            else if (k == "mp5") regenMp5 = std::stof(v);
             else if (k == "smask") { smod = true; smask = std::stoull(v, nullptr, 16); }
             else if (k == "slam" && v != "none")
             {
@@ -515,6 +531,16 @@ int main()
                 res = "applied";
                 if (auto* f = dynamic_cast<spell_warrior_flurry*>(s))
                     res += " st=" + std::to_string(f->m_slamCastTimeMod ? -f->m_slamCastTimeMod->value : 0);
+            }
+            else if (hook == "regen")
+            {
+                s->OnManaRegenCalculate(&aura, regenBase, regenMp5);
+                uint32 bb, bm;
+                memcpy(&bb, &regenBase, 4);
+                memcpy(&bm, &regenMp5, 4);
+                char b[64];
+                snprintf(b, sizeof(b), "regen %08x %08x", bb, bm);
+                res = b;
             }
             else if (hook == "check")
             {

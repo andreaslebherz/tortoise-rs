@@ -307,7 +307,8 @@ fn cast_script(
                     op::SMSG_SPELL_START | op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELL_FAILED_OTHER
                     | op::SMSG_SPELL_FAILURE | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_UPDATE_AURA_DURATION
                     | op::SMSG_PERIODICAURALOG | op::SMSG_SPELLHEALLOG | op::SMSG_SPELLENERGIZELOG | op::SMSG_ATTACKSTART
-                    | op::SMSG_MONSTER_MOVE | op::SMSG_COMPRESSED_MOVES => {
+                    | op::SMSG_MONSTER_MOVE | op::SMSG_COMPRESSED_MOVES | op::SMSG_FORCE_RUN_SPEED_CHANGE
+                    | op::SMSG_FORCE_SWIM_SPEED_CHANGE => {
                         let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
                         println!("{t:6} ms {} {hex}", tw_proto::opcodes::name(p.opcode));
                     }
