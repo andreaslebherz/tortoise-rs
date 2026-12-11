@@ -565,6 +565,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             misc: 0,
             period: c.s("period").parse().expect("period"),
             script_state: *state,
+            tick: 0,
         };
         let mut out = Vec::new();
         spells::on_after_apply(&hk, c, &mut out);

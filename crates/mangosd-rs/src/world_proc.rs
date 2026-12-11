@@ -80,10 +80,10 @@ const SPELLFAMILY_MAGE: u32 = 3;
 const POWER_RAGE_TYPE: u32 = 1;
 
 /** @brief The world as the aura scripts of one proc see it. */
-struct WorldView<'a> {
-    w: &'a World,
-    owner: ProcSide,
-    other: Option<ProcSide>,
+pub(super) struct WorldView<'a> {
+    pub(super) w: &'a World,
+    pub(super) owner: ProcSide,
+    pub(super) other: Option<ProcSide>,
 }
 
 impl WorldView<'_> {
@@ -519,7 +519,7 @@ fn trace_procs() -> bool {
 
 impl World {
     /** @brief The unit's auras, if it has any. */
-    fn side_auras(&self, side: ProcSide) -> Option<&UnitAuras> {
+    pub(super) fn side_auras(&self, side: ProcSide) -> Option<&UnitAuras> {
         match side {
             ProcSide::Player(a) => self.sessions.get(&a)?.player.as_ref().map(|p| &p.auras),
             ProcSide::Creature(i) => self.creatures.unit(i)?.auras.as_ref(),
@@ -527,7 +527,7 @@ impl World {
     }
 
     /** @brief The unit's auras for a change. */
-    fn side_auras_mut(&mut self, side: ProcSide) -> Option<&mut UnitAuras> {
+    pub(super) fn side_auras_mut(&mut self, side: ProcSide) -> Option<&mut UnitAuras> {
         match side {
             ProcSide::Player(a) => self.sessions.get_mut(&a)?.player.as_mut().map(|p| &mut p.auras),
             ProcSide::Creature(i) => self.creatures.unit_mut(i)?.auras.as_mut(),
@@ -535,7 +535,7 @@ impl World {
     }
 
     /** @brief The unit's GUID (0 if gone). */
-    fn side_guid(&self, side: ProcSide) -> u64 {
+    pub(super) fn side_guid(&self, side: ProcSide) -> u64 {
         match side {
             ProcSide::Player(a) => self.sessions.get(&a).and_then(|s| s.player.as_ref()).map_or(0, |p| p.guid),
             ProcSide::Creature(i) => tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i)),
@@ -543,7 +543,7 @@ impl World {
     }
 
     /** @brief The unit with this GUID: a player in the world or a spawned creature. */
-    fn side_of(&self, guid: u64) -> Option<ProcSide> {
+    pub(super) fn side_of(&self, guid: u64) -> Option<ProcSide> {
         if let Some(i) = self.creatures.index_of(guid) {
             return Some(ProcSide::Creature(i));
         }
@@ -922,6 +922,7 @@ impl World {
                             misc: ev.aura.misc,
                             period: ev.aura.periodic,
                             script_state: ev.script_state,
+                            tick: 0,
                         };
                         let before = actions.len();
                         tw_game::scripts::spells::on_after_apply(&hk, &view, &mut actions);
@@ -945,7 +946,7 @@ impl World {
     }
 
     /** @brief One handler action in the world. */
-    fn apply_proc_action(&mut self, owner: ProcSide, other: Option<ProcSide>, a: &ProcAction) {
+    pub(super) fn apply_proc_action(&mut self, owner: ProcSide, other: Option<ProcSide>, a: &ProcAction) {
         let unit = |u: ProcUnit| match u {
             ProcUnit::Owner => Some(owner),
             ProcUnit::Victim => other,
@@ -1155,7 +1156,7 @@ impl World {
 
     /** @brief A triggered cast of a proc: a player on itself (auras, heals, energize) or on a creature (the
      * creature spell hit path with its own hit roll). */
-    fn proc_cast(&mut self, caster: Option<ProcSide>, target: Option<ProcSide>, spell: u32, bp0: Option<i32>, cast_item: u64) {
+    pub(super) fn proc_cast(&mut self, caster: Option<ProcSide>, target: Option<ProcSide>, spell: u32, bp0: Option<i32>, cast_item: u64) {
         let Some(s) = self.game.spells.get(spell).cloned() else { return };
         match (caster, target) {
             (Some(ProcSide::Player(account)), Some(ProcSide::Player(t))) if account == t => {
@@ -1218,7 +1219,7 @@ impl World {
     }
 
     /** @brief Logs a proc effect the port cannot run yet, once per spell. */
-    fn report_proc(&mut self, spell: u32, why: &str) {
+    pub(super) fn report_proc(&mut self, spell: u32, why: &str) {
         if self.proc_reported.insert(spell) {
             eprintln!("mangosd-rs: proc spell {spell}: {why}");
         }

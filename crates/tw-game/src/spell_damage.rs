@@ -327,7 +327,7 @@ pub fn melee_spell_hit_result(a: &Combatant, x: Option<&CasterExtra>, v: &Combat
 }
 
 /** @brief `SpellEntry::IsChanneledSpell`. */
-fn is_channeled(s: &SpellEntry) -> bool {
+pub fn is_channeled(s: &SpellEntry) -> bool {
     s.attributes_ex & (crate::defines::attr_ex::SPELL_ATTR_EX_CHANNELED_1 | crate::defines::attr_ex::SPELL_ATTR_EX_CHANNELED_2) != 0
 }
 

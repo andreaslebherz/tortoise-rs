@@ -118,7 +118,14 @@ and Water Shield `OnAfterApply` only call `UpdateManaRegen`: Rust derives regen 
 cache), so nothing to port. Self-cast speed auras (Ghost Wolf, Aspect of the Cheetah, Sprint) never sent forced
 speeds; the world now resends run+swim speeds whenever they differ from the last sent ones (live: Cheetah 9.1 on
 cast, 7.0 on cancel; C++ sends only the run speed for these). Brilliance Aura (45408, deprecated) waits for the
-periodic hooks. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+periodic hooks. S8f periodic framework: `UnitAuras::update` = `SpellAuraHolder::Update` + `Aura::Update` (durations, `m_isPeriodic`
+from the periodic handlers incl. MOD_REGEN/POWER_REGEN 5 s start, timer reset rule, expired-channel catch-up ticks,
+`m_periodicTick`, reset on refresh) for players and creatures; one dispatcher `world_periodic.rs`
+(`OnPeriodicTick` -> effect by type -> `OnPeriodicTickEnd`; dummy ticks -> `OnPeriodicDummy`; PERIODIC_TRIGGER_SPELL
+generic `Aura::TriggerSpell`: wearer/caster rule, owner casts on itself, channel aura on its target cast by the
+channeler, rocket boots roll; Anger Management rage tick). Live: Renew 4 ticks, SW:P on a mob every 3 s. Not yet:
+leech/mana leech/power burn/percent damage/funnels on either side, damage on players, the 68 custom trigger cases
+(boss spells), channel object targets, mana-per-second channel drain (`m_timeCla`), the periodic script ports. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:

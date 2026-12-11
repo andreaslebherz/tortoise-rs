@@ -1,0 +1,162 @@
+/*!
+ * @brief Periodic auras in the world (`Aura::PeriodicTick`): one tick loop for players and creatures, the
+ * periodic script hooks around each tick, triggered spells and dummy ticks.
+ */
+
+use tw_game::aura::{AuraData, PeriodicTick};
+use tw_game::defines::attr::SPELL_ATTR_WEARER_CASTS_PROC_TRIGGER;
+use tw_game::defines::aura::*;
+use tw_game::proc_handler::{ProcAction, ProcUnit};
+use tw_game::scripts::spells::{self, PeriodicHook};
+use tw_proto::update_fields::unit::*;
+
+use super::proc::{ProcSide, WorldView};
+use super::*;
+
+impl World {
+    /** @brief `SpellAuraHolder::Update` of one unit: durations and periodic timers; returns the due ticks. */
+    pub(super) fn update_side_auras(&mut self, side: ProcSide, dt: i32) -> Vec<PeriodicTick> {
+        let game = &self.game;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let ua = match side {
+            ProcSide::Player(a) => self.sessions.get_mut(&a).and_then(|s| s.player.as_mut()).map(|p| &mut p.auras),
+            ProcSide::Creature(i) => self.creatures.unit_mut(i).and_then(|c| c.auras.as_mut()),
+        };
+        ua.map_or_else(Vec::new, |ua| ua.update(&ad, dt))
+    }
+
+    /** @brief Runs the ticks in order: `OnPeriodicTick`, the tick's effect by aura type, `OnPeriodicTickEnd`. */
+    pub(super) fn run_periodic_ticks(&mut self, side: ProcSide, ticks: &[PeriodicTick], now: i64) {
+        for t in ticks {
+            // An earlier tick (a kill, a script) can have removed the holder.
+            if !self.side_auras(side).is_some_and(|ua| ua.holders.iter().any(|h| h.serial == t.serial)) {
+                continue;
+            }
+            self.periodic_hook(side, t, PeriodicHook::Tick);
+            match (side, t.aura_type) {
+                (ProcSide::Player(account), SPELL_AURA_PERIODIC_HEAL | SPELL_AURA_OBS_MOD_HEALTH | SPELL_AURA_PERIODIC_ENERGIZE) => {
+                    self.player_periodic_restore(account, t)
+                }
+                (ProcSide::Player(account), SPELL_AURA_MOD_POWER_REGEN) => self.player_power_regen_tick(account, t),
+                (ProcSide::Creature(i), SPELL_AURA_PERIODIC_DAMAGE) => self.periodic_damage(i, t.caster, t.spell, t.eff, t.amount, now),
+                (_, SPELL_AURA_PERIODIC_TRIGGER_SPELL | SPELL_AURA_PERIODIC_TRIGGER_SPELL2) => self.periodic_trigger(side, t),
+                (_, SPELL_AURA_DUMMY) => self.periodic_hook(side, t, PeriodicHook::Dummy),
+                // MOD_REGEN only plays the eating emote; the health comes from the regen tick.
+                (_, SPELL_AURA_MOD_REGEN) => {}
+                _ => self.report_proc(t.spell, "periodic tick of this aura type on this unit is not ported yet"),
+            }
+            self.periodic_hook(side, t, PeriodicHook::TickEnd);
+        }
+    }
+
+    /** @brief A periodic script hook of the tick's aura; its intents are applied at once. */
+    fn periodic_hook(&mut self, side: ProcSide, t: &PeriodicTick, kind: PeriodicHook) {
+        let Some(spell) = self.game.spells.get(t.spell) else { return };
+        if spell.script_name.is_empty() {
+            return;
+        }
+        let Some(h) = self.side_auras(side).and_then(|ua| ua.holders.iter().find(|h| h.serial == t.serial)) else { return };
+        let Some(a) = h.auras[t.eff].as_ref() else { return };
+        let hk = spells::AuraHook {
+            spell,
+            eff: t.eff,
+            apply: true,
+            remove_mode: 0,
+            caster: h.caster,
+            stack: h.stack,
+            duration: h.duration,
+            aura_type: a.aura_type,
+            amount: a.amount,
+            misc: a.misc,
+            period: a.periodic,
+            script_state: h.script_state,
+            tick: a.periodic_tick,
+        };
+        let mut actions = Vec::new();
+        spells::on_periodic(kind, &hk, &WorldView { w: self, owner: side, other: None }, &mut actions);
+        for x in &actions {
+            self.apply_proc_action(side, None, x);
+        }
+    }
+
+    /** @brief Periodic heal, percent heal and energize on a player, with the periodic log. */
+    fn player_periodic_restore(&mut self, account: u32, t: &PeriodicTick) {
+        let Some(p) = self.player_mut(account) else { return };
+        if p.combat.dead {
+            return;
+        }
+        let amount = t.amount.max(0) as u32;
+        let guid = p.guid;
+        let mut body = Vec::new();
+        tw_game::spell_damage::pack_guid(&mut body, guid);
+        tw_game::spell_damage::pack_guid(&mut body, t.caster);
+        body.extend_from_slice(&t.spell.to_le_bytes());
+        body.extend_from_slice(&1u32.to_le_bytes());
+        body.extend_from_slice(&t.aura_type.to_le_bytes());
+        if t.aura_type == SPELL_AURA_PERIODIC_ENERGIZE {
+            let misc = t.misc;
+            if !(0..5).contains(&misc) || p.fields.get(UNIT_FIELD_MAXPOWER1 + misc as u16) == 0 {
+                return;
+            }
+            let i = UNIT_FIELD_POWER1 + misc as u16;
+            let max = p.fields.get(UNIT_FIELD_MAXPOWER1 + misc as u16);
+            p.fields.set(i, (p.fields.get(i) + amount).min(max));
+            body.extend_from_slice(&(misc as u32).to_le_bytes());
+            body.extend_from_slice(&amount.to_le_bytes());
+        } else {
+            let max = p.fields.get(UNIT_FIELD_MAXHEALTH);
+            let heal = if t.aura_type == SPELL_AURA_OBS_MOD_HEALTH { max * amount / 100 } else { amount };
+            p.fields.set(UNIT_FIELD_HEALTH, (p.fields.get(UNIT_FIELD_HEALTH) + heal).min(max));
+            body.extend_from_slice(&heal.to_le_bytes());
+        }
+        self.send_to_viewers(guid, &Packet::new(op::SMSG_PERIODICAURALOG, body));
+    }
+
+    /** @brief `MOD_POWER_REGEN` tick: only rage gains per tick (Anger Management); mana comes from the regen. */
+    fn player_power_regen_tick(&mut self, account: u32, t: &PeriodicTick) {
+        let Some(p) = self.player_mut(account) else { return };
+        let power_type = p.fields.get(UNIT_FIELD_BYTES_0) >> 24 & 0xff;
+        if p.combat.dead || power_type as i32 != t.misc || power_type != 1 {
+            return;
+        }
+        let i = UNIT_FIELD_POWER1 + 1;
+        let max = p.fields.get(UNIT_FIELD_MAXPOWER1 + 1);
+        let v = (p.fields.get(i) as i32 + t.amount * 3 / 5).clamp(0, max as i32);
+        p.fields.set(i, v as u32);
+    }
+
+    /**
+     * @brief `Aura::TriggerSpell`, generic part: the wearer or the caster casts the effect's trigger spell; outside
+     * channels the aura's owner casts it on itself. The custom cases for spells without a trigger spell are
+     * creature and boss spells (S9).
+     */
+    fn periodic_trigger(&mut self, side: ProcSide, t: &PeriodicTick) {
+        let Some(s) = self.game.spells.get(t.spell).cloned() else { return };
+        let owner_guid = self.side_guid(side);
+        let caster_guid = if s.attributes & SPELL_ATTR_WEARER_CASTS_PROC_TRIGGER != 0 { owner_guid } else { t.caster };
+        if caster_guid == 0 {
+            return;
+        }
+        let trigger = s.effect_trigger_spell[t.eff];
+        if self.game.spells.get(trigger).is_none() {
+            self.report_proc(t.spell, "periodic trigger without a trigger spell: custom case (S9)");
+            return;
+        }
+        match t.spell {
+            // Goblin and Gnomish Rocket Boots: one in 100 ticks explodes.
+            8892 | 13141 if self.rng.urand(0, 99) != 0 => return,
+            _ => {}
+        }
+        // Outside channels the owner casts on itself; a channel's aura on its target is cast by the channeler.
+        let mut caster = ProcUnit::Owner;
+        if tw_game::spell_damage::is_channeled(&s) && s.effect[t.eff] != tw_game::defines::effect::SPELL_EFFECT_PERSISTENT_AREA_AURA {
+            if owner_guid == caster_guid {
+                // Channel object targets are not tracked yet.
+                self.report_proc(t.spell, "periodic trigger of a channel at its caster needs the channel target");
+                return;
+            }
+            caster = ProcUnit::Unit(t.caster);
+        }
+        self.apply_proc_action(side, None, &ProcAction::Cast { caster, target: ProcUnit::Owner, spell: trigger, by_spell: t.spell, cast_item: 0 });
+    }
+}

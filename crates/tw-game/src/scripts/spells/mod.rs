@@ -361,6 +361,24 @@ pub struct AuraHook<'a> {
     pub period: i32,
     /** @brief The holder's script state (as `on_proc` keeps it). */
     pub script_state: u64,
+    /** @brief `GetAuraTicks()` (periodic hooks). */
+    pub tick: u32,
+}
+
+/** @brief Which periodic hook of `Aura::PeriodicTick` runs. */
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PeriodicHook {
+    /** @brief `OnPeriodicTick`, before the tick's effect. */
+    Tick,
+    /** @brief `OnPeriodicDummy` (`PeriodicDummyTick` of a dummy aura). */
+    Dummy,
+    /** @brief `OnPeriodicTickEnd`, after it. */
+    TickEnd,
+}
+
+/** @brief The periodic hooks of the scripts that have them (filled per class like the proc hooks). */
+pub fn on_periodic(kind: PeriodicHook, hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    let _ = (kind, hk, world, out);
 }
 
 /** @brief `AuraScript::OnBeforeApply` and `OnAfterApply`. Both run here because their intents are applied

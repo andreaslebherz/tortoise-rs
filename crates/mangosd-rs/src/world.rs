@@ -44,6 +44,8 @@ mod spell;
 mod items;
 #[path = "world_proc.rs"]
 mod proc;
+#[path = "world_periodic.rs"]
+mod periodic;
 pub use loot::CorpseDecay;
 
 /** @brief Length of one world tick. */

@@ -554,30 +554,13 @@ impl World {
         let dt = TICK.as_millis() as i32;
         let now = unix_now();
         for index in self.creatures.active() {
-            let Some(c) = self.creatures.unit_mut(index) else { continue };
-            let Some(ua) = c.auras.as_mut() else { continue };
-            if c.died_at.is_some() {
+            let Some(c) = self.creatures.unit(index) else { continue };
+            if c.auras.is_none() || c.died_at.is_some() {
                 continue;
             }
-            let mut ticks: Vec<(u64, u32, usize, i32)> = Vec::new(); // caster, spell, effect, amount
-            for h in &mut ua.holders {
-                if h.duration > 0 {
-                    h.duration = (h.duration - dt).max(0);
-                }
-                for a in h.auras.iter_mut().flatten() {
-                    if a.periodic <= 0 || a.aura_type != SPELL_AURA_PERIODIC_DAMAGE {
-                        continue;
-                    }
-                    a.tick_timer -= dt;
-                    if a.tick_timer <= 0 {
-                        a.tick_timer = if a.tick_timer < -a.periodic { 0 } else { a.tick_timer + a.periodic };
-                        ticks.push((h.caster, h.spell, a.eff, a.amount));
-                    }
-                }
-            }
-            for (caster, spell, eff, amount) in ticks {
-                self.periodic_damage(index, caster, spell, eff, amount, now);
-            }
+            let side = super::proc::ProcSide::Creature(index);
+            let ticks = self.update_side_auras(side, dt);
+            self.run_periodic_ticks(side, &ticks, now);
             let game = &self.game;
             let Some(c) = self.creatures.unit_mut(index) else { continue };
             let Some(ua) = c.auras.as_mut() else { continue };
@@ -600,7 +583,7 @@ impl World {
     }
 
     /** @brief One periodic damage tick on a creature from a player's aura. */
-    fn periodic_damage(&mut self, index: usize, caster: u64, spell: u32, eff: usize, amount: i32, now: i64) {
+    pub(super) fn periodic_damage(&mut self, index: usize, caster: u64, spell: u32, eff: usize, amount: i32, now: i64) {
         let Some(s) = self.game.spells.get(spell).cloned() else { return };
         if self.creatures.unit(index).is_none_or(|c| c.died_at.is_some()) {
             return;

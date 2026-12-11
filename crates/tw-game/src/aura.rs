@@ -49,6 +49,24 @@ pub struct Aura {
     pub extra_mods: Vec<SpellMod>,
     /** @brief `m_periodicTimer`: ms to the next periodic tick (runtime auras). */
     pub tick_timer: i32,
+    /** @brief `m_isPeriodic`: set by the periodic aura handlers (and `SetPeriodicTimer` of scripts). */
+    pub is_periodic: bool,
+    /** @brief `m_periodicTick`: ticks done so far. */
+    pub periodic_tick: u32,
+}
+
+/** @brief One periodic tick due (`Aura::PeriodicTick`), in holder and effect order. */
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PeriodicTick {
+    pub serial: u64,
+    pub spell: u32,
+    pub eff: usize,
+    pub caster: u64,
+    pub aura_type: u32,
+    pub amount: i32,
+    pub misc: i32,
+    /** @brief `m_periodicTick` after the increment. */
+    pub tick: u32,
 }
 
 /** @brief `SpellAuraHolder`. */
@@ -443,6 +461,8 @@ impl UnitAuras {
             positive: s.is_positive_effect(i, data.spells),
             spell_mod: None,
             extra_mods: Vec::new(),
+            is_periodic: false,
+            periodic_tick: 0,
             tick_timer: periodic,
         }
     }
@@ -764,6 +784,8 @@ impl UnitAuras {
                 positive: s.is_positive_effect(i, data.spells),
                 spell_mod: None,
             extra_mods: Vec::new(),
+            is_periodic: false,
+            periodic_tick: 0,
                 tick_timer: periodic[i] as i32,
             };
             if damage[i] != 0 {
@@ -939,6 +961,52 @@ impl UnitAuras {
         }
     }
 
+    /**
+     * @brief `SpellAuraHolder::Update` for every holder: the duration runs down, then each periodic aura's timer
+     * (`Aura::Update`): a tick at <= 0, the timer reset when it fell more than a period behind, and an expired
+     * channel catching up on the ticks it still owes. Returns the ticks in order; the caller runs them.
+     */
+    pub fn update(&mut self, data: &AuraData, dt: i32) -> Vec<PeriodicTick> {
+        let mut out = Vec::new();
+        for h in &mut self.holders {
+            if h.duration > 0 {
+                h.duration = (h.duration - dt).max(0);
+            }
+            let channeled = data.spells.get(h.spell).is_some_and(crate::spell_damage::is_channeled);
+            for a in h.auras.iter_mut().flatten() {
+                if !a.is_periodic {
+                    continue;
+                }
+                a.tick_timer -= dt & 0x7FFF_FFFF;
+                if a.tick_timer > 0 {
+                    continue;
+                }
+                a.tick_timer = if a.tick_timer < -a.periodic { 0 } else { a.tick_timer + a.periodic };
+                let needed = if h.duration == 0 && !h.permanent && channeled {
+                    // GetRemainingTicks over GetAuraMaxTicks (max duration / period, no skipped time).
+                    let max_ticks = if h.max_duration > 0 && a.periodic > 0 { (h.max_duration / a.periodic) as u32 } else { 0 };
+                    max_ticks.saturating_sub(a.periodic_tick)
+                } else {
+                    1
+                };
+                for _ in 0..needed {
+                    a.periodic_tick = a.periodic_tick.wrapping_add(1);
+                    out.push(PeriodicTick {
+                        serial: h.serial,
+                        spell: h.spell,
+                        eff: a.eff,
+                        caster: h.caster,
+                        aura_type: a.aura_type,
+                        amount: a.amount,
+                        misc: a.misc,
+                        tick: a.periodic_tick,
+                    });
+                }
+            }
+        }
+        out
+    }
+
     /** @brief `RemoveSpellAuraHolder`: modifiers off, slot cleared, holder gone. */
     pub fn remove_holder(&mut self, data: &AuraData, serial: u64) {
         self.remove_holder_by(data, serial, AURA_REMOVE_BY_DEFAULT);
@@ -1022,6 +1090,7 @@ impl UnitAuras {
             if a.periodic > 0 {
                 a.tick_timer = a.periodic;
             }
+            a.periodic_tick = 0;
         }
         self.update_application(idx);
         self.apply_modifiers(data, serial, true);
@@ -1176,6 +1245,32 @@ impl UnitAuras {
                     self.shapeshift(data, serial, a.misc as u32, apply);
                 }
                 _ => {
+                    // The handlers that set m_isPeriodic (HandlePeriodicDamage, ..., HandleModPowerRegen).
+                    if matches!(
+                        a.aura_type,
+                        SPELL_AURA_PERIODIC_DAMAGE
+                            | SPELL_AURA_PERIODIC_HEAL
+                            | SPELL_AURA_OBS_MOD_HEALTH
+                            | SPELL_AURA_OBS_MOD_MANA
+                            | SPELL_AURA_PERIODIC_TRIGGER_SPELL
+                            | SPELL_AURA_PERIODIC_ENERGIZE
+                            | SPELL_AURA_PERIODIC_LEECH
+                            | SPELL_AURA_PERIODIC_HEALTH_FUNNEL
+                            | SPELL_AURA_PERIODIC_MANA_FUNNEL
+                            | SPELL_AURA_PERIODIC_MANA_LEECH
+                            | SPELL_AURA_MOD_REGEN
+                            | SPELL_AURA_MOD_POWER_REGEN
+                            | SPELL_AURA_PERIODIC_DAMAGE_PERCENT
+                            | SPELL_AURA_POWER_BURN_MANA
+                            | SPELL_AURA_PERIODIC_TRIGGER_SPELL2
+                    ) && let Some(aa) = self.holders[idx].auras[i].as_mut()
+                    {
+                        aa.is_periodic = apply;
+                        // HandleModRegen and HandleModPowerRegen start the timer at 5 s.
+                        if apply && matches!(a.aura_type, SPELL_AURA_MOD_REGEN | SPELL_AURA_MOD_POWER_REGEN) {
+                            aa.tick_timer = 5000;
+                        }
+                    }
                     // Handlers that set a default tick (HandleAuraModTotalManaPercentRegen, HandleModRegen,
                     // HandleModPowerRegen).
                     let mut a = a;
