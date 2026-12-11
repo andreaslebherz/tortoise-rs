@@ -408,9 +408,9 @@ impl World {
         let mask = sd::school_mask(cur);
         let until = self.world_ms().saturating_add(self.game.rules.duration(s).max(0) as u32);
         if let Some(ai) = self.creatures.unit_mut(index).and_then(|c| c.ai.as_mut()) {
-            for school in 0..7 {
+            for (school, lock) in ai.school_lock_until.iter_mut().enumerate() {
                 if mask & (1 << school) != 0 {
-                    ai.school_lock_until[school] = until;
+                    *lock = until;
                 }
             }
         }
