@@ -257,7 +257,7 @@ fn attack_start(attacker: u64, victim: u64) -> Packet {
 }
 
 /** @brief SMSG_ATTACKSTOP: attacker, victim (packed), 0. */
-fn attack_stop(attacker: u64, victim: u64) -> Packet {
+pub(super) fn attack_stop(attacker: u64, victim: u64) -> Packet {
     let mut b = Vec::new();
     melee::write_packed_guid(&mut b, attacker);
     melee::write_packed_guid(&mut b, victim);
@@ -1076,11 +1076,27 @@ impl World {
     /** @brief A creature's aura on a player (`CastSpell(victim, spell, true)` with an aura effect): fields,
      * aura packets and, for speed auras, the new forced speeds. */
     pub(super) fn apply_creature_aura(&mut self, account: u32, caster: u64, spell: u32) {
+        self.apply_creature_aura_bp(account, caster, spell, [None; 3]);
+    }
+
+    /** @brief `apply_creature_aura` with base points; the amounts roll at the creature's level
+     * (`CalculateSpellDamage` of the caster). */
+    pub(super) fn apply_creature_aura_bp(&mut self, account: u32, caster: u64, spell: u32, bp: [Option<i32>; 3]) {
         let game = &self.game;
-        let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { return };
         let ad = tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
-        // Amounts come from the target's own level here; exact for fixed-value auras like Dazed.
-        if !p.auras.add_from_caster(&ad, spell, caster, [None; 3], None, None) {
+        let level = self.creatures.index_of(caster).and_then(|i| self.creatures.unit(i)).map(|c| c.fields.get(UNIT_FIELD_LEVEL));
+        let mut amounts = [None; 3];
+        if let (Some(level), Some(s)) = (level, game.spells.get(spell)) {
+            let roller = tw_game::aura::UnitAuras::new(caster, level, false);
+            let rng = &mut self.rng;
+            for (i, a) in amounts.iter_mut().enumerate() {
+                if tw_game::spell::is_effect_applies_aura(s.effect[i]) {
+                    *a = Some(roller.effect_value_roll(&ad, s, i, bp[i], &mut |lo, hi| rng.irand(lo, hi)));
+                }
+            }
+        }
+        let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { return };
+        if !p.auras.add_from_caster(&ad, spell, caster, amounts, None, None) {
             return;
         }
         tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
@@ -1347,7 +1363,7 @@ impl World {
     }
 
     /** @brief A creature gives up: full health, out of combat, no target. */
-    fn evade(&mut self, index: usize) {
+    pub(super) fn evade(&mut self, index: usize) {
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         let Some(c) = self.creatures.unit_mut(index) else { return };
         let Some(fight) = c.fight.take() else { return };

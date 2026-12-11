@@ -40,12 +40,15 @@ impl World {
                 (ProcSide::Player(account), SPELL_AURA_MOD_POWER_REGEN) => self.player_power_regen_tick(account, t),
                 (ProcSide::Player(account), SPELL_AURA_PERIODIC_MANA_LEECH) => self.player_power_leech(account, t),
                 (ProcSide::Creature(i), SPELL_AURA_PERIODIC_DAMAGE) => self.periodic_damage(i, t, now),
+                (ProcSide::Player(account), SPELL_AURA_PERIODIC_DAMAGE | SPELL_AURA_PERIODIC_DAMAGE_PERCENT) => {
+                    self.player_periodic_damage(account, t)
+                }
                 (_, SPELL_AURA_PERIODIC_TRIGGER_SPELL | SPELL_AURA_PERIODIC_TRIGGER_SPELL2) => self.periodic_trigger(side, t),
                 (_, SPELL_AURA_DUMMY) => self.periodic_hook(side, t, PeriodicHook::Dummy),
                 // MOD_REGEN only plays the eating emote; the health comes from the regen tick.
                 (_, SPELL_AURA_MOD_REGEN) => {}
                 // Other types tick only through a script's SetPeriodicTimer; C++ runs nothing for them.
-                (_, SPELL_AURA_PERIODIC_DAMAGE | SPELL_AURA_PERIODIC_HEAL | SPELL_AURA_OBS_MOD_HEALTH | SPELL_AURA_OBS_MOD_MANA
+                (_, SPELL_AURA_PERIODIC_HEAL | SPELL_AURA_OBS_MOD_HEALTH | SPELL_AURA_OBS_MOD_MANA
                 | SPELL_AURA_PERIODIC_ENERGIZE | SPELL_AURA_PERIODIC_LEECH | SPELL_AURA_PERIODIC_HEALTH_FUNNEL
                 | SPELL_AURA_PERIODIC_MANA_FUNNEL | SPELL_AURA_PERIODIC_MANA_LEECH | SPELL_AURA_MOD_POWER_REGEN
                 | SPELL_AURA_PERIODIC_DAMAGE_PERCENT | SPELL_AURA_POWER_BURN_MANA) => {
@@ -54,6 +57,114 @@ impl World {
                 _ => {}
             }
             self.periodic_hook(side, t, PeriodicHook::TickEnd);
+        }
+    }
+
+    /**
+     * @brief `PeriodicTick` PERIODIC_DAMAGE(_PERCENT) of a creature's aura on a player: amount, the periodic
+     * amount hooks, damage taken, absorb and resist, log, deal, `OnPeriodicDamageAfterDeal`. A caster that left
+     * the world deals nothing; a player caster (PvP) is not ported. Weapon-class DoTs use the white-swing
+     * `MeleeDamageBonusTaken`; damage procs of the tick are not run yet.
+     */
+    fn player_periodic_damage(&mut self, account: u32, t: &PeriodicTick) {
+        use tw_game::melee;
+        use tw_game::spell_damage as sd;
+        let Some(s) = self.game.spells.get(t.spell).cloned() else { return };
+        let Some(index) = self.creatures.index_of(t.caster) else { return };
+        let Some(p) = self.player(account) else { return };
+        if p.combat.dead {
+            return;
+        }
+        let game = &self.game;
+        let v = Self::player_combatant(game, p);
+        let Some(a) = self.creature_combatant(index, v.level) else { return };
+        let mask = sd::school_mask(&s);
+        if s.attributes & tw_game::defines::attr::SPELL_ATTR_UNAFFECTED_BY_INVULNERABILITY == 0 && v.immune_school_mask & mask != 0 {
+            return;
+        }
+        let amount = t.amount.max(0) as u32;
+        let mut pdamage = if t.aura_type == SPELL_AURA_PERIODIC_DAMAGE {
+            amount
+        } else {
+            p.fields.get(UNIT_FIELD_MAXHEALTH).wrapping_mul(amount) / 100
+        };
+        let side = ProcSide::Player(account);
+        let hook = self.tick_hook(side, t);
+        if let Some(h) = &hook {
+            let mut f = pdamage as f32;
+            let view = WorldView { w: self, owner: side, other: None };
+            spells::on_periodic_calculate_amount(&h.hook(), &view, &mut f);
+            pdamage = (f.max(0.0) + self.rng.frand(0.0, 1.0)).floor() as u32;
+        }
+        if let Some(h) = &hook {
+            let mut f = pdamage as f32;
+            let view = WorldView { w: self, owner: side, other: None };
+            spells::on_periodic_damage_calculate_amount(&h.hook(), &view, &self.game.maps, &mut f);
+            pdamage = (f.max(0.0) + self.rng.frand(0.0, 1.0)).floor() as u32;
+        }
+        let game = &self.game;
+        let Some(p) = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()) else { return };
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        pdamage = if s.dmg_class <= sd::SPELL_DAMAGE_CLASS_MAGIC {
+            let auras = &p.auras;
+            let spell_mod = |op: u32, val: &mut f32| auras.apply_spell_mod_f32(&ad, &s, op, val);
+            let xv = sd::CasterExtra { class: p.class, spell_mod: &spell_mod };
+            sd::bonus_taken(Some(&xv), &v, &s, Self::spell_timing(game, &s), t.eff, pdamage, false, true)
+        } else {
+            melee::bonus_taken(&v, &a, pdamage, 0)
+        };
+        // CalculateDamageAbsorbAndResist: resist first (DOT: a tenth of the chance), then the shields.
+        let mut resist = 0i32;
+        let can_resist = mask & 1 == 0 && !s.is_binary && s.attributes_ex4 & tw_game::defines::attr_ex4::SPELL_ATTR_EX4_IGNORE_RESISTANCES == 0;
+        let chance = melee::spell_resist_chance(&a, &v, mask, true);
+        if pdamage > 0 && (can_resist || chance < 0.0) {
+            let chance = if chance < 0.0 { chance } else { chance * 0.1 };
+            resist = (pdamage as i64 as f32 * melee::roll_resist_multiplier(chance, &mut self.rng)) as i32;
+        }
+        let after_resist = if resist > 0 { pdamage.saturating_sub(resist as u32) } else { pdamage };
+        let absorb = p.auras.absorb_damage(&ad, mask, after_resist as i32);
+        let mut d = pdamage.wrapping_add(if resist < 0 { resist.unsigned_abs() } else { 0 });
+        let malus = absorb.wrapping_add(resist.max(0) as u32);
+        d = d.saturating_sub(malus);
+        if absorb > 0 {
+            tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
+        }
+        let shield_packets: Vec<Packet> = p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect();
+        let me = p.guid;
+        let health = p.fields.get(UNIT_FIELD_HEALTH).saturating_sub(d);
+        p.fields.set(UNIT_FIELD_HEALTH, health);
+        if let Some(x) = self.sessions.get_mut(&account) {
+            x.outbox.extend(shield_packets);
+        }
+        let log = Packet::new(
+            op::SMSG_PERIODICAURALOG,
+            sd::periodic_damage_log(me, t.caster, t.spell, t.aura_type, d, s.school, absorb, resist),
+        );
+        self.send_to_viewers(me, &log);
+        if health == 0 {
+            if let Some(p) = self.player_mut(account)
+                && let Some(target) = p.combat.target.take()
+            {
+                let g = p.guid;
+                self.send_to_viewers(g, &super::combat::attack_stop(g, target));
+            }
+            self.kill_player(account);
+            if self.creatures.unit(index).is_some_and(|c| c.died_at.is_none() && c.fight.is_some()) {
+                self.evade(index);
+            }
+            return;
+        }
+        if let Some(h) = &hook {
+            let mut actions = Vec::new();
+            {
+                let mut rng = std::mem::replace(&mut self.rng, tw_common::rng::MtRand::from_seed(0));
+                let view = WorldView { w: self, owner: side, other: None };
+                spells::on_periodic_damage_after_deal(&h.hook(), &view, &mut rng, &mut actions);
+                self.rng = rng;
+            }
+            for x in &actions {
+                self.apply_proc_action(side, None, x);
+            }
         }
     }
 

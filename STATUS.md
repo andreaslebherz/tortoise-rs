@@ -222,6 +222,12 @@ on the caster (TWoW Slice and Dice was a silent no-op). Probe: Slice and Dice wi
 (6000 + 15000 x 3/5) x 1.45 (Improved Blade Tactics 3).
 AuraScript `OnAbsorb` (Earthen Bulwark, the only C++ user): L1 1000 new cases (13000 total), 5 of 5 mutations
 caught; wired into `UnitAuras::absorb_damage` (share of the hit, charge kept). Not checked live yet (C29).
+Creature DoTs on players: `player_periodic_damage` (PERIODIC_DAMAGE and _PERCENT: script amount hooks, damage
+taken, resist at a tenth, absorb shields, log, death with evade). Creature proc casts of pure aura spells now land
+on the victim (`proc_cast` creature -> player), amounts rolled at the creature's level (`apply_creature_aura_bp`;
+Dazed went through the target's level before, same value). Gaps: no hit roll for those procs, weapon-class DoTs
+use the white-swing damage taken, no procs from the tick. Probe: Living Decay's Withered Touch on Garric,
+93 shadow every 10 s.
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

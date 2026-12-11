@@ -1223,6 +1223,18 @@ impl World {
                 let hit = spell::PendingHit { due_ms: 0, account, spell, target: guid, crit, miss, bp, trigger_eff: None, from_proc: true };
                 self.apply_spell_hit(&hit);
             }
+            // A creature's proc aura on its victim (Withered Touch): the aura effects only.
+            (Some(ProcSide::Creature(i)), Some(ProcSide::Player(account)))
+                if (0..3).all(|k| s.effect[k] == 0 || tw_game::spell::is_effect_applies_aura(s.effect[k])) =>
+            {
+                let Some(guid) = self.creatures.unit(i).map(|_| tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))) else { return };
+                let go = Packet::new(
+                    op::SMSG_SPELL_GO,
+                    tw_game::cast::spell_go(guid, spell, 0, &[self.player(account).map_or(0, |p| p.guid)], &[], &Default::default()),
+                );
+                self.send_to_viewers(guid, &go);
+                self.apply_creature_aura_bp(account, guid, spell, bp);
+            }
             _ => self.report_proc(spell, "triggered cast between these units needs creature casts or player targets (S9)"),
         }
     }

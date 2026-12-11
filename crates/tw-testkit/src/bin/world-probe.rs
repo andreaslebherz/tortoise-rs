@@ -411,8 +411,11 @@ fn fight(
     }
     let me = character.pos;
     let d = |p: [f32; 4]| ((p[0] - me[0]).powi(2) + (p[1] - me[1]).powi(2)).sqrt();
+    let entry: Option<u32> = std::env::var("PROBE_FIGHT_ENTRY").ok().and_then(|v| v.parse().ok());
     let target = creatures
         .iter()
+        // PROBE_FIGHT_ENTRY=<entry>: only that creature (the entry sits in bits 24..48 of the guid).
+        .filter(|c| entry.is_none_or(|e| (c.0 >> 24) & 0xFF_FFFF == u64::from(e)))
         .filter(|c| c.3 == 0 && c.4 > 0 && c.2 <= u32::from(character.level) + 2 && c.2 + 8 >= u32::from(character.level))
         .min_by(|a, b| a.4.cmp(&b.4).then(d(a.1).total_cmp(&d(b.1))))
         .ok_or("no creature to fight in view")?;
