@@ -560,3 +560,12 @@ pub(super) fn ghost_wolf_speed_after_apply(h: &ModHook, out: &mut Vec<ModEdit>) 
     out.push(ModEdit::UpdateRunSpeed);
 }
 
+/** @brief `spell_shaman_calming_river::OnPeriodicDummy`: every 5 s with Water Shield (rank 1) up and mana not
+ * full, 47358 is cast. */
+pub(super) fn calming_river_dummy(hk: &super::AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    use crate::defines::powers::POWER_MANA;
+    if world.has_aura(ProcUnit::Owner, 45527) && world.owner_power(POWER_MANA) != world.owner_max_power(POWER_MANA) {
+        out.push(super::hook_cast(hk, ProcUnit::Owner, ProcUnit::Owner, 47358, true));
+    }
+}
+

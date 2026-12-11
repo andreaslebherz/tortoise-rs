@@ -122,6 +122,9 @@ int main()
         {"spell_mage_arcane_rupture_buff", [] { return new spell_mage_arcane_rupture_buff(); }},
         {"spell_mage_magic_attunement", [] { return new spell_mage_magic_attunement(); }},
         {"spell_paladin_improved_devotion_aura", [] { return new spell_paladin_improved_devotion_aura(); }},
+        {"spell_mage_arcane_meditation", [] { return new spell_mage_arcane_meditation(); }},
+        {"spell_mage_amplify_dampen_magic_aura", [] { return new spell_mage_amplify_dampen_magic_aura(); }},
+        {"spell_shaman_calming_river", [] { return new spell_shaman_calming_river(); }},
         {"spell_shadowmeld", [] { return new spell_shadowmeld(); }},
         {"spell_dust_of_disappearance", [] { return new spell_dust_of_disappearance(); }},
         {"spell_wisdom_of_the_makaru", [] { return new spell_wisdom_of_the_makaru(); }},
@@ -167,7 +170,7 @@ int main()
     while (std::getline(std::cin, line))
     {
         std::istringstream in(line);
-        std::string tok, script, hook, victimState = "none";
+        std::string tok, script, hook, pkind, victimState = "none";
         sSpellMgr = SpellMgr();
         katOut.clear();
         katRadius = 0.0f;
@@ -235,6 +238,8 @@ int main()
             auto u = [&] { return uint32(std::stoul(v)); };
             auto i = [&] { return int32(std::stol(v)); };
             if (k == "hook") hook = v;
+            else if (k == "pkind") pkind = v;
+            else if (k == "pinit") aura.positive = std::stoi(v);
             else if (k == "script") script = v;
             else if (k == "a_id") holder.proto.Id = u();
             else if (k == "a_trig") holder.proto.EffectTriggerSpell[aura.eff] = u();
@@ -274,6 +279,16 @@ int main()
             else if (k == "rmode") holder.removeMode = AuraRemoveMode(u());
             else if (k == "a_dur") holder.duration = i();
             else if (k == "period") aura.mod.periodictime = u();
+            else if (k == "sib")
+            {
+                // Another aura of the hook's own holder (GetAuraByEffectIndex), effect 0: type:amount.
+                listAuras.emplace_back();
+                Aura& a = listAuras.back();
+                a.holder = &holder;
+                a.mod.m_auraname = std::stoul(v.substr(0, v.find(':')));
+                a.mod.m_amount = std::stoi(v.substr(v.find(':') + 1));
+                owner.auraList.push_back(&a);
+            }
             else if (k == "a_stack") holder.stack = u();
             else if (k == "absorb_resist")
             {
@@ -340,6 +355,8 @@ int main()
             else if (k == "friend") owner.lowestFriend = v == "1" ? &lowFriend : nullptr;
             else if (k == "a_bp0") holder.proto.EffectBasePoints[0] = i();
             else if (k == "a_dice0") holder.proto.EffectBaseDice[0] = u();
+            else if (k == "a_bp1") holder.proto.EffectBasePoints[1] = i();
+            else if (k == "a_dice1") holder.proto.EffectBaseDice[1] = u();
             else if (k == "tspell")
             {
                 std::istringstream f(v);
@@ -531,6 +548,29 @@ int main()
                 res = "applied";
                 if (auto* f = dynamic_cast<spell_warrior_flurry*>(s))
                     res += " st=" + std::to_string(f->m_slamCastTimeMod ? -f->m_slamCastTimeMod->value : 0);
+            }
+            else if (hook == "init")
+            {
+                s->OnAuraInit(&aura);
+                res = "init p=" + std::to_string(aura.isPeriodic) + ":" + std::to_string(aura.periodicTimer) + ":" +
+                    std::to_string(int32(aura.mod.periodictime)) + " pos=" + std::to_string(aura.positive);
+            }
+            else if (hook == "periodic")
+            {
+                std::vector<int32> before;
+                for (Aura* a : owner.auraList)
+                    before.push_back(a->mod.m_amount);
+                if (pkind == "tick")
+                    s->OnPeriodicTick(&aura);
+                else if (pkind == "dummy")
+                    s->OnPeriodicDummy(&aura);
+                else
+                    s->OnPeriodicTickEnd(&aura);
+                size_t n = 0;
+                for (Aura* a : owner.auraList)
+                    if (a->mod.m_amount != before[n++])
+                        katOut += " amount:" + std::to_string(a->GetId()) + ":" + std::to_string(int(a->eff)) + ":" + std::to_string(a->mod.m_amount);
+                res = "ticked";
             }
             else if (hook == "regen")
             {

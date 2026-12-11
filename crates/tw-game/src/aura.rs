@@ -804,8 +804,14 @@ impl UnitAuras {
     }
 
     /** @brief `Unit::AddSpellAuraHolder`; returns false when the holder was not added. */
-    pub fn add_holder(&mut self, data: &AuraData, holder: Holder) -> bool {
+    pub fn add_holder(&mut self, data: &AuraData, mut holder: Holder) -> bool {
         let Some(s) = data.spells.get(holder.spell) else { return false };
+        // SpellAuraHolder::AddAura runs OnAuraInit on each new aura.
+        if !s.script_name.is_empty() {
+            for a in holder.auras.iter_mut().flatten() {
+                crate::scripts::spells::on_aura_init(s, a);
+            }
+        }
         let persistent = false;
         let area = s.effect.iter().any(|&e| crate::spell::is_area_aura_effect(e));
         if (!holder.passive && !persistent) || area {

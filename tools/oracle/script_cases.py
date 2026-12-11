@@ -494,6 +494,7 @@ APPLY = {
     "spell_discombobulate": [4060],
     "spell_mage_icicles": [52501],
     "spell_paladin_improved_devotion_aura": [45071],
+    "spell_mage_arcane_meditation": [18462, 18463, 18464, 18465],
     "spell_shaman_elemental_weapons": [16266, 29079, 29080, 1],
     "spell_shadowmeld": [20580],
     "spell_dust_of_disappearance": [52503],
@@ -554,6 +555,77 @@ def regen_case(r):
     for _ in range(r.randint(0, 3)):
         sid = r.choice(WATER_SHIELD + [324, 999])
         t.append(f"aura=O:{sid}:11:0:0:O:42:0:0:1:{r.choice([0, 1, 3, 3, r.randint(0, 100), r.randint(0, 2**31)])}:0:0")
+    t.append(f"seed={r.randint(1, 2**31)}")
+    t.append("steps=1000:1000:0:0")
+    return t
+
+
+PERIODIC = {
+    "spell_mage_arcane_meditation": [18462, 18463, 18464],
+    "spell_paladin_improved_devotion_aura": [27850],
+    "spell_shaman_calming_river": [47357],
+}
+INIT = {
+    "spell_mage_arcane_meditation": [18462, 18463, 18464, 18465],
+    "spell_paladin_improved_devotion_aura": [27850],
+    "spell_shaman_calming_river": [47357],
+    "spell_mage_amplify_dampen_magic_aura": [8450, 8451, 8455, 10169, 604],
+}
+DEVOTION = [465, 10290, 643, 10291, 1032, 10292, 10293]
+
+
+def init_case(r):
+    """@brief One OnAuraInit call: the periodic timer and the positive flag a script sets on a new aura."""
+    script = r.choice(list(INIT))
+    t = ["hook=init", f"script={script}", f"a_id={r.choice(INIT[script])}", f"eff={r.choice([0, 1, 1, 2])}"]
+    t.append(f"atype={r.choice([4, 107, 134, 87])}")
+    t.append(f"period={r.choice([0, 0, 1000, r.randint(1, 10000)])}")
+    t.append(f"pinit={r.choice([0, 1])}")
+    t.append("victim=none")
+    t.append(f"seed={r.randint(1, 2**31)}")
+    t.append("steps=1000:1000:0:0")
+    return t
+
+
+def periodic_case(r):
+    """@brief One periodic hook call (OnPeriodicTick / OnPeriodicDummy / OnPeriodicTickEnd) of a ported script."""
+    script = r.choice(list(PERIODIC))
+    t = ["hook=periodic", f"script={script}", f"pkind={r.choice(['dummy', 'dummy', 'tick', 'tickend'])}"]
+    t.append(f"a_id={r.choice(PERIODIC[script] + [r.randint(1, 60000)])}")
+    t.append(f"eff={r.choice([1, 1, 0, 2])}")
+    t.append(f"atype=4")
+    t.append(f"amount={r.randint(-5, 100)}")
+    t.append(f"a_bp0={r.choice([6, 13, 19, -1, r.randint(-50, 500)])}")
+    t.append(f"a_dice0={r.choice([1, 1, 0])}")
+    t.append(f"a_bp1={r.choice([34, 34, 0, -1, r.randint(-50, 500)])}")
+    t.append(f"a_dice1={r.choice([1, 1, 0])}")
+    t.append("victim=none")
+    t.append(f"o_player={r.choice([1, 1, 1, 0])}")
+    mx = r.choice([0, r.randint(1, 20000), r.randint(1, 20000), 2**32 - 1])
+    t.append(f"o_maxpower={mx}")
+    t.append(f"o_power={r.choice([mx, r.randint(0, mx), r.randint(0, mx), 0, min(mx + r.randint(1, 100), 2**32 - 1)])}")
+    for _ in range(r.randint(0, 3)):
+        t.append(f"o_aura={r.choice(DEVOTION + [45073, 45073, 45527, 45527, 999])}")
+    if script == "spell_mage_arcane_meditation" and r.random() < 0.7:
+        put(t, "pkind", "dummy")
+        put(t, "eff", 1)
+        put(t, "o_player", 1)
+        put(t, "a_id", r.choice(PERIODIC[script]))
+        mx = r.randint(1, 20000)
+        put(t, "o_maxpower", mx)
+        put(t, "o_power", r.randint(0, mx // 3))
+        t.append(f"sib=134:{r.choice([6, 13, 19, 18, 39, 57])}")
+    if script == "spell_mage_arcane_meditation" and r.random() < 0.3:
+        mx = 100 * r.randint(1, 200)
+        put(t, "o_maxpower", mx)
+        put(t, "o_power", mx * 34 // 100)
+        put(t, "a_bp1", 34)
+        put(t, "a_dice1", 0)
+    if script == "spell_shaman_calming_river" and r.random() < 0.7:
+        put(t, "pkind", "dummy")
+        t.append("o_aura=45527")
+    if r.random() < 0.8:
+        t.append(f"sib={r.choice([134, 134, 134, 4])}:{r.choice([6, 13, 19, 18, 39, 57, r.randint(-5, 100)])}")
     t.append(f"seed={r.randint(1, 2**31)}")
     t.append("steps=1000:1000:0:0")
     return t
@@ -626,6 +698,25 @@ def apply_case(r, script):
         t.append(f"state={r.choice([0, r.randint(1, 400), (1 << 32) | r.randint(0, 400), 0xFFFFFF00])}")
     if script in MOD_SCRIPTS:
         mod_keys(r, script, t)
+    if script == "spell_mage_arcane_meditation":
+        t.append(f"a_bp0={r.choice([6, 13, 19, r.randint(-50, 500)])}")
+        t.append(f"a_dice0=1")
+        t.append(f"a_bp1={r.choice([34, 34, r.randint(-50, 500)])}")
+        t.append(f"a_dice1=1")
+        mx = r.choice([0, r.randint(1, 20000)])
+        t.append(f"o_maxpower={mx}")
+        if r.random() < 0.3:
+            mx = 100 * r.randint(1, 200)
+            put(t, "o_maxpower", mx)
+            put(t, "a_bp1", 34)
+            put(t, "a_dice1", 0)
+            t.append(f"o_power={mx * 34 // 100}")
+        else:
+            t.append(f"o_power={r.choice([mx, r.randint(0, mx // 4)])}")
+        if r.random() < 0.5:
+            put(t, "apply", 0)
+            put(t, "eff", 1)
+        t.append(f"sib={r.choice([134, 134, 4])}:{r.choice([6, 18, 39, r.randint(-5, 100)])}")
     if r.random() < 0.6:
         steer_apply(r, script, t)
     t.append(f"seed={r.randint(1, 2**31)}")
@@ -642,6 +733,9 @@ def main():
             continue
         if r.random() < 0.04:
             print(" ".join(regen_case(r)))
+            continue
+        if r.random() < 0.08:
+            print(" ".join(init_case(r) if r.random() < 0.3 else periodic_case(r)))
             continue
         check = r.random() < 0.2
         script = r.choice(list(CHECK if check else PROC))

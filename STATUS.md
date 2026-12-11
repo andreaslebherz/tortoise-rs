@@ -125,7 +125,14 @@ from the periodic handlers incl. MOD_REGEN/POWER_REGEN 5 s start, timer reset ru
 generic `Aura::TriggerSpell`: wearer/caster rule, owner casts on itself, channel aura on its target cast by the
 channeler, rocket boots roll; Anger Management rage tick). Live: Renew 4 ticks, SW:P on a mob every 3 s. Not yet:
 leech/mana leech/power burn/percent damage/funnels on either side, damage on players, the 68 custom trigger cases
-(boss spells), channel object targets, mana-per-second channel drain (`m_timeCla`), the periodic script ports. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+(boss spells), channel object targets, mana-per-second channel drain (`m_timeCla`). S8f periodic scripts part 1 (L1 10000/10000, 8 of 8 mutations
+caught; new harness hook kinds `init` and `periodic`, `sib=` aura of the hook's own holder): `OnAuraInit` runs in
+`add_holder` (`SetPeriodicTimer`, `SetPositive`: Alone Against the World timer, Arcane Meditation 1 s, Improved
+Devotion Aura 1 s, Calming River 5 s, Amplify/Dampen Magic positive flag); Arcane Meditation apply + dummy
+(regen-while-casting triples below the mana threshold; new intent `ModifyAuraAmount`, no reapply), Improved
+Devotion Aura dummy (45073 follows Devotion Aura), Calming River dummy. C++ finding: Calming River's auras are
+type 107, C++ only calls `OnPeriodicDummy` for DUMMY auras, so its hook never runs (same in Rust). Not yet: Alone
+Against the World dummy (needs pet + applied-state), the other periodic hook kinds. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:

@@ -73,7 +73,8 @@ S=$CORE/src/scripts/spells
   python3 -I "$HERE/extract_hooks.py" "$S/spell_shaman.cpp" spell_shaman_call_of_earth spell_shaman_earth_shield \
       spell_shaman_elemental_focus spell_shaman_elemental_weapons:apply spell_shaman_lightning_shield \
       spell_shaman_lightning_speed spell_shaman_stormstrike spell_shaman_tidal_surge spell_shaman_undertow \
-      spell_shaman_water_shield spell_shaman_improved_water_shield:regen spell_shaman_ghost_wolf_speed:apply
+      spell_shaman_water_shield spell_shaman_improved_water_shield:regen spell_shaman_ghost_wolf_speed:apply \
+      spell_shaman_calming_river:periodic
   sed -n '/^enum WarlockSpells/,/^};/p' "$S/spell_warlock.cpp"
   python3 -I "$HERE/extract_functions.py" "$S/spell_warlock.cpp" 'bool IsControlledDemon(' 'bool HasControlledDemon(' \
       'bool IsShadowVulnerabilityProcSpell(' 'float GetShadowVulnerabilityCritBonus('
@@ -92,9 +93,10 @@ S=$CORE/src/scripts/spells
   python3 -I "$HERE/extract_hooks.py" "$S/spell_druid.cpp" spell_druid_efflorescence:apply spell_druid_moonclaw:apply
   python3 -I "$HERE/extract_hooks.py" "$S/spell_hunter.cpp" spell_hunter_eyes_of_the_beast:apply
   python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_endless_bond_target:apply spell_discombobulate:apply
+  python3 -I "$HERE/extract_functions.py" "$S/spell_mage.cpp" 'bool IsArcaneMeditationSpell(' 'void UpdateArcaneMeditationManaRegen('
   python3 -I "$HERE/extract_hooks.py" "$S/spell_mage.cpp" spell_mage_icicles_aura:apply spell_mage_arcane_rupture_buff:apply \
-      spell_mage_magic_attunement:apply
-  python3 -I "$HERE/extract_hooks.py" "$S/spell_paladin.cpp" spell_paladin_improved_devotion_aura:apply
+      spell_mage_magic_attunement:apply spell_mage_arcane_meditation:apply+periodic spell_mage_amplify_dampen_magic_aura:periodic
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_paladin.cpp" spell_paladin_improved_devotion_aura:apply+periodic
   python3 -I "$HERE/extract_hooks.py" "$S/spell_special.cpp" spell_shadowmeld:apply spell_dust_of_disappearance:apply \
       spell_wisdom_of_the_makaru:apply spell_frostfire:apply
   python3 -I "$HERE/extract_hooks.py" "$S/spells_turtle.cpp" spell_turtle_taming_quest_credit:apply

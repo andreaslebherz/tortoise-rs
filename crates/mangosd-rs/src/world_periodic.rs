@@ -43,7 +43,14 @@ impl World {
                 (_, SPELL_AURA_DUMMY) => self.periodic_hook(side, t, PeriodicHook::Dummy),
                 // MOD_REGEN only plays the eating emote; the health comes from the regen tick.
                 (_, SPELL_AURA_MOD_REGEN) => {}
-                _ => self.report_proc(t.spell, "periodic tick of this aura type on this unit is not ported yet"),
+                // Other types tick only through a script's SetPeriodicTimer; C++ runs nothing for them.
+                (_, SPELL_AURA_PERIODIC_DAMAGE | SPELL_AURA_PERIODIC_HEAL | SPELL_AURA_OBS_MOD_HEALTH | SPELL_AURA_OBS_MOD_MANA
+                | SPELL_AURA_PERIODIC_ENERGIZE | SPELL_AURA_PERIODIC_LEECH | SPELL_AURA_PERIODIC_HEALTH_FUNNEL
+                | SPELL_AURA_PERIODIC_MANA_FUNNEL | SPELL_AURA_PERIODIC_MANA_LEECH | SPELL_AURA_MOD_POWER_REGEN
+                | SPELL_AURA_PERIODIC_DAMAGE_PERCENT | SPELL_AURA_POWER_BURN_MANA) => {
+                    self.report_proc(t.spell, "periodic tick of this aura type on this unit is not ported yet")
+                }
+                _ => {}
             }
             self.periodic_hook(side, t, PeriodicHook::TickEnd);
         }

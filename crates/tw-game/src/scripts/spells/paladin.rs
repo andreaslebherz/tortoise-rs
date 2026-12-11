@@ -456,6 +456,22 @@ pub(super) fn shield_specialization(
  * aura. */
 pub(super) fn improved_devotion_aura_after_apply(hk: &super::AuraHook, out: &mut Vec<ProcAction>) {
     if !hk.apply {
-        out.push(super::hook_remove(ProcUnit::Owner, 45073));
+        out.push(super::hook_remove(ProcUnit::Owner, DEVOTION_AURA_DAMAGE_REDUCTION));
     }
 }
+
+const DEVOTION_AURA: [u32; 7] = [465, 10290, 643, 10291, 1032, 10292, 10293];
+const DEVOTION_AURA_DAMAGE_REDUCTION: u32 = 45073;
+
+/** @brief `spell_paladin_improved_devotion_aura::OnPeriodicDummy`: the damage reduction follows Devotion Aura. */
+pub(super) fn improved_devotion_aura_dummy(hk: &super::AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    let has_reduction = world.has_aura(ProcUnit::Owner, DEVOTION_AURA_DAMAGE_REDUCTION);
+    if DEVOTION_AURA.iter().any(|&s| world.has_aura(ProcUnit::Owner, s)) {
+        if !has_reduction {
+            out.push(super::hook_cast(hk, ProcUnit::Owner, ProcUnit::Owner, DEVOTION_AURA_DAMAGE_REDUCTION, true));
+        }
+    } else if has_reduction {
+        out.push(super::hook_remove(ProcUnit::Owner, DEVOTION_AURA_DAMAGE_REDUCTION));
+    }
+}
+

@@ -100,6 +100,7 @@ enum Classes { CLASS_WARRIOR = 1, CLASS_PALADIN = 2, CLASS_HUNTER = 3, CLASS_ROG
 #define SPELLMOD_CHANCE_OF_SUCCESS 18
 #define SPELLMOD_SPELL_BONUS_DAMAGE 24
 #define SPELL_AURA_PROC_TRIGGER_SPELL 42
+#define SPELL_AURA_MOD_MANA_REGEN_INTERRUPT 134
 #define BASE_ATTACK_TIME 2000
 #define INVENTORY_SLOT_BAG_0 255
 #define EQUIPMENT_SLOT_MAINHAND 15
@@ -385,6 +386,16 @@ public:
     SpellModifier* GetSpellModifier() const { return spellMod; }
     std::vector<SpellModifier*> extraMods;
     void AddExtraSpellModifier(SpellModifier* m) { extraMods.push_back(m); }
+    bool isPeriodic = false;
+    int32 periodicTimer = 0;
+    int positive = -1;
+    void SetPeriodicTimer(uint32 ms)
+    {
+        isPeriodic = true;
+        periodicTimer = ms;
+        mod.periodictime = ms;
+    }
+    void SetPositive(bool p) { positive = p; }
 };
 
 struct Spell
@@ -611,6 +622,8 @@ class Player : public Unit
 {
 public:
     void ApplySpellMod(uint32, int, float& v, void* = nullptr) { v += katChanceMod; }
+    /** @brief The Rust server reads regen from the auras every tick; nothing to recompute. */
+    void UpdateManaRegen() {}
     void AddSpellMod(SpellModifier* m, bool apply) { katOut += " spellmod:" + katModText(m) + ":" + std::to_string(apply); }
     Item* GetItemByPos(uint8, uint8 slot) const { return slot == EQUIPMENT_SLOT_OFFHAND ? offhand : mainhand; }
     void ApplySpellMod(uint32, int, uint32& v) { v += katChargesMod; }
@@ -639,6 +652,10 @@ struct AuraScript
     virtual void OnBeforeApply(Aura*, bool) {}
     virtual void OnAfterApply(Aura*, bool) {}
     virtual void OnManaRegenCalculate(Aura*, float&, float&) {}
+    virtual void OnAuraInit(Aura*) {}
+    virtual void OnPeriodicTick(Aura*) {}
+    virtual void OnPeriodicDummy(Aura*) {}
+    virtual void OnPeriodicTickEnd(Aura*) {}
     virtual std::optional<SpellProcEventTriggerCheck> OnCheckProc(Unit const*, Unit*, SpellAuraHolder*, SpellEntry const*, uint32, uint32, WeaponAttackType, bool) { return std::nullopt; }
 };
 

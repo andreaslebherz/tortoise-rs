@@ -87,6 +87,23 @@ impl Case {
                     let proc_charges = x.get(11).map_or(0, |v| v.parse().expect("proc charges"));
                     c.aura_list.push((x[0].chars().next().expect("unit"), a, charges, proc_charges));
                 }
+                // Effect 0 of the hook's own holder, in token order with the other owner auras.
+                "sib" => {
+                    let (t, am) = v.split_once(':').expect("sib");
+                    let a = AuraView {
+                        eff: 0,
+                        spell: c.u("a_id"),
+                        family: 0,
+                        family_flags: 0,
+                        icon: 0,
+                        caster: 0,
+                        aura_type: t.parse().expect("type"),
+                        amount: am.parse().expect("amount"),
+                        misc: 0,
+                        stack: 1,
+                    };
+                    c.aura_list.push(('O', a, 0, 0));
+                }
                 "cd" => {
                     let (who, id) = v.split_once(':').expect("cd");
                     c.cooldowns.insert((who.chars().next().expect("unit"), id.parse().expect("spell")));
@@ -345,6 +362,7 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
             format!("custom:{}:{}:{spell}:{}:{by_spell}", name(*caster), name(*target), bp[0])
         }
         ProcAction::RemoveSpell { spell } => format!("remove:{spell}"),
+        ProcAction::ModifyAuraAmount { spell, eff, amount } => format!("amount:{spell}:{eff}:{amount}"),
         ProcAction::RemoveAuras { unit, spell, caster, mode } => {
             let on = if name(*unit) == 'O' { String::new() } else { format!("{}:", name(*unit)) };
             match caster {
@@ -434,6 +452,8 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     aura_spell.proc_chance = c.u("a_chance");
     aura_spell.effect_base_points[0] = c.s("a_bp0").parse().unwrap_or(0);
     aura_spell.effect_base_dice[0] = c.u("a_dice0");
+    aura_spell.effect_base_points[1] = c.s("a_bp1").parse().unwrap_or(0);
+    aura_spell.effect_base_dice[1] = c.u("a_dice1");
     aura_spell.effect_base_points[2] = c.s("a_bp2").parse().unwrap_or(0);
     aura_spell.school = c.u("a_school");
     aura_spell.effect_misc_value = [c.s("a_misc").parse().unwrap_or(0); 3];
@@ -490,6 +510,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     let mut texts = Vec::new();
     let mut st = *state;
     let regen_text: String;
+    let init_text: String;
     let res = if c.s("hook") == "apply" && spells::is_mod_script(script) {
         let smask = c.keys.get("smask").map(|m| u64::from_str_radix(m, 16).expect("smask"));
         let h = spells::ModHook {
@@ -579,6 +600,48 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
         };
         texts.sort_by_key(|t| if t.starts_with("amount:") { (1, aura_pos(t)) } else { (0, 0) });
         "applied"
+    } else if c.s("hook") == "init" {
+        let mut a = tw_game::aura::Aura {
+            eff,
+            aura_type: c.u("atype"),
+            amount: 0,
+            misc: 0,
+            periodic: c.s("period").parse().expect("period"),
+            positive: c.s("pinit") == "1",
+            spell_mod: None,
+            extra_mods: Vec::new(),
+            tick_timer: 0,
+            is_periodic: false,
+            periodic_tick: 0,
+        };
+        spells::on_aura_init(&aura_spell, &mut a);
+        init_text = format!("init p={}:{}:{} pos={}", u8::from(a.is_periodic), a.tick_timer, a.periodic, u8::from(a.positive));
+        &init_text
+    } else if c.s("hook") == "periodic" {
+        let hk = spells::AuraHook {
+            spell: &aura_spell,
+            eff,
+            apply: true,
+            remove_mode: 0,
+            caster: 0,
+            stack: 1,
+            duration: 0,
+            aura_type: c.u("atype"),
+            amount: c.s("amount").parse().expect("amount"),
+            misc: 0,
+            period: 0,
+            script_state: *state,
+            tick: 0,
+        };
+        let kind = match c.s("pkind") {
+            "tick" => spells::PeriodicHook::Tick,
+            "dummy" => spells::PeriodicHook::Dummy,
+            _ => spells::PeriodicHook::TickEnd,
+        };
+        let mut out = Vec::new();
+        spells::on_periodic(kind, &hk, c, &mut out);
+        texts = out.iter().filter_map(|a| action(a, c)).collect();
+        "ticked"
     } else if c.s("hook") == "check" {
         let q = ProcQuery {
             aura_spell: &aura_spell,

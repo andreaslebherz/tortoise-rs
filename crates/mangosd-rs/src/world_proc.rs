@@ -1103,6 +1103,16 @@ impl World {
                 });
                 self.sync_side_auras(owner);
             }
+            // Regen is worked out from the auras every tick, so the new amount needs no reapply.
+            ProcAction::ModifyAuraAmount { spell, eff, amount } => {
+                if let Some(a) = self
+                    .side_auras_mut(owner)
+                    .and_then(|ua| ua.holders.iter_mut().find(|h| h.spell == spell))
+                    .and_then(|h| h.auras[eff].as_mut())
+                {
+                    a.amount = amount;
+                }
+            }
             // The original caster (threat, credit) is not modelled yet: the cast goes out as the caster's own.
             ProcAction::CastAs { caster, target, spell, .. } => self.proc_cast(unit(caster), unit(target), spell, None, 0),
             ProcAction::Energize { spell, amount, power } => {

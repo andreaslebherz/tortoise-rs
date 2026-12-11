@@ -5,7 +5,7 @@
 
 use tw_common::rng::MtRand;
 
-use super::{ModEdit, ModHook, ProcWorld, cast, custom, float_to_int32, ms_diff};
+use super::{AuraHook, ModEdit, ModHook, ProcWorld, cast, custom, float_to_int32, ms_diff};
 use crate::aura::SpellMod;
 use crate::defines::class_flag::{CF_MAGE_ARCANE_MISSILES, CF_MAGE_D_A_MAGIC};
 use crate::defines::spellmod::SPELLMOD_DAMAGE;
@@ -379,5 +379,50 @@ pub fn magic_attunement_after_apply(h: &ModHook, out: &mut Vec<ModEdit>) {
         return;
     }
     out.push(ModEdit::SetMask(1u64 << CF_MAGE_D_A_MAGIC));
+}
+
+/** @brief `IsArcaneMeditationSpell`. */
+pub(super) fn is_arcane_meditation(spell: u32) -> bool {
+    matches!(spell, 18462..=18464)
+}
+
+/** @brief `UpdateArcaneMeditationManaRegen`: the talent's regen-while-casting percent (effect 0) triples while
+ * mana is below the threshold of effect 1. */
+fn update_arcane_meditation(hk: &AuraHook, world: &dyn ProcWorld, force_base: bool, out: &mut Vec<ProcAction>) {
+    use crate::defines::aura::SPELL_AURA_MOD_MANA_REGEN_INTERRUPT;
+    use crate::defines::powers::POWER_MANA;
+    if !is_arcane_meditation(hk.spell.id) || !world.owner_is_player() {
+        return;
+    }
+    let Some(regen) = world.unit_auras(ProcUnit::Owner).into_iter().find(|a| a.spell == hk.spell.id && a.eff == 0) else { return };
+    if regen.aura_type != SPELL_AURA_MOD_MANA_REGEN_INTERRUPT {
+        return;
+    }
+    let base_pct = hk.spell.simple_value(0);
+    let threshold_pct = hk.spell.simple_value(1);
+    let max_mana = world.owner_max_power(POWER_MANA);
+    let below = !force_base
+        && max_mana != 0
+        && u64::from(world.owner_power(POWER_MANA)) * 100 < u64::from(max_mana).wrapping_mul(threshold_pct as i64 as u64);
+    let pct = if below { base_pct.wrapping_mul(3) } else { base_pct };
+    if regen.amount != pct {
+        out.push(ProcAction::ModifyAuraAmount { spell: hk.spell.id, eff: 0, amount: pct });
+    }
+}
+
+/** @brief `spell_mage_arcane_meditation::OnAfterApply`. */
+pub(super) fn arcane_meditation_after_apply(hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    if hk.apply {
+        update_arcane_meditation(hk, world, false, out);
+    } else if hk.eff == 1 {
+        update_arcane_meditation(hk, world, true, out);
+    }
+}
+
+/** @brief `spell_mage_arcane_meditation::OnPeriodicDummy`. */
+pub(super) fn arcane_meditation_dummy(hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    if hk.eff == 1 {
+        update_arcane_meditation(hk, world, false, out);
+    }
 }
 

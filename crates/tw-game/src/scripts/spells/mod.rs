@@ -376,9 +376,39 @@ pub enum PeriodicHook {
     TickEnd,
 }
 
-/** @brief The periodic hooks of the scripts that have them (filled per class like the proc hooks). */
+/** @brief The periodic hooks of the scripts that have them. */
 pub fn on_periodic(kind: PeriodicHook, hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
-    let _ = (kind, hk, world, out);
+    match (kind, hk.spell.script_name.as_str()) {
+        (PeriodicHook::Dummy, "spell_paladin_improved_devotion_aura") => paladin::improved_devotion_aura_dummy(hk, world, out),
+        (PeriodicHook::Dummy, "spell_shaman_calming_river") => shaman::calming_river_dummy(hk, world, out),
+        (PeriodicHook::Dummy, "spell_mage_arcane_meditation") => mage::arcane_meditation_dummy(hk, world, out),
+        _ => {}
+    }
+}
+
+/** @brief `AuraScript::OnAuraInit`: what a script sets on a new aura before it is applied (periodic timers of
+ * dummy auras, the positive flag). */
+pub fn on_aura_init(spell: &SpellEntry, a: &mut crate::aura::Aura) {
+    let set_periodic = |a: &mut crate::aura::Aura, ms: i32| {
+        a.is_periodic = true;
+        a.tick_timer = ms;
+        a.periodic = ms;
+    };
+    match spell.script_name.as_str() {
+        "spell_hunter_alone_against_the_world" if a.eff == 1 && a.periodic != 0 => {
+            let ms = a.periodic;
+            set_periodic(a, ms);
+        }
+        "spell_mage_arcane_meditation" if a.eff == 1 && mage::is_arcane_meditation(spell.id) => set_periodic(a, 1000),
+        "spell_paladin_improved_devotion_aura" => set_periodic(a, 1000),
+        "spell_shaman_calming_river" => set_periodic(a, 5000),
+        "spell_mage_amplify_dampen_magic_aura" => match spell.id {
+            8450 | 8455 => a.positive = false,
+            8451 | 10169 => a.positive = true,
+            _ => {}
+        },
+        _ => {}
+    }
 }
 
 /** @brief `AuraScript::OnBeforeApply` and `OnAfterApply`. Both run here because their intents are applied
@@ -392,6 +422,7 @@ pub fn on_after_apply(hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAc
         "spell_item_whispers_of_aln" => item::whispers_of_aln_after_apply(hk, world, out),
         "spell_discombobulate" => item::discombobulate_after_apply(hk, out),
         "spell_mage_icicles" => mage::icicles_after_apply(hk, out),
+        "spell_mage_arcane_meditation" => mage::arcane_meditation_after_apply(hk, world, out),
         "spell_paladin_improved_devotion_aura" => paladin::improved_devotion_aura_after_apply(hk, out),
         "spell_shaman_elemental_weapons" => shaman::elemental_weapons_after_apply(hk, out),
         "spell_shadowmeld" => special::shadowmeld_after_apply(hk, world, out),

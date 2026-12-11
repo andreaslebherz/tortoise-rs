@@ -25,6 +25,8 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8e aura apply hooks, part 1 (14 hooks) | same harness, new `hook=apply` mode with remove modes | 10000 / 10000, 16 of 16 mutations caught |
 | S8e spell-mod hooks (Arcane Rupture, Magic Attunement, Flurry) | same harness, spell modifiers on the stubs | 10000 / 10000, 10 of 11 mutations caught |
 | S8e stat hooks (Improved Water Shield regen, Ghost Wolf talent, Spirit Armor) | same harness, new `regen` hook kind | 10000 / 10000, 8 of 8 mutations caught |
+| S8f periodic framework (`Aura::Update` timers, one tick loop for players and creatures, trigger spells) | live, Renew and Shadow Word: Pain on port 8192 | 4 ticks each, as before |
+| S8f periodic scripts, part 1 (Arcane Meditation, Improved Devotion Aura, Calming River, 4 `OnAuraInit`) | same harness, new `init` and `periodic` hook kinds | 10000 / 10000, 8 of 8 mutations caught |
 
 Findings worth telling:
 
@@ -87,6 +89,13 @@ Findings worth telling:
   the speed hook should go showed a real gap instead: buffs a player cast on themselves (Ghost Wolf, Aspect of the
   Cheetah) never told the client its new speed. Now the world compares the speed it last sent with the current
   one every tick and sends a new one when they differ.
+- **Two tick loops become one.** Players and creatures each had their own "count down, tick, expire" loop, each
+  knowing only some aura types. The port now runs C++'s `Aura::Update` once, for every unit: the timer, the rule
+  that drops missed ticks when the server stalls for more than a period, and the catch-up that pays an expired
+  channel its remaining ticks. Trigger-spell auras and scripted dummy ticks came for free.
+- **A hook that never fires.** Calming River sets a 5 s timer and casts a mana helper on each dummy tick. Its auras
+  are spell modifiers, not dummies, and C++ only calls the dummy hook for dummy auras: the talent never did
+  anything. The port does the same nothing, on purpose, and says so.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 
