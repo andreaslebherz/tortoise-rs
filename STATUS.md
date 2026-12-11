@@ -198,7 +198,12 @@ target cleared, chase restored). Root stops the chase but not the swing. Area sp
 attackable creature (`SPELL_TARGETS_AOE_DAMAGE`), not only hostile ones: Psychic Scream on a neutral mob hit nothing
 before. Probe: Psychic Scream 10890, flag on, 4 flee runs, flag off after 8 s, chase again. Not yet: confuse
 movement, low-health fleeing, CallForHelp while fleeing, players feared (needs creature casts), player reputation in
-the friendly check. NEXT: equipment swaps recompute stats (item bonuses only at login now), cast pushback.
+the friendly check. Equipment swaps: item moves are not ported at all (M6), so no M5 stat gap there.
+Cast pushback (`pushback_on_damage` in `world_channel.rs`, from creature melee hits): `Spell::Delayed` (abort-on-damage
+interrupt, 1000/800/600/400/200 ms, capped at the cast time, SMSG_SPELL_DELAYED), `DelayedChannel` (timer and the
+target auras' duration with skipped time, so fewer ticks, MSG_CHANNEL_UPDATE), channel break on damage flags, the
+resist roll (SPELLMOD_NOT_LOSE_CASTING_TIME, SPELL_AURA_RESIST_PUSHBACK). Probe: Greater Heal 2 delays (+1.8 s),
+Mind Flay 3000 -> 1600 ms and 2 ticks. Only creature melee deals damage to players yet, so that is the only caller.
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

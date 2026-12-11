@@ -35,6 +35,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | Live check of the periodic and apply scripts (Arcane Meditation, Arcane Power, Improved Devotion, Frenzied Regeneration, Resurgence) | probe on port 8192, level 60 characters of each class | all five work, after three fixes L1 could not see |
 | Channels (Mind Flay bar, cancel on move, jump, new cast, Escape) | probe on port 8192 | bar, 3 ticks, cancel stops ticks |
 | Creature fear and root (FearMovementGenerator, random navmesh points) | probe on port 8192, Psychic Scream | mob flees 8 s, then fights again |
+| Cast and channel pushback | probe on port 8192, Greater Heal and Mind Flay under melee | delays 1000 + 800 ms; channel 3000 -> 1600 ms, 2 ticks |
 
 Findings worth telling:
 

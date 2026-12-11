@@ -111,6 +111,8 @@ items cannot be moved, equipped or deleted yet.
 | C20 | Kill a mob, right-click the corpse | Loot window opens. If not: note the time; the server pane shows a `loot request` line for it |
 | C21 | Psychic Scream (or a warlock's Fear) on a mob next to you, also a neutral (yellow) one | Mob runs away for the full duration, first straight away from you, then in short random runs; it does not hit you meanwhile; afterwards it comes back and fights (new 2026-12-11) |
 | C22 | Arcane Explosion or Psychic Scream among neutral (yellow) mobs | They are hit too (area spells used to skip non-hostile mobs) |
+| C23 | Let a mob hit you while casting Greater Heal (or Frostbolt, Shadow Bolt) | Cast bar jumps back a bit per hit (1 s, then 0.8, 0.6 ... down to 0.2 s), cast still finishes (new 2026-12-11) |
+| C24 | Let a mob hit you while channelling Mind Flay (or Arcane Missiles, Drain Life) | Channel bar shortens per hit and you get fewer ticks |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
 procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in

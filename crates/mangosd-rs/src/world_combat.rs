@@ -1056,6 +1056,9 @@ impl World {
                 self.evade(index);
                 changed_creatures.insert(index);
             }
+            if r.damage != 0 && health > 0 {
+                self.pushback_on_damage(account, attacker.guid);
+            }
             let packet = Packet::new(op::SMSG_ATTACKERSTATEUPDATE, melee::attacker_state_update(attacker.guid, victim.guid, &r));
             self.send_to_viewers(attacker.guid, &packet);
         }

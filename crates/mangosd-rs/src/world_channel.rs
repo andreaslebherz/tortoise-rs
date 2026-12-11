@@ -18,6 +18,16 @@ const AURA_INTERRUPT_FLAG_MOVE: u32 = 0x08;
 const CHANNEL_FLAG_TURNING: u32 = 0x10;
 /** @brief `SPELL_ATTR_EX3_HIDE_CHANNEL_BAR`. */
 const SPELL_ATTR_EX3_HIDE_CHANNEL_BAR: u32 = 0x2000;
+/** @brief `SPELL_INTERRUPT_FLAG_DAMAGE`: the cast loses time on damage. */
+const SPELL_INTERRUPT_FLAG_DAMAGE: u32 = 0x02;
+/** @brief `SPELL_INTERRUPT_FLAG_ABORT_ON_DMG`. */
+const SPELL_INTERRUPT_FLAG_ABORT_ON_DMG: u32 = 0x10;
+/** @brief `CHANNEL_FLAG_DAMAGE`. */
+const CHANNEL_FLAG_DAMAGE: u32 = 0x0002;
+/** @brief `CHANNEL_FLAG_DAMAGE2`. */
+const CHANNEL_FLAG_DAMAGE2: u32 = 0x0080;
+/** @brief `CHANNEL_FLAG_DELAY`. */
+const CHANNEL_FLAG_DELAY: u32 = 0x4000;
 /** @brief `MOVEFLAG_JUMPING`. */
 const MOVEFLAG_JUMPING: u32 = 0x2000;
 /** @brief `SPELL_INTERRUPT_FLAG_MOVEMENT`. */
@@ -37,6 +47,8 @@ pub struct Channel {
     pub start: [f32; 4],
     /** @brief Units the spell hit (`m_UniqueTargetInfo` without misses). */
     pub targets: Vec<u64>,
+    /** @brief `m_delayAtDamageCount`. */
+    pub delay_count: u8,
 }
 
 /** @brief MSG_CHANNEL_UPDATE with the remaining time. */
@@ -64,7 +76,7 @@ impl World {
         p.fields.set(UNIT_FIELD_CHANNEL_OBJECT, object as u32);
         p.fields.set(UNIT_FIELD_CHANNEL_OBJECT + 1, (object >> 32) as u32);
         p.fields.set(UNIT_CHANNEL_SPELL, s.id);
-        p.casting.channel = Some(Channel { spell: s.id, timer: duration.min(i32::MAX as u32) as i32, start: p.movement.pos, targets });
+        p.casting.channel = Some(Channel { spell: s.id, timer: duration.min(i32::MAX as u32) as i32, start: p.movement.pos, targets, delay_count: 0 });
         p.casting.channel_reset = None;
         let mut b = s.id.to_le_bytes().to_vec();
         b.extend_from_slice(&duration.to_le_bytes());
@@ -185,10 +197,114 @@ impl World {
         self.send_to_viewers(guid, &super::cast::interrupted(guid, ch.spell));
     }
 
+    /**
+     * @brief The pushback part of `Unit::DealDamage` for a player hit by `attacker` (not a DoT): a preparing cast is
+     * aborted or delayed (`Spell::Delayed`), a channel shortened (`DelayedChannel`) or broken.
+     */
+    pub(super) fn pushback_on_damage(&mut self, account: u32, attacker: u64) {
+        let Some(p) = self.player(account) else { return };
+        let guid = p.guid;
+        if let Some(c) = p.casting.current.clone()
+            && let Some(s) = self.game.spells.get(c.spell).cloned()
+        {
+            if s.interrupt_flags & SPELL_INTERRUPT_FLAG_ABORT_ON_DMG != 0 {
+                let out = self.cancel_cast(account);
+                if let Some(session) = self.sessions.get_mut(&account) {
+                    session.outbox.extend(out);
+                }
+            } else if s.interrupt_flags & SPELL_INTERRUPT_FLAG_DAMAGE != 0 && !self.pushback_resisted(account, &s) {
+                let p = self.player_mut(account).expect("player");
+                let cur = p.casting.current.as_mut().expect("cast");
+                let mut delay = next_delay(&mut cur.delay_count);
+                if cur.timer + delay > cur.cast_time {
+                    delay = cur.cast_time - cur.timer;
+                    cur.timer = cur.cast_time;
+                } else {
+                    cur.timer += delay;
+                }
+                let mut b = guid.to_le_bytes().to_vec();
+                b.extend_from_slice(&(delay as u32).to_le_bytes());
+                if let Some(session) = self.sessions.get_mut(&account) {
+                    session.outbox.push(Packet::new(op::SMSG_SPELL_DELAYED, b));
+                }
+            }
+        }
+        let Some(ch) = self.player(account).and_then(|p| p.casting.channel.clone()) else { return };
+        let Some(s) = self.game.spells.get(ch.spell).cloned() else { return };
+        if s.channel_interrupt_flags & CHANNEL_FLAG_DELAY != 0 {
+            // Own damage does not shorten a channel.
+            if attacker != guid {
+                self.delayed_channel(account, &s);
+            }
+        } else if s.channel_interrupt_flags & (CHANNEL_FLAG_DAMAGE | CHANNEL_FLAG_DAMAGE2) != 0 {
+            self.cancel_channel(account);
+        }
+    }
+
+    /** @brief `Spell::DelayedChannel`: the channel and its auras on the hit targets lose time. */
+    fn delayed_channel(&mut self, account: u32, s: &tw_game::spell::SpellEntry) {
+        if self.pushback_resisted(account, s) {
+            return;
+        }
+        let p = self.player_mut(account).expect("player");
+        let guid = p.guid;
+        let Some(ch) = p.casting.channel.as_mut() else { return };
+        let mut delay = next_delay(&mut ch.delay_count);
+        if ch.timer < delay {
+            delay = ch.timer;
+            ch.timer = 0;
+        } else {
+            ch.timer -= delay;
+        }
+        let (timer, targets) = (ch.timer, ch.targets.clone());
+        for t in targets {
+            let Some(side) = self.side_of(t) else { continue };
+            self.with_auras(side, |ua, _| ua.delay_holder(s.id, delay, guid));
+            self.sync_side_auras(side);
+        }
+        // SendChannelUpdate: 0 goes the normal-end way when the update loop sees the empty timer.
+        if timer != 0
+            && let Some(session) = self.sessions.get_mut(&account)
+        {
+            session.outbox.push(channel_update(timer as u32));
+        }
+    }
+
+    /** @brief The resist roll of pushback: SPELLMOD_NOT_LOSE_CASTING_TIME on 100, plus SPELL_AURA_RESIST_PUSHBACK. */
+    fn pushback_resisted(&mut self, account: u32, s: &tw_game::spell::SpellEntry) -> bool {
+        let game = &self.game;
+        let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return true };
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let mut resist = 100;
+        p.auras.apply_spell_mod_i32(&ad, s, tw_game::defines::spellmod::SPELLMOD_NOT_LOSE_CASTING_TIME, &mut resist);
+        let aura: i32 = p
+            .auras
+            .holders
+            .iter()
+            .flat_map(|h| h.auras.iter().flatten())
+            .filter(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_RESIST_PUSHBACK)
+            .map(|a| a.amount)
+            .sum();
+        resist += aura - 100;
+        // roll_chance_i: chance > irand(0, 99).
+        resist > self.rng.irand(0, 99)
+    }
+
     /** @brief CMSG_CANCEL_CHANNELLING: the player stops the channel. */
     pub(super) fn cancel_channelling_handler(&mut self, account: u32) -> Vec<Packet> {
         self.cancel_channel(account);
         Vec::new()
+    }
+}
+
+/** @brief `GetNextDelayAtDamageMsTime`: 1000, 800, ... 200 ms. */
+fn next_delay(count: &mut u8) -> i32 {
+    if *count < 5 {
+        let d = 1000 - i32::from(*count) * 200;
+        *count += 1;
+        d
+    } else {
+        200
     }
 }
 

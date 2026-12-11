@@ -337,7 +337,7 @@ fn cast_script(
                     | op::SMSG_SPELL_FAILURE | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_UPDATE_AURA_DURATION
                     | op::SMSG_PERIODICAURALOG | op::SMSG_SPELLHEALLOG | op::SMSG_SPELLENERGIZELOG | op::SMSG_ATTACKSTART
                     | op::SMSG_MONSTER_MOVE | op::SMSG_COMPRESSED_MOVES | op::SMSG_FORCE_RUN_SPEED_CHANGE
-                    | op::SMSG_FORCE_SWIM_SPEED_CHANGE | op::MSG_CHANNEL_START | op::MSG_CHANNEL_UPDATE => {
+                    | op::SMSG_FORCE_SWIM_SPEED_CHANGE | op::MSG_CHANNEL_START | op::MSG_CHANNEL_UPDATE | op::SMSG_SPELL_DELAYED => {
                         let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
                         println!("{t:6} ms {} {hex}", tw_proto::opcodes::name(p.opcode));
                     }

@@ -89,6 +89,8 @@ pub struct Holder {
     pub serial: u64,
     /** @brief State an aura script keeps between procs (Book of Prayer: the last heal's first rank). */
     pub script_state: u64,
+    /** @brief `m_skippedTime`: duration lost to channel pushback (fewer catch-up ticks). */
+    pub skipped: i32,
 }
 
 impl Holder {
@@ -444,6 +446,7 @@ impl UnitAuras {
             auras: [None, None, None],
             serial: self.serial(),
             script_state: 0,
+            skipped: 0,
         }
     }
 
@@ -1004,8 +1007,9 @@ impl UnitAuras {
                 }
                 a.tick_timer = if a.tick_timer < -a.periodic { 0 } else { a.tick_timer + a.periodic };
                 let needed = if h.duration == 0 && !h.permanent && channeled {
-                    // GetRemainingTicks over GetAuraMaxTicks (max duration / period, no skipped time).
-                    let max_ticks = if h.max_duration > 0 && a.periodic > 0 { (h.max_duration / a.periodic) as u32 } else { 0 };
+                    // GetRemainingTicks over GetAuraMaxTicks (max duration less the pushback, over the period).
+                    let max = h.max_duration - h.skipped;
+                    let max_ticks = if max > 0 && a.periodic > 0 { (max / a.periodic) as u32 } else { 0 };
                     max_ticks.saturating_sub(a.periodic_tick)
                 } else {
                     1
@@ -1186,6 +1190,30 @@ impl UnitAuras {
             }
         }
         absorbed
+    }
+
+    /** @brief `DelaySpellAuraHolder`: channel pushback shortens the caster's holders of the spell; a player
+     * target gets the new duration (`UpdateAuraDuration`). */
+    pub fn delay_holder(&mut self, spell: u32, delay: i32, caster: u64) {
+        let is_player = self.is_player;
+        let mut out = Vec::new();
+        for h in self.holders.iter_mut().filter(|h| h.spell == spell && h.caster == caster) {
+            if h.duration < delay {
+                h.skipped += h.duration;
+                h.duration = 0;
+            } else {
+                if delay > 0 {
+                    h.skipped += delay;
+                }
+                h.duration -= delay;
+            }
+            if usize::from(h.slot) < MAX_AURAS && !h.passive && is_player {
+                let mut b = vec![h.slot];
+                b.extend_from_slice(&(h.duration as u32).to_le_bytes());
+                out.push((0x137, b));
+            }
+        }
+        self.packets.extend(out);
     }
 
     /** @brief `RemoveAurasByCasterSpell`. */

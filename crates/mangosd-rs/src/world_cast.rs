@@ -45,6 +45,10 @@ pub struct Cast {
     pub start: [f32; 3],
     /** @brief Tells casts apart (C++ compares `Spell*`); never 0. */
     pub serial: u64,
+    /** @brief `m_casttime`: the full cast time, the cap of pushback. */
+    pub cast_time: i32,
+    /** @brief `m_delayAtDamageCount`. */
+    pub delay_count: u8,
 }
 
 /** @brief Cast state of a player. */
@@ -184,7 +188,7 @@ impl World {
             let guid = p.guid;
             let start = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
             let start_packet = Packet::new(op::SMSG_SPELL_START, cast::spell_start(guid, spell, CAST_FLAG_UNKNOWN2, 0, &targets));
-            p.casting.melee = Some(Cast { spell, targets, timer: 0, power_cost: cost, start, serial: serial_now });
+            p.casting.melee = Some(Cast { spell, targets, timer: 0, power_cost: cost, start, serial: serial_now, cast_time: 0, delay_count: 0 });
             self.send_to_viewers(guid, &start_packet);
             return Vec::new();
         }
@@ -212,7 +216,16 @@ impl World {
             op::SMSG_SPELL_START,
             cast::spell_start(guid, spell, CAST_FLAG_UNKNOWN2, cast_time, &targets),
         );
-        p.casting.current = Some(Cast { spell, targets, timer: cast_time as i32, power_cost: cost, start, serial: serial_now });
+        p.casting.current = Some(Cast {
+            spell,
+            targets,
+            timer: cast_time as i32,
+            power_cost: cost,
+            start,
+            serial: serial_now,
+            cast_time: cast_time as i32,
+            delay_count: 0,
+        });
         self.send_to_viewers(guid, &start_packet);
         Vec::new()
     }
@@ -448,7 +461,7 @@ impl World {
     }
 
     /** @brief `Spell::cancel` of a preparing cast: interrupt packets, global cooldown lifted. */
-    fn cancel_cast(&mut self, account: u32) -> Vec<Packet> {
+    pub(super) fn cancel_cast(&mut self, account: u32) -> Vec<Packet> {
         let Some(p) = self.player_mut(account) else { return Vec::new() };
         let Some(c) = p.casting.current.take() else { return Vec::new() };
         let guid = p.guid;
