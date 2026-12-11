@@ -39,7 +39,7 @@ impl World {
                 }
                 (ProcSide::Player(account), SPELL_AURA_MOD_POWER_REGEN) => self.player_power_regen_tick(account, t),
                 (ProcSide::Player(account), SPELL_AURA_PERIODIC_MANA_LEECH) => self.player_power_leech(account, t),
-                (ProcSide::Creature(i), SPELL_AURA_PERIODIC_DAMAGE) => self.periodic_damage(i, t.caster, t.spell, t.eff, t.amount, now),
+                (ProcSide::Creature(i), SPELL_AURA_PERIODIC_DAMAGE) => self.periodic_damage(i, t, now),
                 (_, SPELL_AURA_PERIODIC_TRIGGER_SPELL | SPELL_AURA_PERIODIC_TRIGGER_SPELL2) => self.periodic_trigger(side, t),
                 (_, SPELL_AURA_DUMMY) => self.periodic_hook(side, t, PeriodicHook::Dummy),
                 // MOD_REGEN only plays the eating emote; the health comes from the regen tick.
@@ -57,19 +57,17 @@ impl World {
         }
     }
 
-    /** @brief A periodic script hook of the tick's aura; its intents are applied at once. */
-    fn periodic_hook(&mut self, side: ProcSide, t: &PeriodicTick, kind: PeriodicHook) {
-        let Some(spell) = self.game.spells.get(t.spell) else { return };
+    /** @brief The script hook view of the tick's aura (None: no script or the holder is gone). */
+    pub(super) fn tick_hook(&self, side: ProcSide, t: &PeriodicTick) -> Option<TickHook> {
+        let spell = self.game.spells.get(t.spell)?;
         if spell.script_name.is_empty() {
-            return;
+            return None;
         }
-        let Some(h) = self.side_auras(side).and_then(|ua| ua.holders.iter().find(|h| h.serial == t.serial)) else { return };
-        let Some(a) = h.auras[t.eff].as_ref() else { return };
-        let hk = spells::AuraHook {
-            spell,
+        let h = self.side_auras(side)?.holders.iter().find(|h| h.serial == t.serial)?;
+        let a = h.auras[t.eff].as_ref()?;
+        Some(TickHook {
+            spell: spell.clone(),
             eff: t.eff,
-            apply: true,
-            remove_mode: 0,
             caster: h.caster,
             stack: h.stack,
             duration: h.duration,
@@ -79,7 +77,13 @@ impl World {
             period: a.periodic,
             script_state: h.script_state,
             tick: a.periodic_tick,
-        };
+        })
+    }
+
+    /** @brief A periodic script hook of the tick's aura; its intents are applied at once. */
+    fn periodic_hook(&mut self, side: ProcSide, t: &PeriodicTick, kind: PeriodicHook) {
+        let Some(h) = self.tick_hook(side, t) else { return };
+        let hk = h.hook();
         let mut actions = Vec::new();
         spells::on_periodic(kind, &hk, &WorldView { w: self, owner: side, other: None }, &mut actions);
         for x in &actions {
@@ -143,26 +147,8 @@ impl World {
             return;
         }
         let mut amount = t.amount.max(0) as f32;
-        if !s.script_name.is_empty()
-            && let Some(h) = self.side_auras(ProcSide::Player(account)).and_then(|ua| ua.holders.iter().find(|h| h.serial == t.serial))
-            && let Some(a) = h.auras[t.eff].as_ref()
-        {
-            let hk = spells::AuraHook {
-                spell: &s,
-                eff: t.eff,
-                apply: true,
-                remove_mode: 0,
-                caster: h.caster,
-                stack: h.stack,
-                duration: h.duration,
-                aura_type: a.aura_type,
-                amount: a.amount,
-                misc: a.misc,
-                period: a.periodic,
-                script_state: h.script_state,
-                tick: a.periodic_tick,
-            };
-            spells::on_periodic_calculate_amount(&hk, &WorldView { w: self, owner: ProcSide::Player(account), other: None }, &mut amount);
+        if let Some(h) = self.tick_hook(ProcSide::Player(account), t) {
+            spells::on_periodic_calculate_amount(&h.hook(), &WorldView { w: self, owner: ProcSide::Player(account), other: None }, &mut amount);
         }
         // dither(): floor(v + frand(0, 1)).
         let pdamage = (amount.max(0.0) + self.rng.frand(0.0, 1.0)).floor() as u32;
@@ -244,5 +230,41 @@ impl World {
             caster = ProcUnit::Unit(t.caster);
         }
         self.apply_proc_action(side, None, &ProcAction::Cast { caster, target: ProcUnit::Owner, spell: trigger, by_spell: t.spell, cast_item: 0 });
+    }
+}
+
+/** @brief An owned copy of what a periodic hook reads, so the world can be borrowed again around the hook. */
+pub(super) struct TickHook {
+    spell: tw_game::spell::SpellEntry,
+    eff: usize,
+    caster: u64,
+    stack: u32,
+    duration: i32,
+    aura_type: u32,
+    amount: i32,
+    misc: i32,
+    period: i32,
+    script_state: u64,
+    tick: u32,
+}
+
+impl TickHook {
+    /** @brief The hook argument. */
+    pub(super) fn hook(&self) -> spells::AuraHook<'_> {
+        spells::AuraHook {
+            spell: &self.spell,
+            eff: self.eff,
+            apply: true,
+            remove_mode: 0,
+            caster: self.caster,
+            stack: self.stack,
+            duration: self.duration,
+            aura_type: self.aura_type,
+            amount: self.amount,
+            misc: self.misc,
+            period: self.period,
+            script_state: self.script_state,
+            tick: self.tick,
+        }
     }
 }

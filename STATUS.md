@@ -137,7 +137,15 @@ type check, caster alive, `OnPeriodicCalculateAmount`, `dither`, drain capped at
 `EffectMultipleValue` + SPELLMOD_MULTIPLE_VALUE for a self-caster, log with the multiplier), Arcane Power's drain
 = 1 % max mana per s and its `OnPeriodicTickEnd` kill below 10 % mana (new intent `Kill`, players only). Not yet:
 Alone Against the World dummy (needs pet + applied-state), leech threat, AURA_INTERRUPT_FLAG_DAMAGE removal on
-leech ticks, creature power, SPELLMOD_ACTIVATION_TIME on periods (`CalculatePeriodic`). `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+leech ticks, creature power, SPELLMOD_ACTIVATION_TIME on periods (`CalculatePeriodic`). Periodic damage hooks
+(part 3, L1 10000/10000, 5 of 6 mutations caught; hook kinds `pdamage`, `afterdeal`, `chain=` rank key, harness
+now clears its chain map per case): creature DoT tick runs `OnPeriodicCalculateAmount` (dithered), Starshards'
+growth, `OnPeriodicDamageCalculateAmount` (dithered), then the damage taken/resist/log as before, and
+`OnPeriodicDamageAfterDeal`; ported Drain Soul's Soul Siphon (+2/4/6 % per caster affliction, max 4; holders seen as
+(spell, caster) pairs) and Curse of Doom's Doomguard on a killing tick (1 in 10). `TickHook` = owned hook snapshot.
+Survivor: Curse of Doom's alive check (behind the 1-in-10 roll). Not yet: Volley, Consecration, Thundercall
+(persistent areas), Hellfire (damage on players), Drain Life (leech), Preservation (heal bonus), Ignite threat
+split, Gnomish Death Ray, Dark Harvest. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:

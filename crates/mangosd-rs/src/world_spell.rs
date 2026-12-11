@@ -582,8 +582,13 @@ impl World {
         }
     }
 
-    /** @brief One periodic damage tick on a creature from a player's aura. */
-    pub(super) fn periodic_damage(&mut self, index: usize, caster: u64, spell: u32, eff: usize, amount: i32, now: i64) {
+    /**
+     * @brief One periodic damage tick on a creature from a player's aura, in the `Aura::PeriodicTick` order:
+     * amount, `OnPeriodicCalculateAmount`, Starshards' growth, `OnPeriodicDamageCalculateAmount`, damage taken,
+     * resist, log, deal, `OnPeriodicDamageAfterDeal`.
+     */
+    pub(super) fn periodic_damage(&mut self, index: usize, t: &tw_game::aura::PeriodicTick, now: i64) {
+        let (caster, spell, eff, amount) = (t.caster, t.spell, t.eff, t.amount);
         let Some(s) = self.game.spells.get(spell).cloned() else { return };
         if self.creatures.unit(index).is_none_or(|c| c.died_at.is_some()) {
             return;
@@ -597,8 +602,29 @@ impl World {
         if v.immune_school_mask & mask != 0 {
             return;
         }
+        let side = super::proc::ProcSide::Creature(index);
+        let hook = self.tick_hook(side, t);
+        let mut pdamage = amount.max(0) as u32;
+        if let Some(h) = &hook {
+            let mut f = pdamage as f32;
+            let view = super::proc::WorldView { w: self, owner: side, other: None };
+            tw_game::scripts::spells::on_periodic_calculate_amount(&h.hook(), &view, &mut f);
+            pdamage = (f.max(0.0) + self.rng.frand(0.0, 1.0)).floor() as u32;
+        }
+        if s.fits_family(tw_game::defines::family::SPELLFAMILY_PRIEST, 1u64 << tw_game::defines::class_flag::CF_PRIEST_STARSHARDS) {
+            // (-1 + (ticks - 1) / 2) in int, then double.
+            let step = -1 + (t.tick as i32 - 1) / 2;
+            let d = (f64::from(step) * (f64::from(s.simple_value(0)) / 3.0)).max(0.0);
+            pdamage = (pdamage as f32 + d as f32 + self.rng.frand(0.0, 1.0)).floor() as u32;
+        }
+        if let Some(h) = &hook {
+            let mut f = pdamage as f32;
+            let view = super::proc::WorldView { w: self, owner: side, other: None };
+            tw_game::scripts::spells::on_periodic_damage_calculate_amount(&h.hook(), &view, &self.game.maps, &mut f);
+            pdamage = (f.max(0.0) + self.rng.frand(0.0, 1.0)).floor() as u32;
+        }
         let timing = Self::spell_timing(&self.game, &s);
-        let mut d = sd::bonus_taken(None, &v, &s, timing, eff, amount.max(0) as u32, false, true);
+        let mut d = sd::bonus_taken(None, &v, &s, timing, eff, pdamage, false, true);
         let mut resist = 0i32;
         if d > 0 {
             let can_resist = mask & 1 == 0 && !s.is_binary && s.attributes_ex4 & tw_game::defines::attr_ex4::SPELL_ATTR_EX4_IGNORE_RESISTANCES == 0;
@@ -627,6 +653,18 @@ impl World {
             self.creature_died(index, account, now);
         } else {
             self.spell_aggro(index, caster, now);
+        }
+        if let Some(h) = &hook {
+            let mut actions = Vec::new();
+            {
+                let mut rng = std::mem::replace(&mut self.rng, tw_common::rng::MtRand::from_seed(0));
+                let view = super::proc::WorldView { w: self, owner: side, other: None };
+                tw_game::scripts::spells::on_periodic_damage_after_deal(&h.hook(), &view, &mut rng, &mut actions);
+                self.rng = rng;
+            }
+            for x in &actions {
+                self.apply_proc_action(side, None, x);
+            }
         }
     }
 

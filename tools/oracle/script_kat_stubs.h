@@ -349,6 +349,7 @@ public:
     }
     SpellEntry const* GetSpellProto() const { return &proto; }
     uint32 GetId() const { return proto.Id; }
+    ObjectGuid GetCasterGuid() const { return caster; }
     bool ModStackAmount(int32 num)
     {
         int32 s = std::min<int32>(int32(stack) + num, 5);
@@ -655,6 +656,8 @@ struct AuraScript
     virtual void OnManaRegenCalculate(Aura*, float&, float&) {}
     virtual void OnAuraInit(Aura*) {}
     virtual void OnPeriodicCalculateAmount(Aura*, float&) {}
+    virtual void OnPeriodicDamageCalculateAmount(Aura*, float&) {}
+    virtual void OnPeriodicDamageAfterDeal(Aura*, uint32, CleanDamage const*) {}
     virtual void OnPeriodicTick(Aura*) {}
     virtual void OnPeriodicDummy(Aura*) {}
     virtual void OnPeriodicTickEnd(Aura*) {}

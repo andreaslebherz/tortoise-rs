@@ -394,6 +394,21 @@ pub fn on_periodic_calculate_amount(hk: &AuraHook, world: &dyn ProcWorld, amount
     }
 }
 
+/** @brief `OnPeriodicDamageCalculateAmount`: a script rescales a periodic damage tick (after the generic amount
+ * hook, before the damage bonus taken). The owner is the target, `hk.caster` the aura's caster. */
+pub fn on_periodic_damage_calculate_amount(hk: &AuraHook, world: &dyn ProcWorld, maps: &SpellMaps, amount: &mut f32) {
+    if hk.spell.script_name == "spell_warlock_drain_soul" {
+        warlock::drain_soul_damage_amount(hk, world, maps, amount);
+    }
+}
+
+/** @brief `OnPeriodicDamageAfterDeal`: after a periodic damage tick was dealt to the owner. */
+pub fn on_periodic_damage_after_deal(hk: &AuraHook, world: &dyn ProcWorld, rng: &mut MtRand, out: &mut Vec<ProcAction>) {
+    if hk.spell.script_name == "spell_warlock_curse_of_doom" {
+        warlock::curse_of_doom_after_deal(hk, world, rng, out);
+    }
+}
+
 /** @brief `AuraScript::OnAuraInit`: what a script sets on a new aura before it is applied (periodic timers of
  * dummy auras, the positive flag). */
 pub fn on_aura_init(spell: &SpellEntry, a: &mut crate::aura::Aura) {

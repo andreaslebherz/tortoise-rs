@@ -28,6 +28,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8f periodic framework (`Aura::Update` timers, one tick loop for players and creatures, trigger spells) | live, Renew and Shadow Word: Pain on port 8192 | 4 ticks each, as before |
 | S8f periodic scripts, part 1 (Arcane Meditation, Improved Devotion Aura, Calming River, 4 `OnAuraInit`) | same harness, new `init` and `periodic` hook kinds | 10000 / 10000, 8 of 8 mutations caught |
 | S8f periodic scripts, part 2 (Arcane Power: mana drain + death under 10 %) | same harness, new `pamount` hook kind | 10000 / 10000, 4 of 4 mutations caught |
+| S8f periodic damage hooks (Drain Soul's Soul Siphon, Curse of Doom) | same harness, `pdamage` / `afterdeal` hook kinds | 10000 / 10000, 5 of 6 mutations caught (the 6th hides behind a 1-in-10 roll) |
 
 Findings worth telling:
 
@@ -97,6 +98,11 @@ Findings worth telling:
 - **A hook that never fires.** Calming River sets a 5 s timer and casts a mana helper on each dummy tick. Its auras
   are spell modifiers, not dummies, and C++ only calls the dummy hook for dummy auras: the talent never did
   anything. The port does the same nothing, on purpose, and says so.
+- **The harness leaked between cases.** Rank chains in the C++ harness live in a global map that no case cleared;
+  the first case that needed ranks for several spells showed it. Each case now starts clean.
+- **What a fake unit cannot be.** Soul Siphon counts the caster's afflictions per aura holder. The C++ harness makes
+  one holder per listed aura, so two copies of Corruption from the same warlock counted twice there, once in Rust.
+  A real server never holds both (the second replaces the first), so the generator stopped producing them.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 

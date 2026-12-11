@@ -124,6 +124,8 @@ int main()
         {"spell_paladin_improved_devotion_aura", [] { return new spell_paladin_improved_devotion_aura(); }},
         {"spell_mage_arcane_meditation", [] { return new spell_mage_arcane_meditation(); }},
         {"spell_mage_arcane_power", [] { return new spell_mage_arcane_power(); }},
+        {"spell_warlock_drain_soul", [] { return new spell_warlock_drain_soul(); }},
+        {"spell_warlock_curse_of_doom", [] { return new spell_warlock_curse_of_doom(); }},
         {"spell_mage_amplify_dampen_magic_aura", [] { return new spell_mage_amplify_dampen_magic_aura(); }},
         {"spell_shaman_calming_river", [] { return new spell_shaman_calming_river(); }},
         {"spell_shadowmeld", [] { return new spell_shadowmeld(); }},
@@ -172,6 +174,7 @@ int main()
     {
         std::istringstream in(line);
         std::string tok, script, hook, pkind, keys_famount = "0", victimState = "none";
+        sSpellMgr.first.clear();
         sSpellMgr = SpellMgr();
         katOut.clear();
         katRadius = 0.0f;
@@ -453,6 +456,13 @@ int main()
             else if (k == "damage") damage = u();
             else if (k == "state") state = std::stoull(v);
             else if (k == "first") sSpellMgr.first[proc.Id] = u();
+            else if (k == "chain")
+            {
+                std::istringstream f(v);
+                std::string y;
+                while (std::getline(f, y, ','))
+                    sSpellMgr.first[std::stoul(y.substr(0, y.find(':')))] = std::stoul(y.substr(y.find(':') + 1));
+            }
             else if (k == "o_maxhp") owner.maxHealth = u();
             else if (k == "o_agi") owner.agility = std::stof(v);
             else if (k == "o_cost") katPowerCost = u();
@@ -566,6 +576,22 @@ int main()
                 char t[32];
                 snprintf(t, sizeof(t), "pamount %08x", b);
                 res = t;
+            }
+            else if (hook == "pdamage")
+            {
+                float amount = std::stof(keys_famount);
+                s->OnPeriodicDamageCalculateAmount(&aura, amount);
+                uint32 b;
+                memcpy(&b, &amount, 4);
+                char t[32];
+                snprintf(t, sizeof(t), "pdamage %08x", b);
+                res = t;
+            }
+            else if (hook == "afterdeal")
+            {
+                CleanDamage clean(0, BASE_ATTACK, MELEE_HIT_NORMAL, 0, 0);
+                s->OnPeriodicDamageAfterDeal(&aura, 100, &clean);
+                res = "dealt";
             }
             else if (hook == "periodic")
             {

@@ -599,6 +599,68 @@ def pamount_case(r):
     return t
 
 
+DRAIN_SOUL = [1120, 8288, 8289, 11675]
+# (spell, family flags) of warlock afflictions and non-afflictions, and the curse ranks counted by chain.
+AFFLICTIONS = [(172, 1 << 1), (980, 1 << 10), (702, 1 << 15), (18223, 1 << 22), (18265, 1 << 32), (603, 1 << 33),
+               (52550, 1 << 38), (689, 1 << 3), (5138, 1 << 4), (1120, 1 << 14), (348, 1 << 2)]
+CURSE_RANKS = [(7658, 704), (1010, 1010), (11721, 1490), (1714, 1714), (17937, 17862), (6789, 6789)]
+
+
+def pdamage_case(r):
+    """@brief One OnPeriodicDamageCalculateAmount call (Drain Soul's Soul Siphon) or OnPeriodicDamageAfterDeal
+    (Curse of Doom's Doomguard)."""
+    doom = r.random() < 0.5
+    script = "spell_warlock_curse_of_doom" if doom else "spell_warlock_drain_soul"
+    t = [f"hook={'afterdeal' if doom else 'pdamage'}", f"script={script}"]
+    sid = r.choice([603, 603, 1]) if doom else r.choice(DRAIN_SOUL + [6789, 52551, 172, r.randint(1, 60000)])
+    t.append(f"a_id={sid}")
+    t.append(f"eff={r.choice([0, 0, 1])}")
+    t.append(f"famount={r.choice([0.0, -3.0, r.uniform(0, 500), r.uniform(0, 500)]):.4f}")
+    t.append(f"caster={r.choice([5, 5, 5, 1])}")
+    t.append(f"c_exists={r.choice([1, 1, 1, 0])}")
+    t.append(f"o_alive={r.choice([0, 0, 1]) if doom else 1}")
+    chain = [f"{x}:1120" for x in DRAIN_SOUL[1:]] + ["52551:52550"]
+    used = set()
+    for _ in range(r.randint(0, 6)):
+        if r.random() < 0.7:
+            spell, ff = r.choice(AFFLICTIONS)
+            fam = r.choice([5, 5, 5, 0])
+        else:
+            spell, first = r.choice(CURSE_RANKS)
+            chain.append(f"{spell}:{first}")
+            ff, fam = 0, 5
+        who = r.choice("CCCO")
+        if (spell, who) in used:
+            continue
+        used.add((spell, who))
+        t.append(f"aura=O:{spell}:{fam}:{ff:x}:0:{who}:3:0:0:1:0:0:0")
+    t.append(f"chain={','.join(chain)}")
+    tal = r.choice([[], ["C52558"], ["C52559"], ["C52560"], ["C52558", "C52560"]])
+    t.append(f"spells={','.join(tal) or 'none'}")
+    if r.random() < 0.3:
+        t.append(f"aura=C:{r.choice([52558, 52559, 52560])}:5:0:0:C:4:0:0:1:0:0:0")
+    if doom:
+        put(t, "o_alive", r.choice([0, 1]))
+        put(t, "c_exists", r.choice([1, 1, 0]))
+        put(t, "caster", r.choice([5, 5, 5, 1]))
+    if not doom and r.random() < 0.6:
+        put(t, "a_id", r.choice(DRAIN_SOUL))
+        put(t, "caster", 5)
+        put(t, "c_exists", 1)
+        put(t, "famount", f"{r.uniform(1, 500):.4f}")
+        put(t, "spells", r.choice(["C52558", "C52559", "C52560"]))
+        # 99001: drain flags next to an affliction flag (the exclusion must win).
+        mixed = [(99001, (1 << 14) | (1 << 1)), (99002, (1 << 3) | (1 << 10))]
+        for spell, ff in r.sample(AFFLICTIONS[:7] + mixed, r.randint(1, 6)):
+            if (spell, "C") not in used:
+                used.add((spell, "C"))
+                t.append(f"aura=O:{spell}:5:{ff:x}:0:C:3:0:0:1:0:0:0")
+    t.append("victim=none")
+    t.append(f"seed={r.randint(1, 2**31)}")
+    t.append("steps=1000:1000:0:0")
+    return t
+
+
 def periodic_case(r):
     """@brief One periodic hook call (OnPeriodicTick / OnPeriodicDummy / OnPeriodicTickEnd) of a ported script."""
     script = r.choice(list(PERIODIC))
@@ -753,9 +815,9 @@ def main():
         if r.random() < 0.04:
             print(" ".join(regen_case(r)))
             continue
-        if r.random() < 0.08:
+        if r.random() < 0.1:
             x = r.random()
-            print(" ".join(init_case(r) if x < 0.25 else pamount_case(r) if x < 0.4 else periodic_case(r)))
+            print(" ".join(init_case(r) if x < 0.2 else pamount_case(r) if x < 0.3 else pdamage_case(r) if x < 0.55 else periodic_case(r)))
             continue
         check = r.random() < 0.2
         script = r.choice(list(CHECK if check else PROC))

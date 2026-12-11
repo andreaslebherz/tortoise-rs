@@ -508,6 +508,10 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             },
         );
     }
+    for pair in c.s("chain").split(',').filter(|x| !x.is_empty()) {
+        let (id, first) = pair.split_once(':').expect("chain");
+        maps.chains.insert(id.parse().expect("id"), ChainNode { first: first.parse().expect("first"), ..Default::default() });
+    }
     let mut texts = Vec::new();
     let mut st = *state;
     let regen_text: String;
@@ -638,6 +642,33 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
         spells::on_periodic_calculate_amount(&hk, c, &mut amount);
         init_text = format!("pamount {:08x}", amount.to_bits());
         &init_text
+    } else if c.s("hook") == "pdamage" || c.s("hook") == "afterdeal" {
+        let hk = spells::AuraHook {
+            spell: &aura_spell,
+            eff,
+            apply: true,
+            remove_mode: 0,
+            caster: u64::from(c.u("caster")),
+            stack: 1,
+            duration: 0,
+            aura_type: 3,
+            amount: 0,
+            misc: 0,
+            period: 0,
+            script_state: *state,
+            tick: 0,
+        };
+        if c.s("hook") == "pdamage" {
+            let mut amount: f32 = c.s("famount").parse().expect("famount");
+            spells::on_periodic_damage_calculate_amount(&hk, c, &maps, &mut amount);
+            init_text = format!("pdamage {:08x}", amount.to_bits());
+            &init_text
+        } else {
+            let mut out = Vec::new();
+            spells::on_periodic_damage_after_deal(&hk, c, rng, &mut out);
+            texts = out.iter().filter_map(|a| action(a, c)).collect();
+            "dealt"
+        }
     } else if c.s("hook") == "periodic" {
         let hk = spells::AuraHook {
             spell: &aura_spell,

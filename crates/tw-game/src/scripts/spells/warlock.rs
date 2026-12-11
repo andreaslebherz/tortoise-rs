@@ -14,6 +14,7 @@ use crate::defines::proc_flag::{
 use crate::proc_event::{ProcQuery, TriggerCheck};
 use crate::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
 use crate::spell::SpellEntry;
+use crate::spell_maps::SpellMaps;
 
 const SPELLFAMILY_WARLOCK: u32 = 5;
 const CF_SHADOW_BOLT: u64 = 1 << 0;
@@ -191,3 +192,98 @@ pub(super) fn shadow_vulnerability_check(
 pub(super) fn unleashed_potential_check(world: &dyn ProcWorld) -> Option<TriggerCheck> {
     (!world.owner_is_player() || world.owner_demon().is_none()).then_some(TriggerCheck::Failed)
 }
+
+/** @brief `IsSoulSiphonDamageSpell`: Drain Soul, Death Coil and Dark Harvest, any rank. */
+fn is_soul_siphon_damage_spell(spell: &SpellEntry, maps: &SpellMaps) -> bool {
+    matches!(maps.first_in_chain(spell.id), 1120 | 6789 | 52550)
+}
+
+/** @brief `IsSoulSiphonAfflictionEffect`. */
+fn is_soul_siphon_affliction_effect(family: u32, flags: u64, spell: u32, maps: &SpellMaps) -> bool {
+    use crate::defines::class_flag::*;
+    use crate::defines::family::SPELLFAMILY_WARLOCK;
+    let bit = |f: u32| 1u64 << f;
+    if family != SPELLFAMILY_WARLOCK {
+        return false;
+    }
+    if flags & (bit(CF_WARLOCK_DRAIN_LIFE) | bit(CF_WARLOCK_DRAIN_MANA) | bit(CF_WARLOCK_DRAIN_SOUL)) != 0 {
+        return false;
+    }
+    let afflictions = bit(CF_WARLOCK_CORRUPTION)
+        | bit(CF_WARLOCK_CURSE_OF_AGONY)
+        | bit(CF_WARLOCK_CURSE_OF_WEAKNESS)
+        | bit(CF_WARLOCK_CURSE_OF_EXHAUSTION)
+        | bit(CF_WARLOCK_SIPHON_LIFE)
+        | bit(CF_WARLOCK_CURSE_OF_DOOM)
+        | bit(CF_WARLOCK_DARK_HARVEST);
+    if flags & afflictions != 0 {
+        return true;
+    }
+    matches!(maps.first_in_chain(spell), 704 | 1010 | 1490 | 1714 | 17862)
+}
+
+/** @brief `GetSoulSiphonPercentPerEffect`: 2/4/6 % per affliction by talent rank (aura or learned spell). */
+fn soul_siphon_percent_per_effect(world: &dyn ProcWorld, caster: ProcUnit) -> u32 {
+    let has = |s: u32| world.has_aura(caster, s) || world.unit_has_spell(caster, s);
+    if has(52560) {
+        6
+    } else if has(52559) {
+        4
+    } else if has(52558) {
+        2
+    } else {
+        0
+    }
+}
+
+/** @brief `ApplySoulSiphonDamageBonus` on the owner (the target): + percent per affliction of the caster's, at
+ * most 4. C++ counts holders; the view lists auras, so a holder is one (spell, caster) pair. */
+fn apply_soul_siphon_damage_bonus(spell: &SpellEntry, caster: u64, world: &dyn ProcWorld, maps: &SpellMaps, damage: &mut f32) {
+    if !is_soul_siphon_damage_spell(spell, maps) || *damage <= 0.0 {
+        return;
+    }
+    let percent = soul_siphon_percent_per_effect(world, ProcUnit::Unit(caster));
+    if percent == 0 {
+        return;
+    }
+    let mut seen: Vec<u32> = Vec::new();
+    let mut count = 0u32;
+    for a in world.unit_auras(ProcUnit::Owner) {
+        if a.caster != caster || seen.contains(&a.spell) {
+            continue;
+        }
+        seen.push(a.spell);
+        if !is_soul_siphon_affliction_effect(a.family, a.family_flags, a.spell, maps) {
+            continue;
+        }
+        count += 1;
+        if count >= 4 {
+            break;
+        }
+    }
+    if count == 0 {
+        return;
+    }
+    *damage *= (100.0 + (percent * count) as f32) / 100.0;
+}
+
+/** @brief `spell_warlock_drain_soul::OnPeriodicDamageCalculateAmount`. */
+pub(super) fn drain_soul_damage_amount(hk: &super::AuraHook, world: &dyn ProcWorld, maps: &SpellMaps, amount: &mut f32) {
+    if !is_soul_siphon_damage_spell(hk.spell, maps) {
+        return;
+    }
+    if world.unit_exists(ProcUnit::Unit(hk.caster)) {
+        apply_soul_siphon_damage_bonus(hk.spell, hk.caster, world, maps, amount);
+    }
+}
+
+/** @brief `spell_warlock_curse_of_doom::OnPeriodicDamageAfterDeal`: a target the tick killed summons a Doomguard
+ * one time in ten. */
+pub(super) fn curse_of_doom_after_deal(hk: &super::AuraHook, world: &dyn ProcWorld, rng: &mut MtRand, out: &mut Vec<ProcAction>) {
+    let caster = ProcUnit::Unit(hk.caster);
+    if !world.unit_exists(caster) || world.unit_alive(ProcUnit::Owner) || rng.urand(0, 9) != 0 {
+        return;
+    }
+    out.push(super::hook_cast(hk, caster, caster, 18662, false));
+}
+
