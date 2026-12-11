@@ -951,6 +951,23 @@ VALUE = {
 }
 
 
+def absorb_case(r):
+    """@brief One OnAbsorb call: the shield's current absorb (already capped at the damage) and the damage left."""
+    t = ["hook=absorb", "script=spell_shaman_earthen_bulwark"]
+    t.append(f"a_id={r.choice([58128, 58129, 58130, 58130, r.randint(1, 60000)])}")
+    eff = r.choice([0, 0, 1, 2])
+    t.append(f"eff={eff}")
+    for k in ("a_bp0", "a_bp1", "a_bp2"):
+        t.append(f"{k}={r.choice([4, 9, 14, -1, -20, r.randint(-100, 300), r.randint(-2**31, 2**31 - 1000)])}")
+    for k in ("a_dice0", "a_dice1", "a_dice2"):
+        t.append(f"{k}={r.choice([0, 1, 1, r.randint(0, 20)])}")
+    rem = r.choice([0, 1, r.randint(1, 500), r.randint(1, 20000), r.randint(10**7, 2**31 - 1), r.randint(-100, 0)])
+    t.append(f"remaining={rem}")
+    t.append(f"absorb={r.choice([rem, r.randint(1, 3000), r.randint(1, 2**31 - 1)])}")
+    t.append("steps=1000:1000:0:0")
+    return t
+
+
 def value_case(r):
     """@brief One OnAuraValueCalculate call: the caster (owner, victim or none) and the target's state around it."""
     script = r.choice(list(VALUE))
@@ -1001,3 +1018,6 @@ main()
 r2 = random.Random(20261212)
 for _ in range(2000):
     print(" ".join(value_case(r2)))
+r3 = random.Random(20261213)
+for _ in range(1000):
+    print(" ".join(absorb_case(r3)))

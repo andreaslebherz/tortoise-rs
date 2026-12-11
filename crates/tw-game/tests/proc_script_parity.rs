@@ -474,6 +474,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     aura_spell.effect_base_points[1] = c.s("a_bp1").parse().unwrap_or(0);
     aura_spell.effect_base_dice[1] = c.u("a_dice1");
     aura_spell.effect_base_points[2] = c.s("a_bp2").parse().unwrap_or(0);
+    aura_spell.effect_base_dice[2] = c.u("a_dice2");
     aura_spell.school = c.u("a_school");
     aura_spell.effect_misc_value = [c.s("a_misc").parse().unwrap_or(0); 3];
     let proc_spell = c.keys.contains_key("p_id").then(|| {
@@ -631,6 +632,11 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
         let stack = c.keys.get("a_stack").map_or(1, |v| v.parse().expect("stack"));
         let v = spells::on_aura_value_calculate(&aura_spell, eff, stack, c.s("added") == "1", &ctx, &store, c.s("value").parse().unwrap_or(0));
         regen_text = format!("value {v}");
+        &regen_text
+    } else if c.s("hook") == "absorb" {
+        let (mut cur, mut rem, mut drop) = (c.s("absorb").parse().expect("absorb"), c.s("remaining").parse().expect("remaining"), true);
+        spells::on_absorb(&aura_spell, eff, &mut cur, &mut rem, &mut drop);
+        regen_text = format!("absorb {cur} {rem} {}", u8::from(drop));
         &regen_text
     } else if c.s("hook") == "regen" {
         let (mut base, mut mp5): (f32, f32) = (c.s("base").parse().expect("base"), c.s("mp5").parse().expect("mp5"));

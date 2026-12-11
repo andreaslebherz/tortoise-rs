@@ -39,6 +39,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8g AuraScript value hooks (9 scripts) | same harness, new `value` hook | 2000 / 2000 new cases, 10 of 10 mutations caught |
 | Rogue combo points and finisher scaling | probe on port 8192, Garric | Rupture 100 per tick with 3 points |
 | CalculateDuration (combo, Rip, caster mods) | probe, Garric | Slice and Dice 3 points 21750 ms |
+| S8h AuraScript OnAbsorb (Earthen Bulwark) | same harness, `absorb` hook | 1000 / 1000 new cases, 5 of 5 mutations caught |
 
 Findings worth telling:
 

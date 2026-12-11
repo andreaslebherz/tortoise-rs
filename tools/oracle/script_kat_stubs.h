@@ -691,6 +691,7 @@ struct AuraScript
     virtual void OnPeriodicTick(Aura*) {}
     virtual void OnPeriodicDummy(Aura*) {}
     virtual void OnPeriodicTickEnd(Aura*) {}
+    virtual void OnAbsorb(Aura*, int32&, int32&, bool&, DamageEffectType) {}
     virtual int32 OnAuraValueCalculate(Aura*, Unit*, Unit*, SpellEntry const*, SpellEffectIndex, Item*, int32 value) { return value; }
     virtual std::optional<SpellProcEventTriggerCheck> OnCheckProc(Unit const*, Unit*, SpellAuraHolder*, SpellEntry const*, uint32, uint32, WeaponAttackType, bool) { return std::nullopt; }
 };

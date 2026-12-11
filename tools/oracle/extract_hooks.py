@@ -3,7 +3,7 @@
 OnCheckProc), static helpers and data members verbatim, so script_kat compiles the original hook bodies against stub classes.
 Usage: extract_hooks.py FILE STRUCT[:mode[+mode]] [...] > out.cpp (":apply" also keeps OnBeforeApply / OnAfterApply,
 ":regen" OnManaRegenCalculate, ":periodic" OnAuraInit and the periodic tick hooks,
-":pdamage" the periodic damage amount and after-deal hooks, ":trigger" OnPeriodicTrigger, ":value" OnAuraValueCalculate)
+":pdamage" the periodic damage amount and after-deal hooks, ":trigger" OnPeriodicTrigger, ":value" OnAuraValueCalculate, ":absorb" OnAbsorb)
 """
 import re
 import sys
@@ -70,6 +70,7 @@ def main():
         hooks += ("OnPeriodicDamageCalculateAmount(", "OnPeriodicDamageAfterDeal(") if "pdamage" in modes else ()
         hooks += ("OnPeriodicTrigger(",) if "trigger" in modes else ()
         hooks += ("OnAuraValueCalculate(",) if "value" in modes else ()
+        hooks += ("OnAbsorb(",) if "absorb" in modes else ()
         m = re.search(rf"^struct {name} : public AuraScript\s*\n", text, re.M)
         if not m:
             sys.exit(f"extract_hooks: struct {name} not found")

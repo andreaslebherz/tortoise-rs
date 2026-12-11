@@ -754,6 +754,19 @@ pub struct AuraValueCtx {
     pub death_ray_roll: u32,
 }
 
+/** @brief The script has an `OnAbsorb` hook. */
+pub fn has_absorb_hook(name: &str) -> bool {
+    name == "spell_shaman_earthen_bulwark"
+}
+
+/** @brief `AuraScript::OnAbsorb`: may lower the shield's share `current` of `remaining` damage and keep its
+ * charge (`drop_charge` false). */
+pub fn on_absorb(s: &SpellEntry, eff: usize, current: &mut i32, remaining: &mut i32, drop_charge: &mut bool) {
+    if s.script_name == "spell_shaman_earthen_bulwark" {
+        shaman::earthen_bulwark_absorb(s, eff, current, remaining, drop_charge);
+    }
+}
+
 /** @brief The script has an `OnAuraValueCalculate` hook. */
 pub fn has_value_hook(name: &str) -> bool {
     matches!(

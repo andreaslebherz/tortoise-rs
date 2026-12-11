@@ -117,6 +117,7 @@ items cannot be moved, equipped or deleted yet.
 | C26 | Rogue: Eviscerate or Rupture with 1 and with 5 combo points | Damage grows with the points as the tooltip says; Rupture ticks also add a share of attack power (TWoW script) |
 | C27 | Rogue: Slice and Dice with 1 and with 5 combo points | Buff appears on you (was missing before 2026-12-11) and lasts longer with more points; Kidney Shot stun likewise longer |
 | C28 | Druid: Rip with 1 and 5 combo points | Rip lasts 10 s with 1 point, 18 s with 5 (TWoW script) |
+| C29 | Shaman with Earthen Bulwark and Rockbiter: build the shield, then take hits | Each hit is only partly absorbed (5/10/15 % per rank) until the shield is used up; the shield does not vanish after one hit |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
 procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in

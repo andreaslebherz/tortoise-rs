@@ -582,6 +582,21 @@ pub(super) fn mana_tide_trigger(hk: &super::AuraHook, out: &mut Vec<ProcAction>)
 
 
 /** @brief `spell_shaman_stoneskin::OnAuraValueCalculate`: Enhancing Totems raises effects 0 and 1 by its percent. */
+/** @brief `spell_shaman_earthen_bulwark::OnAbsorb`: the shield soaks only its percent of the hit and keeps its
+ * charge. */
+pub(super) fn earthen_bulwark_absorb(s: &crate::spell::SpellEntry, eff: usize, current: &mut i32, remaining: &i32, drop_charge: &mut bool) {
+    // GetEarthenBulwarkAbsorbPct.
+    if !matches!(s.id, 58128..=58130) {
+        return;
+    }
+    let pct = s.simple_value(eff).max(0);
+    if pct <= 0 {
+        return;
+    }
+    *drop_charge = false;
+    *current = (*current).min(remaining.wrapping_mul(pct) / 100);
+}
+
 pub(super) fn stoneskin_value(ctx: &super::AuraValueCtx, spells: &crate::spell::SpellStore, eff: usize, value: i32) -> i32 {
     if eff > 1 {
         return value;

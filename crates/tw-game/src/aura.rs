@@ -1336,12 +1336,18 @@ impl UnitAuras {
                     expired = true;
                     continue;
                 }
-                let take = a.amount.min(remaining);
+                let mut take = a.amount.min(remaining);
+                let mut drop_charge = true;
+                if let Some(s) = data.spells.get(h.spell)
+                    && crate::scripts::spells::has_absorb_hook(&s.script_name)
+                {
+                    crate::scripts::spells::on_absorb(s, a.eff, &mut take, &mut remaining, &mut drop_charge);
+                }
                 remaining -= take;
-                absorbed += take as u32;
+                absorbed = absorbed.wrapping_add(take as u32);
                 a.amount -= take;
                 // DropAuraCharge.
-                if h.charges > 0 {
+                if drop_charge && h.charges > 0 {
                     h.charges -= 1;
                     if h.charges == 0 {
                         a.amount = 0;

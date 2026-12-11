@@ -220,6 +220,8 @@ caster's SPELLMOD_DURATION, Planning Ahead 5066): auras a player puts on others 
 mods too (before: only own auras). Spells aimed at an enemy with `TARGET_UNIT_CASTER` aura effects apply those
 on the caster (TWoW Slice and Dice was a silent no-op). Probe: Slice and Dice with 3 points 21750 ms =
 (6000 + 15000 x 3/5) x 1.45 (Improved Blade Tactics 3).
+AuraScript `OnAbsorb` (Earthen Bulwark, the only C++ user): L1 1000 new cases (13000 total), 5 of 5 mutations
+caught; wired into `UnitAuras::absorb_damage` (share of the hit, charge kept). Not checked live yet (C29).
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

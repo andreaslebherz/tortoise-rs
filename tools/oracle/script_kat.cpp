@@ -143,6 +143,7 @@ int main()
         {"spell_druid_tree_of_life_aura", [] { return new spell_druid_tree_of_life_aura(); }},
         {"spell_paladin_vengeance", [] { return new spell_paladin_vengeance(); }},
         {"spell_shaman_stoneskin", [] { return new spell_shaman_stoneskin(); }},
+        {"spell_shaman_earthen_bulwark", [] { return new spell_shaman_earthen_bulwark(); }},
         {"spell_item_gnomish_death_ray_periodic", [] { return new spell_item_gnomish_death_ray_periodic(); }},
         {"spell_shadowmeld", [] { return new spell_shadowmeld(); }},
         {"spell_dust_of_disappearance", [] { return new spell_dust_of_disappearance(); }},
@@ -199,7 +200,7 @@ int main()
         katSpellPower = 0;
         katSpellPowerShadow = 0;
         katShadowSet = false;
-        int32 valueIn = 0;
+        int32 valueIn = 0, absorbIn = 0, remainingIn = 0;
         katChargesMod = 0;
         katSpells.clear();
         katAbsorb = 0;
@@ -304,6 +305,8 @@ int main()
             else if (k == "spower") katSpellPower = i();
             else if (k == "spshadow") { katSpellPowerShadow = i(); katShadowSet = true; }
             else if (k == "value") valueIn = i();
+            else if (k == "absorb") absorbIn = i();
+            else if (k == "remaining") remainingIn = i();
             else if (k == "added") holder.addedBySpell = v == "1";
             else if (k == "a_an")
             {
@@ -387,6 +390,7 @@ int main()
             else if (k == "p_cat") proc.Category = u();
             else if (k == "p_dc") proc.DmgClass = u();
             else if (k == "a_bp2") holder.proto.EffectBasePoints[2] = i();
+            else if (k == "a_dice2") holder.proto.EffectBaseDice[2] = u();
             else if (k == "a_school") holder.proto.School = u();
             else if (k == "a_fam") holder.proto.SpellFamilyName = u();
             else if (k == "a_ff") holder.proto.SpellFamilyFlags = std::stoull(v, nullptr, 16);
@@ -625,6 +629,13 @@ int main()
             {
                 int32 v = s->OnAuraValueCalculate(&aura, katAuraCaster, &owner, &holder.proto, aura.eff, nullptr, valueIn);
                 res = "value " + std::to_string(v);
+            }
+            else if (hook == "absorb")
+            {
+                int32 cur = absorbIn, rem = remainingIn;
+                bool drop = true;
+                s->OnAbsorb(&aura, cur, rem, drop, SPELL_DIRECT_DAMAGE);
+                res = "absorb " + std::to_string(cur) + " " + std::to_string(rem) + " " + std::to_string(drop);
             }
             else if (hook == "init")
             {
