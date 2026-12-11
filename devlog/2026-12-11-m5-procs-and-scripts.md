@@ -36,7 +36,6 @@ Findings worth telling:
 - **What the stubs cannot prove.** The world side (who counts as a nearby enemy, facing, crowd control) is
   answered by the stubs, not checked. Reading `UNIT_STAT_CAN_NOT_REACT` while writing the stub showed that the
   world forgot feign death.
-
 - **Memory that outlives a proc.** Resonance Cascade counts its repeats in a function-local `static` map keyed
   by the caster. The harness cannot reset it, so each case gets a fresh caster GUID and plays a sequence of
   2-9 procs with the clock moving; the Rust side keeps the same memory in the world (`OwnerState`). Ignite
