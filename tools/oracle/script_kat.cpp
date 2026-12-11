@@ -24,6 +24,7 @@ float katChanceMod = 0.0f;
 Unit* katAuraCaster = nullptr;
 uint64 katOwnerGuid = 0;
 int32 katDuration = 0;
+uint32 katSlamCast = 0;
 int32 katSpellPower = 0;
 int32 katChargesMod = 0;
 std::string katSpells;
@@ -106,6 +107,8 @@ int main()
         {"spell_item_endless_bond_target", [] { return new spell_item_endless_bond_target(); }},
         {"spell_discombobulate", [] { return new spell_discombobulate(); }},
         {"spell_mage_icicles", [] { return new spell_mage_icicles_aura(); }},
+        {"spell_mage_arcane_rupture_buff", [] { return new spell_mage_arcane_rupture_buff(); }},
+        {"spell_mage_magic_attunement", [] { return new spell_mage_magic_attunement(); }},
         {"spell_paladin_improved_devotion_aura", [] { return new spell_paladin_improved_devotion_aura(); }},
         {"spell_shadowmeld", [] { return new spell_shadowmeld(); }},
         {"spell_dust_of_disappearance", [] { return new spell_dust_of_disappearance(); }},
@@ -203,6 +206,8 @@ int main()
         SpellEntry proc;
         uint32 flag = 0, ex = 0, damage = 0, seed = 1;
         uint64 state = 0;
+        bool smod = false;
+        uint64 smask = 0;
         WeaponAttackType att = BASE_ATTACK;
         std::string steps = "0:0:0:0";
         SpellAuraHolder igniteHolder;
@@ -381,6 +386,14 @@ int main()
                 (who == 'O' ? owner : who == 'V' ? victim : third).cooldowns.insert(id);
             }
             else if (k == "charges") holder.charges = u();
+            else if (k == "smask") { smod = true; smask = std::stoull(v, nullptr, 16); }
+            else if (k == "slam" && v != "none")
+            {
+                katSlamCast = u();
+                SpellEntry slam;
+                slam.Id = 1464;
+                sSpellMgr.spells[1464] = slam;
+            }
             else if (k == "seed") seed = u();
             else if (k == "steps") steps = v;
             else if (k == "absorbed") absorbed = i();
@@ -447,6 +460,11 @@ int main()
             w->m_accumulatedDamage = int32(uint32(state));
             w->m_released = (state >> 32) & 1;
         }
+        SpellModifier ownMod(SpellModOp(aura.mod.m_miscvalue), SpellModType(aura.mod.m_auraname), aura.mod.m_amount, holder.proto.Id, smask);
+        if (smod)
+            aura.spellMod = &ownMod;
+        if (auto* f = dynamic_cast<spell_warrior_flurry*>(s); f && state)
+            f->m_slamCastTimeMod = new SpellModifier(SPELLMOD_CASTING_TIME, SPELLMOD_FLAT, -int32(state), holder.proto.Id, UI64LIT(1) << CF_WARRIOR_SLAM);
         katAuraTarget = &owner;
         MTRand rand(seed);
         katRand = &rand;
@@ -488,7 +506,15 @@ int main()
                 for (Aura* a : owner.auraList)
                     if (a->mod.m_amount != before[n++])
                         katOut += " amount:" + std::to_string(a->GetId()) + ":" + std::to_string(int(a->eff)) + ":" + std::to_string(a->mod.m_amount);
+                if (smod && ownMod.mask != smask)
+                {
+                    char m[24];
+                    snprintf(m, sizeof(m), "%llx", (unsigned long long)ownMod.mask);
+                    katOut += std::string(" mask:") + m;
+                }
                 res = "applied";
+                if (auto* f = dynamic_cast<spell_warrior_flurry*>(s))
+                    res += " st=" + std::to_string(f->m_slamCastTimeMod ? -f->m_slamCastTimeMod->value : 0);
             }
             else if (hook == "check")
             {

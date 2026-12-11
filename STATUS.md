@@ -106,7 +106,12 @@ inline) and applies their intents (`RemoveAuras` with unit/caster/mode, `RemoveA
 `hook=apply` runs the verbatim C++ hooks. Live (8192, Blackforge): Shadowmeld's hook casts 21009 on apply and
 removes it on cancel (remove mode 2); C++ stacks a second 21009 next to the learned passive (passives stack with themselves) and the cancel removes
 both, so a night elf loses the learned stealth level until relog; Rust keeps the stacking but puts a learned
-passive back when a script removal leaves no holder of it (deliberate deviation, live-checked). `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+passive back when a script removal leaves no holder of it (deliberate deviation, live-checked). S8e part 2a (spell-mod hooks, inline in the aura engine because C++ edits the mods inside
+`ApplyModifier`): Arcane Rupture buff (mask to Arcane Missiles + extra damage mod with the holder's int16 charges,
+`Aura.extra_mods` dropped before the aura's own mod), Magic Attunement (mask), Flurry (cast speed change undone,
+Slam gets a flat cast-time mod from `GetCastTime(nullptr)`, state = the reduction); L1 hook=apply 10000/10000, 10
+of 11 mutations caught (Slam <= 0 vs < 0 is equivalent); live: Bimsy's Flurry adds and drops the Slam mod. Spell
+mod charges are not used up by casts yet. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:
@@ -115,7 +120,7 @@ per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spe
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT S8e part 2 (spell-mod edits: Arcane Rupture, Magic Attunement, Flurry; stat recalcs), Shadow of Death, Enlighten, then the other AuraScript hooks (periodic, value, absorb), creature casts (S9) and EventAI (step 6),
+NEXT S8e part 2b (stat recalcs: arcane power/meditation regen, brilliance, water shield, spirit armor, ghost wolf, stoneform), Shadow of Death, Enlighten, then the other AuraScript hooks (periodic, value, absorb), creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

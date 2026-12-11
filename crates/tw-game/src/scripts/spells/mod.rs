@@ -385,6 +385,55 @@ pub fn on_after_apply(hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAc
     }
 }
 
+/** @brief What a spell-mod hook changes on its owner. The aura engine applies these inline, between the
+ * modifier change and the next effect, as C++ runs `OnAfterApply` inside `Aura::ApplyModifier`. */
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ModEdit {
+    /** @brief `aura->GetSpellModifier()->mask = mask`; no packet (C++ already sent the old mask). */
+    SetMask(u64),
+    /** @brief `AddExtraSpellModifier` + `AddSpellMod(mod, true)`: dropped with the aura's own mod. */
+    AddExtra(crate::aura::SpellMod),
+    /** @brief `AddSpellMod(mod, apply)` of a mod the script keeps in a member. */
+    ScriptMod(crate::aura::SpellMod, bool),
+    /** @brief `GetTarget()->ApplyCastTimePercentMod(amount, apply)`. */
+    CastTimePercent(i32, bool),
+    /** @brief New script state of the holder. */
+    State(u64),
+}
+
+/** @brief Inputs of the spell-mod hooks (`OnAfterApply` of scripts that edit spell modifiers). */
+#[derive(Clone, Copy, Debug)]
+pub struct ModHook<'a> {
+    pub spell: &'a SpellEntry,
+    pub eff: usize,
+    pub apply: bool,
+    pub aura_type: u32,
+    pub amount: i32,
+    /** @brief `aura->GetSpellModifier()` is set (player owner, ADD_FLAT/PCT_MODIFIER effect). */
+    pub has_spell_mod: bool,
+    pub owner_is_player: bool,
+    /** @brief `GetHolder()->GetAuraCharges()`. */
+    pub charges: u32,
+    /** @brief `sSpellMgr.GetSpellEntry(SLAM_R1)->GetCastTime(nullptr)`; None when the spell is missing. */
+    pub slam_cast_time: Option<i32>,
+    pub script_state: u64,
+}
+
+/** @brief Scripts whose `OnAfterApply` only edits the owner's spell mods (run inline by the aura engine). */
+pub fn is_mod_script(name: &str) -> bool {
+    matches!(name, "spell_mage_arcane_rupture_buff" | "spell_mage_magic_attunement" | "spell_warrior_flurry")
+}
+
+/** @brief `OnAfterApply` of the spell-mod scripts. */
+pub fn on_after_apply_mods(h: &ModHook, out: &mut Vec<ModEdit>) {
+    match h.spell.script_name.as_str() {
+        "spell_mage_arcane_rupture_buff" => mage::arcane_rupture_buff_after_apply(h, out),
+        "spell_mage_magic_attunement" => mage::magic_attunement_after_apply(h, out),
+        "spell_warrior_flurry" => warrior::flurry_after_apply(h, out),
+        _ => {}
+    }
+}
+
 /** @brief A triggered cast from an aura hook; `by_aura` passes the hook's aura as the triggering one. */
 fn hook_cast(hk: &AuraHook, caster: ProcUnit, target: ProcUnit, spell: u32, by_aura: bool) -> ProcAction {
     ProcAction::Cast { caster, target, spell, by_spell: if by_aura { hk.spell.id } else { 0 }, cast_item: 0 }

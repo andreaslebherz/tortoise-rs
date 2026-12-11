@@ -20,7 +20,7 @@ S=$CORE/src/scripts/spells
   # The C++ keeps per-holder state private; the harness seeds and reads it.
   echo '#define private public'
   sed -n '/^enum WarriorSpells/,/^};/p' "$S/spell_warrior.cpp"
-  python3 -I "$HERE/extract_hooks.py" "$S/spell_warrior.cpp" spell_warrior_flurry spell_warrior_blood_drinker \
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_warrior.cpp" spell_warrior_flurry:apply spell_warrior_blood_drinker \
       spell_warrior_sweeping_strikes spell_warrior_retaliation spell_adrift_strikes
   sed -n '/^enum PriestSpells/,/^};/p' "$S/spell_priest.cpp"
   python3 -I "$HERE/extract_functions.py" "$S/spell_priest.cpp" 'int32 CalculatePercentValue('
@@ -91,7 +91,8 @@ S=$CORE/src/scripts/spells
   python3 -I "$HERE/extract_hooks.py" "$S/spell_druid.cpp" spell_druid_efflorescence:apply spell_druid_moonclaw:apply
   python3 -I "$HERE/extract_hooks.py" "$S/spell_hunter.cpp" spell_hunter_eyes_of_the_beast:apply
   python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_endless_bond_target:apply spell_discombobulate:apply
-  python3 -I "$HERE/extract_hooks.py" "$S/spell_mage.cpp" spell_mage_icicles_aura:apply
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_mage.cpp" spell_mage_icicles_aura:apply spell_mage_arcane_rupture_buff:apply \
+      spell_mage_magic_attunement:apply
   python3 -I "$HERE/extract_hooks.py" "$S/spell_paladin.cpp" spell_paladin_improved_devotion_aura:apply
   python3 -I "$HERE/extract_hooks.py" "$S/spell_special.cpp" spell_shadowmeld:apply spell_dust_of_disappearance:apply \
       spell_wisdom_of_the_makaru:apply spell_frostfire:apply

@@ -489,7 +489,45 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     }
     let mut texts = Vec::new();
     let mut st = *state;
-    let res = if c.s("hook") == "apply" {
+    let res = if c.s("hook") == "apply" && spells::is_mod_script(script) {
+        let smask = c.keys.get("smask").map(|m| u64::from_str_radix(m, 16).expect("smask"));
+        let h = spells::ModHook {
+            spell: &aura_spell,
+            eff,
+            apply: c.s("apply") == "1",
+            aura_type: c.u("atype"),
+            amount: c.s("amount").parse().expect("amount"),
+            has_spell_mod: smask.is_some(),
+            owner_is_player: c.s("o_player") == "1",
+            charges: c.u("charges"),
+            slam_cast_time: match c.s("slam") {
+                "none" => None,
+                v => Some(v.parse::<u32>().expect("slam") as i32),
+            },
+            script_state: *state,
+        };
+        let mut out = Vec::new();
+        spells::on_after_apply_mods(&h, &mut out);
+        let mod_text = |m: &tw_game::aura::SpellMod| {
+            format!("{}:{}:{}:{}:{:x}:{}", m.op & 0xff, m.kind & 0xff, m.value, m.spell, m.mask, m.charges)
+        };
+        let mut mask = None;
+        for e in &out {
+            match e {
+                spells::ModEdit::SetMask(m) => mask = Some(*m),
+                spells::ModEdit::AddExtra(m) => texts.push(format!("spellmod:{}:1", mod_text(m))),
+                spells::ModEdit::ScriptMod(m, on) => texts.push(format!("spellmod:{}:{}", mod_text(m), u8::from(*on))),
+                spells::ModEdit::CastTimePercent(a, on) => texts.push(format!("casttime:{a}:{}", u8::from(*on))),
+                spells::ModEdit::State(v) => st = *v,
+            }
+        }
+        if let (Some(m), Some(orig)) = (mask, smask)
+            && m != orig
+        {
+            texts.push(format!("mask:{m:x}"));
+        }
+        "applied"
+    } else if c.s("hook") == "apply" {
         let hk = spells::AuraHook {
             spell: &aura_spell,
             eff,
@@ -508,9 +546,11 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
         spells::on_after_apply(&hk, c, &mut out);
         texts = out.iter().filter_map(|a| action(a, c)).collect();
         // The harness lists changed amounts after the hook, in the owner's aura order.
+        // `GetAura(spell, eff)` edits the first aura with that spell and effect.
         let aura_pos = |t: &String| {
-            let spell: u32 = t.split(':').nth(1).and_then(|x| x.parse().ok()).unwrap_or(0);
-            c.aura_list.iter().position(|x| x.0 == 'O' && x.1.spell == spell).unwrap_or(0)
+            let mut f = t.split(':').skip(1).map(|x| x.parse::<usize>().unwrap_or(0));
+            let (spell, eff) = (f.next().unwrap_or(0) as u32, f.next().unwrap_or(0));
+            c.aura_list.iter().position(|x| x.0 == 'O' && x.1.spell == spell && x.1.eff == eff).unwrap_or(0)
         };
         texts.sort_by_key(|t| if t.starts_with("amount:") { (1, aura_pos(t)) } else { (0, 0) });
         "applied"
@@ -601,7 +641,9 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     if script == "spell_hunter_experimental_ammunition" && st == 0 {
         st = 58109;
     }
-    if ["spell_priest_book_of_prayer", "spell_hunter_experimental_ammunition", "spell_paladin_repent", "spell_item_whispers_of_aln"].contains(&script) && c.s("hook") != "apply" {
+    if ["spell_priest_book_of_prayer", "spell_hunter_experimental_ammunition", "spell_paladin_repent", "spell_item_whispers_of_aln"].contains(&script) && c.s("hook") != "apply"
+        || script == "spell_warrior_flurry" && c.s("hook") == "apply"
+    {
         head += &format!(" st={st}");
     }
     if c.radius.get() != 0.0 {

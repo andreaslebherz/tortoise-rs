@@ -4,7 +4,11 @@
 
 use tw_common::rng::MtRand;
 
-use super::{cast, custom};
+use super::{ModEdit, ModHook, cast, custom};
+use crate::aura::SpellMod;
+use crate::defines::aura::SPELL_AURA_ADD_FLAT_MODIFIER;
+use crate::defines::class_flag::CF_WARRIOR_SLAM;
+use crate::defines::spellmod::SPELLMOD_CASTING_TIME;
 use crate::defines::aura::SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK;
 use crate::defines::internal::SPELL_INTERNAL_DIRECT_DAMAGE;
 use crate::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
@@ -123,3 +127,42 @@ pub(super) fn retaliation(
     out.push(cast(ProcUnit::Victim, RETALIATION_TRIGGER, h));
     ProcResult::Ok
 }
+
+/** @brief `spell_warrior_flurry::OnAfterApply`: Flurry hastes swings only, so the general cast speed change is
+ * undone, and Slam gets the haste as a flat cast-time mod instead. The state holds the reduction of the mod the
+ * C++ keeps in `m_slamCastTimeMod` (0 = none). */
+pub fn flurry_after_apply(h: &ModHook, out: &mut Vec<ModEdit>) {
+    if h.eff != 1 || h.aura_type != SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK || !h.owner_is_player {
+        return;
+    }
+    out.push(ModEdit::CastTimePercent(h.amount, !h.apply));
+    let slam_mod = |reduction: i32| SpellMod {
+        op: SPELLMOD_CASTING_TIME,
+        kind: SPELL_AURA_ADD_FLAT_MODIFIER,
+        value: -reduction,
+        mask: 1u64 << CF_WARRIOR_SLAM,
+        spell: h.spell.id,
+        charges: 0,
+        serial: 0,
+    };
+    if h.apply {
+        if h.script_state != 0 {
+            return;
+        }
+        let Some(slam) = h.slam_cast_time else { return };
+        if slam <= 0 {
+            return;
+        }
+        let hasted = slam.wrapping_mul(100) / (100i32.wrapping_add(h.amount));
+        let reduction = slam.wrapping_sub(hasted);
+        if reduction <= 0 {
+            return;
+        }
+        out.push(ModEdit::ScriptMod(slam_mod(reduction), true));
+        out.push(ModEdit::State(reduction as u64));
+    } else if h.script_state != 0 {
+        out.push(ModEdit::ScriptMod(slam_mod(h.script_state as i32), false));
+        out.push(ModEdit::State(0));
+    }
+}
+

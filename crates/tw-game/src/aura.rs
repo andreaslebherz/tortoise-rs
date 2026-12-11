@@ -45,6 +45,8 @@ pub struct Aura {
     pub positive: bool,
     /** @brief Spell mod registered by this aura (ADD_FLAT/PCT_MODIFIER). */
     pub spell_mod: Option<SpellMod>,
+    /** @brief `m_extraSpellMods`: mods a script added on apply, removed before `spell_mod`. */
+    pub extra_mods: Vec<SpellMod>,
     /** @brief `m_periodicTimer`: ms to the next periodic tick (runtime auras). */
     pub tick_timer: i32,
 }
@@ -102,6 +104,8 @@ pub struct AuraEvent {
     pub spell: u32,
     pub aura: Aura,
     pub cast_item: u64,
+    /** @brief A script's `ApplyCastTimePercentMod`: changes the cast speed only, not tracked as an aura. */
+    pub script_cast_speed: bool,
 }
 
 /** @brief C++ `AuraRemoveMode`. */
@@ -438,6 +442,7 @@ impl UnitAuras {
             periodic,
             positive: s.is_positive_effect(i, data.spells),
             spell_mod: None,
+            extra_mods: Vec::new(),
             tick_timer: periodic,
         }
     }
@@ -758,6 +763,7 @@ impl UnitAuras {
                 periodic: s.effect_amplitude[i] as i32,
                 positive: s.is_positive_effect(i, data.spells),
                 spell_mod: None,
+            extra_mods: Vec::new(),
                 tick_timer: periodic[i] as i32,
             };
             if damage[i] != 0 {
@@ -1146,20 +1152,27 @@ impl UnitAuras {
                             aa.spell_mod = Some(m);
                         }
                     } else if let Some(m) = a.spell_mod {
+                        for x in &a.extra_mods {
+                            self.spell_mods[x.op as usize].retain(|y| y.serial != x.serial);
+                            self.send_spell_mod(x);
+                        }
+                        if let Some(aa) = self.holders[idx].auras[i].as_mut() {
+                            aa.extra_mods.clear();
+                        }
                         self.spell_mods[m.op as usize].retain(|x| x.serial != m.serial);
                         self.send_spell_mod(&m);
                         if let Some(aa) = self.holders[idx].auras[i].as_mut() {
                             aa.spell_mod = None;
                         }
                     }
-                    self.events.push(AuraEvent { serial, apply, spell, aura: a.clone(), cast_item: item });
+                    self.events.push(AuraEvent { serial, apply, spell, aura: a.clone(), cast_item: item, script_cast_speed: false });
                     // Spell mods with charges keep their original value (no reapply).
                     if s.proc_charges == 0 {
                         self.reapply_affected_passives(data, spell, i);
                     }
                 }
                 SPELL_AURA_MOD_SHAPESHIFT => {
-                    self.events.push(AuraEvent { serial, apply, spell, aura: a.clone(), cast_item: item });
+                    self.events.push(AuraEvent { serial, apply, spell, aura: a.clone(), cast_item: item, script_cast_speed: false });
                     self.shapeshift(data, serial, a.misc as u32, apply);
                 }
                 _ => {
@@ -1182,8 +1195,77 @@ impl UnitAuras {
                             }
                         }
                     }
-                    self.events.push(AuraEvent { serial, apply, spell, aura: a, cast_item: item })
+                    self.events.push(AuraEvent { serial, apply, spell, aura: a, cast_item: item, script_cast_speed: false })
                 }
+            }
+            self.run_mod_script(data, serial, i, apply);
+        }
+    }
+
+    /** @brief The spell-mod part of `OnAfterApply` (scripts that edit spell modifiers), inline as in C++. */
+    fn run_mod_script(&mut self, data: &AuraData, serial: u64, i: usize, apply: bool) {
+        use crate::scripts::spells::{ModEdit, ModHook, is_mod_script, on_after_apply_mods};
+        let Some(idx) = self.holder_index(serial) else { return };
+        let h = &self.holders[idx];
+        let Some(s) = data.spells.get(h.spell) else { return };
+        if !is_mod_script(&s.script_name) {
+            return;
+        }
+        let Some(a) = h.auras[i].clone() else { return };
+        let hook = ModHook {
+            spell: s,
+            eff: i,
+            apply,
+            aura_type: a.aura_type,
+            amount: a.amount,
+            has_spell_mod: a.spell_mod.is_some(),
+            owner_is_player: self.is_player,
+            charges: h.charges,
+            slam_cast_time: data.spells.get(1464).map(|slam| data.rules.cast_time_without_caster(slam)),
+            script_state: h.script_state,
+        };
+        let mut edits = Vec::new();
+        on_after_apply_mods(&hook, &mut edits);
+        let (spell, item) = (h.spell, h.cast_item);
+        for e in edits {
+            match e {
+                ModEdit::SetMask(mask) => {
+                    if let Some(m) = self.holders[idx].auras[i].as_mut().and_then(|aa| aa.spell_mod.as_mut()) {
+                        m.mask = mask;
+                        let (op, serial) = (m.op as usize, m.serial);
+                        if let Some(x) = self.spell_mods[op].iter_mut().find(|x| x.serial == serial) {
+                            x.mask = mask;
+                        }
+                    }
+                }
+                ModEdit::AddExtra(mut m) => {
+                    m.serial = self.serial();
+                    self.spell_mods[m.op as usize].push(m);
+                    self.send_spell_mod(&m);
+                    if let Some(aa) = self.holders[idx].auras[i].as_mut() {
+                        aa.extra_mods.push(m);
+                    }
+                }
+                ModEdit::ScriptMod(mut m, true) => {
+                    m.serial = self.serial();
+                    self.spell_mods[m.op as usize].push(m);
+                    self.send_spell_mod(&m);
+                }
+                ModEdit::ScriptMod(m, false) => {
+                    let list = &mut self.spell_mods[m.op as usize];
+                    if let Some(p) =
+                        list.iter().position(|x| x.spell == m.spell && x.kind == m.kind && x.value == m.value && x.mask == m.mask)
+                    {
+                        let removed = list.remove(p);
+                        self.send_spell_mod(&removed);
+                    }
+                }
+                ModEdit::CastTimePercent(amount, on) => {
+                    let mut aura = a.clone();
+                    aura.amount = amount;
+                    self.events.push(AuraEvent { serial, apply: on, spell, aura, cast_item: item, script_cast_speed: true });
+                }
+                ModEdit::State(st) => self.holders[idx].script_state = st,
             }
         }
     }

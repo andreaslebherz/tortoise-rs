@@ -79,14 +79,28 @@ pub struct SpellRules {
     pub spell_groups: BTreeMap<u32, Vec<u32>>,
     pub group_stack: BTreeMap<u32, StackRule>,
     pub elixirs: HashMap<u32, u8>,
+    /** @brief SpellCastTimes.dbc: id -> (base, per level, minimum). */
+    pub cast_times: HashMap<u32, [i32; 3]>,
 }
 
 impl SpellRules {
+    /** @brief `SpellEntry::GetCastTime(nullptr)`: no caster (rank 0) and no spell, so no mods or haste. */
+    pub fn cast_time_without_caster(&self, s: &SpellEntry) -> i32 {
+        let Some(&[base, per_level, minimum]) = self.cast_times.get(&s.casting_time_index) else { return 0 };
+        let mut t = (base + per_level * (0 - s.base_level as i32)).max(minimum);
+        if s.attributes & SPELL_ATTR_RANGED != 0 {
+            t += 500;
+        }
+        t.max(0)
+    }
+
     /** @brief Loads every table in C++ order. */
     pub fn load(dbc_dir: &Path, world: &Pool, spells: &SpellStore, maps: &SpellMaps) -> Result<Self, String> {
         let e = |e: tw_db::mysql::Error| e.to_string();
         let mut c = world.get_conn().map_err(e)?;
         let mut r = SpellRules::default();
+        let ct = open_dbc(dbc_dir, "SpellCastTimes.dbc")?;
+        r.cast_times = (0..ct.len()).map(|i| (ct.u32(i, 0), [ct.u32(i, 1) as i32, ct.u32(i, 2) as i32, ct.u32(i, 3) as i32])).collect();
         let dur = open_dbc(dbc_dir, "SpellDuration.dbc")?;
         for i in 0..dur.len() {
             r.durations

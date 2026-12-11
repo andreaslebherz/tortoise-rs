@@ -133,6 +133,7 @@ extern bool katNear;
 #define PROC_EX_NORMAL_HIT 0x1
 #define SPELL_AURA_DUMMY 4
 extern int32 katDuration;
+extern uint32 katSlamCast;
 #define UNIT_STAT_CAN_NOT_REACT 0x8
 #define ATTACK_DISTANCE 5.0f
 
@@ -154,6 +155,7 @@ struct SpellEntry
     uint32 EffectAmplitude[3] = {};
     template <typename A, typename B>
     int32 CalculateDuration(A const*, B const*) const { return katDuration; }
+    uint32 GetCastTime(std::nullptr_t) const { return katSlamCast; }
     uint32 Effect[3] = {};
     uint32 manaCost = 0;
     uint32 ManaCostPercentage = 0;
@@ -247,7 +249,32 @@ struct Item
     uint32 GetEnchantmentId(int) const { return tempEnchant; }
 };
 
-struct SpellModifier;
+typedef uint32 SpellModOp;
+typedef uint32 SpellModType;
+#define SPELLMOD_DAMAGE 0
+#define SPELLMOD_CASTING_TIME 10
+#define SPELLMOD_FLAT 107
+#define SPELLMOD_PCT 108
+/** @brief `SpellModifier` with the C++ bit-field widths (op and type 8 bits, charges 16). */
+struct SpellModifier
+{
+    SpellModifier(SpellModOp _op, SpellModType _type, int32 _value, uint32 _spellId, uint64 _mask, int16 _charges = 0)
+        : op(_op), type(_type), charges(_charges), value(_value), mask(_mask), spellId(_spellId) {}
+    SpellModOp op : 8;
+    SpellModType type : 8;
+    int16 charges : 16;
+    int32 value;
+    uint64 mask;
+    uint32 spellId;
+};
+/** @brief A spell mod as the harness prints it: op:type:value:spell:mask:charges. */
+inline std::string katModText(SpellModifier const* m)
+{
+    char mask[24];
+    snprintf(mask, sizeof(mask), "%llx", (unsigned long long)m->mask);
+    return std::to_string(m->op) + ":" + std::to_string(m->type) + ":" + std::to_string(m->value) + ":" +
+        std::to_string(m->spellId) + ":" + mask + ":" + std::to_string(m->charges);
+}
 
 inline SpellSchools GetFirstSchoolInMask(SpellSchoolMask mask)
 {
@@ -349,6 +376,10 @@ public:
     Unit* GetTarget() const;
     void ApplyModifier(bool, bool = false, bool = false) {}
     void SetInUse(bool) {}
+    SpellModifier* spellMod = nullptr;
+    SpellModifier* GetSpellModifier() const { return spellMod; }
+    std::vector<SpellModifier*> extraMods;
+    void AddExtraSpellModifier(SpellModifier* m) { extraMods.push_back(m); }
 };
 
 struct Spell
@@ -426,6 +457,7 @@ public:
     }
 
     Player* ToPlayer() { return isPlayer ? reinterpret_cast<Player*>(this) : nullptr; }
+    void ApplyCastTimePercentMod(float val, bool apply) { katOut += " casttime:" + std::to_string(int32(val)) + ":" + std::to_string(apply); }
     Player const* ToPlayer() const { return isPlayer ? reinterpret_cast<Player const*>(this) : nullptr; }
     Creature const* ToCreature() const { return isCreature ? reinterpret_cast<Creature const*>(this) : nullptr; }
     Powers GetPowerType() const { return Powers(powerType); }
@@ -571,6 +603,7 @@ class Player : public Unit
 {
 public:
     void ApplySpellMod(uint32, int, float& v, void* = nullptr) { v += katChanceMod; }
+    void AddSpellMod(SpellModifier* m, bool apply) { katOut += " spellmod:" + katModText(m) + ":" + std::to_string(apply); }
     Item* GetItemByPos(uint8, uint8 slot) const { return slot == EQUIPMENT_SLOT_OFFHAND ? offhand : mainhand; }
     void ApplySpellMod(uint32, int, uint32& v) { v += katChargesMod; }
     void CastItemCombatSpell(Unit*, WeaponAttackType att) { katOut += " itemcombat:" + std::to_string(int(att)); }

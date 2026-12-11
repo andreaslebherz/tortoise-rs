@@ -500,7 +500,35 @@ APPLY = {
     "spell_wisdom_of_the_makaru": [45412],
     "spell_frostfire": [51277],
     "spell_turtle_taming_quest_credit": [44000, 44010, 46094, 46700, 1],
+    "spell_mage_arcane_rupture_buff": [52502],
+    "spell_mage_magic_attunement": [11247],
+    "spell_warrior_flurry": [12966, 12967, 12968, 12969, 12970],
 }
+
+MOD_SCRIPTS = ("spell_mage_arcane_rupture_buff", "spell_mage_magic_attunement", "spell_warrior_flurry")
+
+
+def mod_keys(r, script, t):
+    """@brief Spell-mod hook inputs: the aura's own mod (or none), holder charges, Slam's cast time, Flurry's state."""
+    if r.random() < 0.8:
+        t.append(f"smask={r.choice([0, 1 << 21, r.getrandbits(64)]):x}")
+        t.append(f"misc={r.choice([0, 8, 14, r.randint(0, 30)])}")
+    t.append(f"charges={r.choice([0, 0, 1, 3, r.randint(0, 70000)])}")
+    t.append(f"slam={r.choice(['none', 0, 1, 1500, 1500, r.randint(0, 5000)])}")
+    if script == "spell_warrior_flurry":
+        put(t, "atype", r.choice([65, 65, 65, 108, r.randint(0, 226)]))
+        put(t, "eff", r.choice([1, 1, 0, 2]))
+        # 100 + amount must not be 0 (C++ divides by it).
+        put(t, "amount", r.choice([0, 10, 15, 20, 25, 30, r.randint(-99, 3000)]))
+        t.append(f"state={r.choice([0, 0, r.randint(1, 500)])}")
+        if r.random() < 0.7:
+            put(t, "eff", 1)
+            put(t, "atype", 65)
+            put(t, "o_player", 1)
+            put(t, "slam", r.choice([1500, 1500, 0, r.randint(1, 5000)]))
+    else:
+        put(t, "atype", r.choice([107, 108, 108, r.randint(0, 226)]))
+        put(t, "amount", r.choice([19, 99, -50, r.randint(-3000, 3000)]))
 
 
 def steer_apply(r, script, t):
@@ -568,6 +596,8 @@ def apply_case(r, script):
         t.append(f"aura=C:51397:0:0:0:C:4:{r.choice([0, -10, r.randint(1, 100)])}:0:1:0:0:{r.choice([0, 0, 1])}")
     if script == "spell_item_whispers_of_aln":
         t.append(f"state={r.choice([0, r.randint(1, 400), (1 << 32) | r.randint(0, 400), 0xFFFFFF00])}")
+    if script in MOD_SCRIPTS:
+        mod_keys(r, script, t)
     if r.random() < 0.6:
         steer_apply(r, script, t)
     t.append(f"seed={r.randint(1, 2**31)}")

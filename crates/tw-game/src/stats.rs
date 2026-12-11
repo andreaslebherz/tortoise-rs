@@ -505,6 +505,10 @@ impl PlayerStats {
     pub fn handle_aura(&mut self, fs: &mut dyn FieldStore, spells: &SpellStore, ev: &AuraEvent) {
         let a = &ev.aura;
         let apply = ev.apply;
+        if ev.script_cast_speed {
+            cast_time_percent_mod(fs, a.amount, apply);
+            return;
+        }
         let Some(sp) = spells.get(ev.spell) else { return };
         let idx = self.auras.iter().position(|t| t.serial == ev.serial && t.eff == a.eff);
         if apply {
@@ -765,18 +769,7 @@ impl PlayerStats {
                     keep_applied = !apply;
                 }
             }
-            SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK => {
-                let v = amount as f32;
-                let cur = fs.get_f32(f::UNIT_MOD_CAST_SPEED);
-                let factor = if v > 0.0 {
-                    if apply { 100.0 / (100.0 + v) } else { (100.0 + v) / 100.0 }
-                } else if apply {
-                    (100.0 - v) / 100.0
-                } else {
-                    100.0 / (100.0 - v)
-                };
-                fs.set_f32(f::UNIT_MOD_CAST_SPEED, cur * factor);
-            }
+            SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK => cast_time_percent_mod(fs, amount, apply),
             SPELL_AURA_MOD_POWER_COST_SCHOOL_PCT => {
                 for school in 0..7u16 {
                     if misc & (1 << school) != 0 {
@@ -1485,4 +1478,18 @@ fn stat_buff_mod(fs: &mut dyn FieldStore, stat: u16, val: f32, apply: bool) {
 fn res_buff_mod(fs: &mut dyn FieldStore, school: u16, positive: bool, val: f32, apply: bool) {
     let idx = if positive { f::PLAYER_FIELD_RES_BUFF_MODS_POSITIVE + school } else { f::PLAYER_FIELD_RES_BUFF_MODS_NEGATIVE + school };
     apply_signed_float(fs, idx, val, apply);
+}
+
+/** @brief `Unit::ApplyCastTimePercentMod`. */
+fn cast_time_percent_mod(fs: &mut dyn FieldStore, amount: i32, apply: bool) {
+    let v = amount as f32;
+    let cur = fs.get_f32(f::UNIT_MOD_CAST_SPEED);
+    let factor = if v > 0.0 {
+        if apply { 100.0 / (100.0 + v) } else { (100.0 + v) / 100.0 }
+    } else if apply {
+        (100.0 - v) / 100.0
+    } else {
+        100.0 / (100.0 - v)
+    };
+    fs.set_f32(f::UNIT_MOD_CAST_SPEED, cur * factor);
 }

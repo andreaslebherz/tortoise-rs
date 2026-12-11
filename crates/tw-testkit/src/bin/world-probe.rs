@@ -431,6 +431,13 @@ fn fight(
     } else {
         packets.extend(world.collect(Duration::from_secs(seconds)));
     }
+    // PROBE_SPELLMODS=1: spell modifier changes during the fight (eff bit, op, total).
+    if std::env::var_os("PROBE_SPELLMODS").is_some() {
+        for p in packets.iter().filter(|p| matches!(p.opcode, op::SMSG_SET_FLAT_SPELL_MODIFIER | op::SMSG_SET_PCT_SPELL_MODIFIER)) {
+            let v = i32::from_le_bytes([p.body[2], p.body[3], p.body[4], p.body[5]]);
+            println!("{} bit {} op {} total {v}", tw_proto::opcodes::name(p.opcode), p.body[0], p.body[1]);
+        }
+    }
     let moves: Vec<tw_proto::Packet> = packets
         .iter()
         .flat_map(|p| match p.opcode {

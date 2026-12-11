@@ -5,7 +5,10 @@
 
 use tw_common::rng::MtRand;
 
-use super::{ProcWorld, cast, custom, float_to_int32, ms_diff};
+use super::{ModEdit, ModHook, ProcWorld, cast, custom, float_to_int32, ms_diff};
+use crate::aura::SpellMod;
+use crate::defines::class_flag::{CF_MAGE_ARCANE_MISSILES, CF_MAGE_D_A_MAGIC};
+use crate::defines::spellmod::SPELLMOD_DAMAGE;
 use crate::defines::proc_ex::{PROC_EX_CRITICAL_HIT, PROC_EX_IMMUNE};
 use crate::proc_event::{ProcQuery, TriggerCheck};
 use crate::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
@@ -349,3 +352,32 @@ pub(super) fn icicles_after_apply(hk: &super::AuraHook, out: &mut Vec<ProcAction
         out.push(super::hook_remove(ProcUnit::Owner, 52500));
     }
 }
+
+/** @brief `spell_mage_arcane_rupture_buff::OnAfterApply`: the buff's mods affect Arcane Missiles only, plus a
+ * damage mod with the holder's charges. */
+pub fn arcane_rupture_buff_after_apply(h: &ModHook, out: &mut Vec<ModEdit>) {
+    if !h.apply || !h.has_spell_mod {
+        return;
+    }
+    let mask = 1u64 << CF_MAGE_ARCANE_MISSILES;
+    out.push(ModEdit::SetMask(mask));
+    out.push(ModEdit::AddExtra(SpellMod {
+        op: SPELLMOD_DAMAGE,
+        kind: h.aura_type,
+        value: h.amount,
+        mask,
+        spell: h.spell.id,
+        // The SpellModifier constructor takes int16 charges.
+        charges: i32::from(h.charges as i16),
+        serial: 0,
+    }));
+}
+
+/** @brief `spell_mage_magic_attunement::OnAfterApply`: effect 0 affects Amplify/Dampen Magic. */
+pub fn magic_attunement_after_apply(h: &ModHook, out: &mut Vec<ModEdit>) {
+    if !h.apply || h.eff != 0 || !h.has_spell_mod {
+        return;
+    }
+    out.push(ModEdit::SetMask(1u64 << CF_MAGE_D_A_MAGIC));
+}
+
