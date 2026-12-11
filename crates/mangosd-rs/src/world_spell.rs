@@ -586,7 +586,7 @@ impl World {
             if !expired.is_empty() {
                 let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
                 for serial in expired {
-                    ua.remove_holder(&ad, serial);
+                    ua.remove_holder_by(&ad, serial, tw_game::aura::remove_mode::AURA_REMOVE_BY_EXPIRE);
                 }
                 ua.events.clear();
                 ua.packets.clear();

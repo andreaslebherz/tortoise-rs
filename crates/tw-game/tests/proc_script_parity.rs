@@ -72,6 +72,7 @@ impl Case {
                 "aura" => {
                     let x: Vec<&str> = v.split(':').collect();
                     let a = AuraView {
+                        eff: x.get(12).map_or(0, |v| v.parse().expect("eff")),
                         spell: x[1].parse().expect("id"),
                         family: x[2].parse().expect("family"),
                         family_flags: u64::from_str_radix(x[3], 16).expect("flags"),
@@ -280,6 +281,9 @@ impl ProcWorld for Case {
     fn owner_absorb_resist(&self, _: ProcUnit, _: &SpellEntry, _: u32) -> (u32, i32) {
         self.s("absorb_resist").split_once(':').map_or((0, 0), |(a, r)| (a.parse().expect("absorb"), r.parse().expect("resist")))
     }
+    fn unit_has_spell(&self, unit: ProcUnit, spell: u32) -> bool {
+        self.unit_name(unit).is_some_and(|n| self.s("spells").split(',').any(|x| x == format!("{n}{spell}")))
+    }
     fn victim_power_type(&self) -> u32 {
         if self.s("victim") == "none" { 0 } else { self.u("v_ptype") }
     }
@@ -341,6 +345,25 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
             format!("custom:{}:{}:{spell}:{}:{by_spell}", name(*caster), name(*target), bp[0])
         }
         ProcAction::RemoveSpell { spell } => format!("remove:{spell}"),
+        ProcAction::RemoveAuras { unit, spell, caster, mode } => {
+            let on = if name(*unit) == 'O' { String::new() } else { format!("{}:", name(*unit)) };
+            match caster {
+                Some(g) => format!("removecaster:{on}{spell}:{g}"),
+                None if *mode == tw_game::aura::remove_mode::AURA_REMOVE_BY_CANCEL => format!("cancel:{on}{spell}"),
+                None => format!("remove:{on}{spell}"),
+            }
+        }
+        ProcAction::RemoveAuraType { unit, aura_type } => {
+            let on = if name(*unit) == 'O' { String::new() } else { format!("{}:", name(*unit)) };
+            format!("removetype:{on}{aura_type}")
+        }
+        ProcAction::DealHeal { caster, target, spell, amount } => {
+            if name(*caster) == 'O' && name(*target) == 'O' {
+                format!("heal:{amount}:{spell}")
+            } else {
+                format!("dealheal:{}:{}:{spell}:{amount}", name(*caster), name(*target))
+            }
+        }
         ProcAction::ModifyHealth { amount } => format!("modhp:{amount}"),
         ProcAction::SpellDamage { caster, target, spell, school_mask, damage, absorb, resist, dealt } => {
             format!("spelldmg:{}:{}:{spell}:{school_mask}:{damage}:{absorb}:{resist}:{dealt}", name(*caster), name(*target))
@@ -466,7 +489,32 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     }
     let mut texts = Vec::new();
     let mut st = *state;
-    let res = if c.s("hook") == "check" {
+    let res = if c.s("hook") == "apply" {
+        let hk = spells::AuraHook {
+            spell: &aura_spell,
+            eff,
+            apply: c.s("apply") == "1",
+            remove_mode: c.u("rmode"),
+            caster: u64::from(c.u("caster")),
+            stack: c.u("a_stack"),
+            duration: c.s("a_dur").parse().expect("a_dur"),
+            aura_type: c.u("atype"),
+            amount: c.s("amount").parse().expect("amount"),
+            misc: 0,
+            period: c.s("period").parse().expect("period"),
+            script_state: *state,
+        };
+        let mut out = Vec::new();
+        spells::on_after_apply(&hk, c, &mut out);
+        texts = out.iter().filter_map(|a| action(a, c)).collect();
+        // The harness lists changed amounts after the hook, in the owner's aura order.
+        let aura_pos = |t: &String| {
+            let spell: u32 = t.split(':').nth(1).and_then(|x| x.parse().ok()).unwrap_or(0);
+            c.aura_list.iter().position(|x| x.0 == 'O' && x.1.spell == spell).unwrap_or(0)
+        };
+        texts.sort_by_key(|t| if t.starts_with("amount:") { (1, aura_pos(t)) } else { (0, 0) });
+        "applied"
+    } else if c.s("hook") == "check" {
         let q = ProcQuery {
             aura_spell: &aura_spell,
             aura_on_caster: false,
@@ -553,7 +601,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     if script == "spell_hunter_experimental_ammunition" && st == 0 {
         st = 58109;
     }
-    if ["spell_priest_book_of_prayer", "spell_hunter_experimental_ammunition", "spell_paladin_repent", "spell_item_whispers_of_aln"].contains(&script) {
+    if ["spell_priest_book_of_prayer", "spell_hunter_experimental_ammunition", "spell_paladin_repent", "spell_item_whispers_of_aln"].contains(&script) && c.s("hook") != "apply" {
         head += &format!(" st={st}");
     }
     if c.radius.get() != 0.0 {

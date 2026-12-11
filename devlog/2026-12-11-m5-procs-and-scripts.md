@@ -22,6 +22,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8d item, part 1 (19 hooks) | same harness, victim class and power type | 10000 / 10000, 11 of 12 mutations caught (the 12th cannot differ: a `uint32` times 0.1 never overflows `int32`) |
 | S8d item, part 2 (2 hooks) | same harness, absorb/resist and a damage log on the stubs, 2-9 procs in a row | 10000 / 10000, 10 of 11 mutations caught (the 11th cannot differ: `<` vs `<=` both give 0 when equal) |
 | S8d special (2 hooks) | same harness | 10000 / 10000, 3 of 5 mutations caught (one exact-roll edge, one multiply that is the same in signed and unsigned) |
+| S8e aura apply hooks, part 1 (14 hooks) | same harness, new `hook=apply` mode with remove modes | 10000 / 10000, 16 of 16 mutations caught |
 
 Findings worth telling:
 
@@ -63,6 +64,10 @@ Findings worth telling:
 - **Two members, 33 bits.** Whispers of Aln stores accumulated damage and a "released" flag. The damage is
   `int32(damage * percent / 100)` with an unsigned product, so it can go negative, and the flag needs one more
   bit: the per-aura script state went from 32 to 64 bits.
+- **Hooks that run "later".** C++ calls `OnAfterApply` in the middle of applying or removing an aura. The Rust
+  aura code already reported every modifier change as an event for the stat system; scripted spells now also
+  queue a script event with everything the hook reads (remove mode, remaining duration, stack, caster), because
+  on removal the holder is gone by the time the hook runs. The world runs the queue at the end of the tick.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 

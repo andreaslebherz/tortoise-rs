@@ -97,6 +97,13 @@ item part 2 (Impending Doom returns a `SpellDamage` intent, reported until creat
 Whispers of Aln keeps accumulated damage and the released flag in a now 64-bit `script_state`; its release on
 expiry is an OnAfterApply hook, not ported yet), special (Freezing Cold, Vampirism via a silent `ModifyHealth`).
 All proc hooks of the spell script files are ported (no proc hooks in spells_turtle.cpp).
+S8e aura apply hooks, part 1 (14 `OnBeforeApply`/`OnAfterApply` hooks: Efflorescence, Moonclaw, Eyes of the Beast,
+Endless Bond, Whispers of Aln release on expiry, Discombobulate, Icicles, Improved Devotion Aura, Elemental Weapons
+Frostbrand, Shadowmeld, Dust of Disappearance, Wisdom of the Makaru, Frostfire, taming quest credit). `UnitAuras`
+now tracks `AuraRemoveMode` (stack, cancel, death, shield break, expire) and queues a `ScriptEvent` per modifier
+change of a scripted spell; the world runs the hooks at the end of each tick (`run_aura_scripts`, C++ runs them
+inline) and applies their intents (`RemoveAuras` with unit/caster/mode, `RemoveAuraType`, `DealHeal`). L1 mode
+`hook=apply` runs the verbatim C++ hooks. The tick drain is not live-tested yet.
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:
 `ModifyPower`, `StackAura` (Ignite grows the victim's aura: `UnitAuras::restack`), `OwnerState` (C++ static
@@ -104,7 +111,7 @@ per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spe
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT aura apply hooks (Shadow of Death, Enlighten, Whispers of Aln expiry), creature casts (S9) and EventAI (step 6),
+NEXT S8e part 2 (spell-mod edits: Arcane Rupture, Magic Attunement, Flurry; stat recalcs), Shadow of Death, Enlighten, then the other AuraScript hooks (periodic, value, absorb), creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

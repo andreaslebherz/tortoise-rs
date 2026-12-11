@@ -424,3 +424,47 @@ pub(super) fn loop_of_infused_renewal(ctx: &ProcContext, out: &mut Vec<ProcActio
     });
     ProcResult::Ok
 }
+
+/** @brief `spell_item_endless_bond_target::OnAfterApply`: losing the bond's second effect ends the caster's
+ * own link to this target. */
+pub(super) fn endless_bond_target_after_apply(hk: &super::AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    use crate::aura::remove_mode::AURA_REMOVE_BY_DEFAULT;
+    if hk.apply || hk.eff != 1 {
+        return;
+    }
+    let caster = ProcUnit::Unit(hk.caster);
+    if !world.unit_exists(caster) {
+        return;
+    }
+    out.push(ProcAction::RemoveAuras { unit: caster, spell: 58126, caster: Some(world.owner_guid()), mode: AURA_REMOVE_BY_DEFAULT });
+}
+
+/** @brief `spell_item_whispers_of_aln::OnAfterApply`: on expiry the stored damage is released (`Release`). */
+pub(super) fn whispers_of_aln_after_apply(hk: &super::AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    use crate::aura::remove_mode::AURA_REMOVE_BY_EXPIRE;
+    if hk.apply || hk.remove_mode != AURA_REMOVE_BY_EXPIRE {
+        return;
+    }
+    let accumulated = hk.script_state as u32 as i32;
+    let released = hk.script_state >> 32 & 1 != 0;
+    if released || accumulated <= 0 || !world.unit_alive(ProcUnit::Owner) {
+        return;
+    }
+    let mut bp = [0; 3];
+    bp[0] = accumulated;
+    out.push(ProcAction::CastCustom {
+        caster: ProcUnit::Owner,
+        target: ProcUnit::Owner,
+        spell: CACOPHONY_OF_KNOWLEDGE,
+        bp,
+        by_spell: hk.spell.id,
+        cast_item: 0,
+    });
+}
+
+/** @brief `spell_discombobulate::OnAfterApply`: dismounts. */
+pub(super) fn discombobulate_after_apply(hk: &super::AuraHook, out: &mut Vec<ProcAction>) {
+    if hk.apply {
+        out.push(ProcAction::RemoveAuraType { unit: ProcUnit::Owner, aura_type: crate::defines::aura::SPELL_AURA_MOUNTED });
+    }
+}

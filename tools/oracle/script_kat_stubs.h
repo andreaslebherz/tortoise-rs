@@ -265,7 +265,30 @@ struct Modifier
     uint32 m_auraname = 0;
     int32 m_amount = 0;
     int32 m_miscvalue = 0;
+    uint32 periodictime = 0;
 };
+enum AuraRemoveMode
+{
+    AURA_REMOVE_BY_DEFAULT,
+    AURA_REMOVE_BY_STACK,
+    AURA_REMOVE_BY_CANCEL,
+    AURA_REMOVE_BY_DISPEL,
+    AURA_REMOVE_BY_DEATH,
+    AURA_REMOVE_BY_DELETE,
+    AURA_REMOVE_BY_SHIELD_BREAK,
+    AURA_REMOVE_BY_EXPIRE,
+};
+enum TypeID { TYPEID_UNIT = 3, TYPEID_PLAYER = 4 };
+#define SPELL_AURA_PERIODIC_HEAL 8
+#define SPELL_AURA_MOUNTED 78
+/** @brief `m_Events`: the harness runs delayed lambdas at once. */
+struct KatEvents
+{
+    template <typename F>
+    void AddLambdaEventAtOffset(F f, uint32) { f(); }
+};
+extern std::string katSpells;
+extern uint64 katOwnerGuid;
 
 class SpellAuraHolder
 {
@@ -275,6 +298,9 @@ public:
     char targetName = '?';
     uint32 charges = 0;
     uint32 stack = 1;
+    AuraRemoveMode removeMode = AURA_REMOVE_BY_DEFAULT;
+    int32 duration = 0;
+    AuraRemoveMode GetRemoveMode() const { return removeMode; }
     uint32 GetAuraCharges() const { return charges; }
     void SetAuraCharges(uint32 n)
     {
@@ -317,6 +343,8 @@ public:
     SpellEntry const* GetSpellProto() const { return &holder->proto; }
     SpellAuraHolder* GetHolder() const { return holder; }
     uint32 GetStackAmount() const { return holder->stack; }
+    AuraRemoveMode GetRemoveMode() const { return holder->removeMode; }
+    int32 GetAuraDuration() const { return holder->duration; }
     Unit* GetCaster() const;
     Unit* GetTarget() const;
     void ApplyModifier(bool, bool = false, bool = false) {}
@@ -415,7 +443,7 @@ public:
                 return a;
         return nullptr;
     }
-    void RemoveAurasDueToSpell(uint32 id) { katOut += " remove:" + std::to_string(id); }
+    void RemoveAurasDueToSpell(uint32 id) { katOut += " remove:" + katOn() + std::to_string(id); }
     void CalculateDamageAbsorbAndResist(Unit*, SpellSchoolMask, DamageEffectType, uint32, uint32* absorb, int32* resist, SpellEntry const*)
     {
         *absorb = katAbsorb;
@@ -431,7 +459,22 @@ public:
     {
         katOut += " spelldmg:" + katDamageLog + ":" + std::to_string(damage);
     }
-    void RemoveAurasDueToSpellByCancel(uint32 id) { katOut += " remove:" + std::to_string(id); }
+    /** @brief Unit prefix of a removal on a unit other than the owner. */
+    std::string katOn() const { return name == 'O' ? "" : std::string(1, name) + ":"; }
+    void RemoveAurasDueToSpellByCancel(uint32 id) { katOut += " cancel:" + katOn() + std::to_string(id); }
+    void RemoveSpellsCausingAura(uint32 type) { katOut += " removetype:" + katOn() + std::to_string(type); }
+    void DealHeal(Unit* target, uint32 amount, SpellEntry const* spell, bool = false)
+    {
+        if (name == 'O' && target->name == 'O')
+        {
+            katOut += " heal:" + std::to_string(amount) + ":" + std::to_string(spell->Id);
+            return;
+        }
+        katOut += " dealheal:" + std::string(1, name) + ":" + std::string(1, target->name) + ":" + std::to_string(spell->Id) + ":" + std::to_string(amount);
+    }
+    bool HasSpell(uint32 id) const { return katSpells.find("," + std::string(1, name) + std::to_string(id) + ",") != std::string::npos; }
+    TypeID GetTypeId() const { return isPlayer ? TYPEID_PLAYER : TYPEID_UNIT; }
+    KatEvents m_Events;
     bool IsWithinDistInMap(Unit const*, float) const { return katNear; }
     SpellAuraHolder* GetSpellAuraHolder(uint32 id) const
     {
@@ -465,8 +508,8 @@ public:
     Unit* GetCharm() const { return charm; }
     Item* offhand = nullptr;
     void RemoveSpellCooldown(uint32 id, bool) { katOut += " clearcd:" + std::to_string(id); }
-    void DealHeal(Unit*, uint32 amount, SpellEntry const* s) { katOut += " heal:" + std::to_string(amount) + ":" + std::to_string(s->Id); }
-    void RemoveAurasByCasterSpell(uint32 id, ObjectGuid caster) { katOut += " removecaster:" + std::to_string(id) + ":" + std::to_string(caster.raw); }
+    // The owner's GUID changes per case; the Rust fake calls it 1.
+    void RemoveAurasByCasterSpell(uint32 id, ObjectGuid caster) { katOut += " removecaster:" + katOn() + std::to_string(id) + ":" + std::to_string(caster.raw == katOwnerGuid ? 1 : caster.raw); }
     void ModifyPower(Powers p, int32 d) { katOut += " power:" + std::to_string(int(p)) + ":" + std::to_string(d); }
     void CastCustomSpell(Unit* target, SpellEntry const* spell, int32 const* bp0, int32 const* bp1, int32 const* bp2, bool t, Item* item = nullptr, Aura* by = nullptr)
     {
@@ -552,6 +595,8 @@ struct AuraScript
 {
     virtual ~AuraScript() {}
     virtual std::optional<SpellAuraProcResult> OnProc(Unit*, Unit*, uint32, int32, Aura*, SpellEntry const*, uint32, uint32, uint32) { return std::nullopt; }
+    virtual void OnBeforeApply(Aura*, bool) {}
+    virtual void OnAfterApply(Aura*, bool) {}
     virtual std::optional<SpellProcEventTriggerCheck> OnCheckProc(Unit const*, Unit*, SpellAuraHolder*, SpellEntry const*, uint32, uint32, WeaponAttackType, bool) { return std::nullopt; }
 };
 

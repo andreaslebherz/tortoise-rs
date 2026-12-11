@@ -285,3 +285,19 @@ pub(super) fn swift_aspects(
     }
     ProcResult::Failed
 }
+
+/** @brief `spell_hunter_eyes_of_the_beast::OnAfterApply`: the talent's bond buff follows the possession. */
+pub(super) fn eyes_of_the_beast_after_apply(hk: &super::AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    let caster = ProcUnit::Unit(hk.caster);
+    if !world.unit_exists(caster) {
+        return;
+    }
+    let bond = if world.unit_has_spell(caster, 19557) {
+        45662
+    } else if world.unit_has_spell(caster, 19558) {
+        45663
+    } else {
+        return;
+    };
+    out.push(if hk.apply { super::hook_cast(hk, caster, caster, bond, false) } else { super::hook_remove(caster, bond) });
+}

@@ -342,3 +342,10 @@ pub(super) fn flash_freeze_check(q: &ProcQuery, world: &dyn ProcWorld) -> Option
     }
     None
 }
+
+/** @brief `spell_mage_icicles_aura::OnAfterApply`: Icicles end Flash Freeze. */
+pub(super) fn icicles_after_apply(hk: &super::AuraHook, out: &mut Vec<ProcAction>) {
+    if hk.apply && hk.eff == 0 {
+        out.push(super::hook_remove(ProcUnit::Owner, 52500));
+    }
+}

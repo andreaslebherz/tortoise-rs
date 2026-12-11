@@ -485,10 +485,103 @@ def steps(r, pid, script):
     return "steps=" + ",".join(out)
 
 
+APPLY = {
+    "spell_druid_efflorescence": [774, 8936, 9840],
+    "spell_druid_moonclaw": [24931],
+    "spell_hunter_eyes_of_the_beast": [1002],
+    "spell_item_endless_bond_target": [58126],
+    "spell_item_whispers_of_aln": [58231],
+    "spell_discombobulate": [4060],
+    "spell_mage_icicles": [52501],
+    "spell_paladin_improved_devotion_aura": [45071],
+    "spell_shaman_elemental_weapons": [16266, 29079, 29080, 1],
+    "spell_shadowmeld": [20580],
+    "spell_dust_of_disappearance": [52503],
+    "spell_wisdom_of_the_makaru": [45412],
+    "spell_frostfire": [51277],
+    "spell_turtle_taming_quest_credit": [44000, 44010, 46094, 46700, 1],
+}
+
+
+def steer_apply(r, script, t):
+    """@brief Lines the case up with the hook's success path."""
+    if script == "spell_druid_efflorescence":
+        put(t, "apply", 0)
+        put(t, "rmode", r.choice([1, 1, 1, 7, 0]))
+        put(t, "atype", 8)
+        put(t, "a_fam", 7)
+        put(t, "a_ff", f"{r.choice([1 << 4, 1 << 6]):x}")
+        put(t, "caster", 5)
+        put(t, "c_exists", 1)
+        put(t, "o_alive", 1)
+        put(t, "a_dur", r.choice([r.randint(1, 15000), r.randint(1, 15000), -r.randint(1, 15000)]))
+        put(t, "period", r.choice([3000, r.randint(1, 5000)]))
+        put(t, "amount", r.randint(1, 3000))
+        t.append(f"aura=C:51397:0:0:0:C:4:{r.choice([r.randint(1, 100), r.randint(1, 100), -r.randint(1, 100)])}:0:1:0:0:0")
+    elif script == "spell_druid_moonclaw":
+        put(t, "apply", 0)
+        for sid in (24932, 24907):
+            t.append(f"aura=O:{sid}:0:0:0:O:4:{r.choice([3, 4, 5, 10])}:0:1:0:0:0")
+    elif script in ("spell_item_whispers_of_aln", "spell_turtle_taming_quest_credit"):
+        put(t, "apply", 0)
+        put(t, "rmode", 7)
+        put(t, "o_alive", 1)
+        put(t, "c_exists", 1)
+        put(t, "c_alive", 1)
+        put(t, "caster", 5)
+        if script == "spell_item_whispers_of_aln":
+            put(t, "state", r.choice([r.randint(1, 400), (1 << 32) | r.randint(0, 400)]))
+        else:
+            put(t, "a_id", r.choice(APPLY[script]))
+    elif script == "spell_item_endless_bond_target":
+        put(t, "apply", 0)
+        put(t, "eff", 1)
+        put(t, "c_exists", 1)
+        put(t, "caster", r.choice([5, 9]))
+
+
+def apply_case(r, script):
+    """@brief One OnBeforeApply / OnAfterApply call: apply or removal (with its remove mode) of one effect."""
+    apply = r.choice([0, 1])
+    t = [f"hook=apply", f"script={script}", f"a_id={r.choice(APPLY[script])}", f"eff={r.choice([0, 0, 1, 2])}", f"apply={apply}"]
+    t.append(f"rmode={0 if apply else r.choice([0, 1, 1, 2, 3, 4, 6, 7, 7])}")
+    t.append(f"atype={r.choice([8, 8, 4, 78, r.randint(0, 226)])}")
+    t.append(f"amount={r.choice([0, -5, r.randint(1, 3000), r.randint(1, 3000)])}")
+    t.append(f"period={r.choice([0, 3000, 3000, r.randint(1, 5000)])}")
+    t.append(f"a_dur={r.choice([0, -1, r.randint(1, 15000), r.randint(1, 15000)])}")
+    t.append(f"a_stack={r.choice([1, 9, 10, 10, 11, r.randint(1, 20)])}")
+    t.append(f"caster={r.choice([1, 5, 5, 3, 9])}")
+    t.append(f"c_exists={r.choice([1, 1, 1, 0])}")
+    t.append(f"c_alive={r.choice([1, 1, 1, 0])}")
+    t.append(f"o_alive={r.choice([1, 1, 1, 0])}")
+    t.append(f"o_player={r.choice([1, 1, 0])}")
+    t.append(f"victim=none")
+    fam, ff = r.choice([(7, 1 << 4), (7, 1 << 6), (7, 1 << 5), (0, 0)])
+    t.append(f"a_fam={fam}")
+    t.append(f"a_ff={ff:x}")
+    t.append(f"a_trig={r.choice([0, 45413, r.randint(1, 60000)])}")
+    t.append(f"spells={','.join(r.sample(['C19557', 'C19558', 'O19557', 'C1'], r.randint(0, 2)))}")
+    for _ in range(r.randint(0, 3)):
+        sid = r.choice([24932, 24907, 58248, 58249, 58250, 21009, 999])
+        t.append(f"aura=O:{sid}:0:0:0:{r.choice('OOC')}:4:{r.choice([1, 2, 3, 4, 5, 10])}:0:1:0:0:{r.choice([0, 0, 1])}")
+    if r.random() < 0.6:
+        t.append(f"aura=C:51397:0:0:0:C:4:{r.choice([0, -10, r.randint(1, 100)])}:0:1:0:0:{r.choice([0, 0, 1])}")
+    if script == "spell_item_whispers_of_aln":
+        t.append(f"state={r.choice([0, r.randint(1, 400), (1 << 32) | r.randint(0, 400), 0xFFFFFF00])}")
+    if r.random() < 0.6:
+        steer_apply(r, script, t)
+    t.append(f"seed={r.randint(1, 2**31)}")
+    t.append("steps=1000:1000:0:0")
+    return t
+
+
 def main():
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 10000
     r = random.Random(20261211)
     for _ in range(count):
+        if r.random() < 0.15:
+            print(" ".join(apply_case(r, r.choice(list(APPLY)))))
+            continue
         check = r.random() < 0.2
         script = r.choice(list(CHECK if check else PROC))
         t = [f"hook={'check' if check else 'proc'}", f"script={script}"]

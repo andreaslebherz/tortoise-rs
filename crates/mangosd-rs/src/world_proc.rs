@@ -220,6 +220,7 @@ impl ProcWorld for WorldView<'_> {
             let s = self.w.game.spells.get(h.spell);
             for a in h.auras.iter().flatten() {
                 out.push(tw_game::scripts::spells::AuraView {
+                    eff: a.eff,
                     spell: h.spell,
                     family: s.map_or(0, |s| s.spell_family_name),
                     family_flags: s.map_or(0, |s| s.spell_family_flags),
@@ -377,6 +378,13 @@ impl ProcWorld for WorldView<'_> {
     fn owner_absorb_resist(&self, _: ProcUnit, _: &tw_game::spell::SpellEntry, _: u32) -> (u32, i32) {
         // Absorb auras and resist rolls for damage outside a spell hit come with S9.
         (0, 0)
+    }
+
+    fn unit_has_spell(&self, unit: ProcUnit, spell: u32) -> bool {
+        match self.side(unit) {
+            Some(ProcSide::Player(_)) => self.side(unit).and_then(|s| self.w.side_auras(s)).is_some_and(|ua| ua.known_spells.contains(&spell)),
+            _ => false,
+        }
     }
 
     fn victim_power_type(&self) -> u32 {
@@ -874,6 +882,57 @@ impl World {
         }
     }
 
+    /** @brief Runs `OnBeforeApply` / `OnAfterApply` of the scripted auras changed since the last call, on players
+     * and creatures, and applies their intents (which may change more auras: a few rounds). */
+    pub(super) fn run_aura_scripts(&mut self) {
+        for _ in 0..8 {
+            let mut sides: Vec<ProcSide> = self
+                .sessions
+                .iter()
+                .filter(|(_, s)| s.player.as_ref().is_some_and(|p| !p.auras.script_events.is_empty()))
+                .map(|(&a, _)| ProcSide::Player(a))
+                .collect();
+            sides.extend(
+                self.creatures
+                    .active()
+                    .into_iter()
+                    .filter(|&i| self.creatures.unit(i).and_then(|c| c.auras.as_ref()).is_some_and(|ua| !ua.script_events.is_empty()))
+                    .map(ProcSide::Creature),
+            );
+            if sides.is_empty() {
+                return;
+            }
+            for side in sides {
+                let Some(events) = self.side_auras_mut(side).map(|ua| std::mem::take(&mut ua.script_events)) else { continue };
+                let mut actions = Vec::new();
+                {
+                    let view = WorldView { w: self, owner: side, other: None };
+                    for ev in &events {
+                        let Some(spell) = self.game.spells.get(ev.spell) else { continue };
+                        let hk = tw_game::scripts::spells::AuraHook {
+                            spell,
+                            eff: ev.aura.eff,
+                            apply: ev.apply,
+                            remove_mode: ev.remove_mode,
+                            caster: ev.caster,
+                            stack: ev.stack,
+                            duration: ev.duration,
+                            aura_type: ev.aura.aura_type,
+                            amount: ev.aura.amount,
+                            misc: ev.aura.misc,
+                            period: ev.aura.periodic,
+                            script_state: ev.script_state,
+                        };
+                        tw_game::scripts::spells::on_after_apply(&hk, &view, &mut actions);
+                    }
+                }
+                for a in &actions {
+                    self.apply_proc_action(side, None, a);
+                }
+            }
+        }
+    }
+
     /** @brief One handler action in the world. */
     fn apply_proc_action(&mut self, owner: ProcSide, other: Option<ProcSide>, a: &ProcAction) {
         let unit = |u: ProcUnit| match u {
@@ -897,6 +956,37 @@ impl World {
             }
             ProcAction::SpellDamage { spell, .. } => {
                 self.report_proc(spell, "script damage from an aura caster needs creature spell damage (S9)");
+            }
+            ProcAction::RemoveAuras { unit: u, spell, caster, mode } => {
+                let Some(side) = unit(u) else { return };
+                self.with_auras(side, |ua, ad| match caster {
+                    None => ua.remove_spell_by(ad, spell, mode),
+                    Some(c) => ua.remove_spell_by_caster(ad, spell, c),
+                });
+            }
+            ProcAction::RemoveAuraType { unit: u, aura_type } => {
+                let Some(side) = unit(u) else { return };
+                self.with_auras(side, |ua, ad| {
+                    let serials: Vec<u64> =
+                        ua.holders.iter().filter(|h| h.auras.iter().flatten().any(|a| a.aura_type == aura_type)).map(|h| h.serial).collect();
+                    for serial in serials {
+                        ua.remove_holder(ad, serial);
+                    }
+                });
+            }
+            ProcAction::DealHeal { caster, target, spell, amount } => {
+                let caster_guid = unit(caster).map_or(0, |c| self.side_guid(c));
+                if let Some(ProcSide::Player(account)) = unit(target)
+                    && let Some(p) = self.player_mut(account)
+                    && !p.combat.dead
+                {
+                    let (cur, max) = (p.fields.get(UNIT_FIELD_HEALTH), p.fields.get(UNIT_FIELD_MAXHEALTH));
+                    p.fields.set(UNIT_FIELD_HEALTH, cur.saturating_add(amount).min(max));
+                    let guid = p.guid;
+                    self.send_to_viewers(guid, &Packet::new(op::SMSG_SPELLHEALLOG, tw_game::spell_damage::heal_log(guid, caster_guid, spell, amount, false)));
+                } else {
+                    self.report_proc(spell, "script heals on creatures are not applied yet");
+                }
             }
             ProcAction::RemoveSpell { spell } => {
                 self.with_auras(owner, |ua, ad| ua.remove_spell(ad, spell));

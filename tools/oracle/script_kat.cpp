@@ -26,6 +26,7 @@ uint64 katOwnerGuid = 0;
 int32 katDuration = 0;
 int32 katSpellPower = 0;
 int32 katChargesMod = 0;
+std::string katSpells;
 uint32 katAbsorb = 0;
 int32 katResist = 0;
 std::string katDamageLog;
@@ -99,6 +100,18 @@ int main()
         {"spell_warlock_unleashed_potential", [] { return new spell_warlock_unleashed_potential(); }},
         {"spell_freezing_cold_passive", [] { return new spell_freezing_cold_passive(); }},
         {"spell_vampirism", [] { return new spell_vampirism(); }},
+        {"spell_druid_efflorescence", [] { return new spell_druid_efflorescence(); }},
+        {"spell_druid_moonclaw", [] { return new spell_druid_moonclaw(); }},
+        {"spell_hunter_eyes_of_the_beast", [] { return new spell_hunter_eyes_of_the_beast(); }},
+        {"spell_item_endless_bond_target", [] { return new spell_item_endless_bond_target(); }},
+        {"spell_discombobulate", [] { return new spell_discombobulate(); }},
+        {"spell_mage_icicles", [] { return new spell_mage_icicles_aura(); }},
+        {"spell_paladin_improved_devotion_aura", [] { return new spell_paladin_improved_devotion_aura(); }},
+        {"spell_shadowmeld", [] { return new spell_shadowmeld(); }},
+        {"spell_dust_of_disappearance", [] { return new spell_dust_of_disappearance(); }},
+        {"spell_wisdom_of_the_makaru", [] { return new spell_wisdom_of_the_makaru(); }},
+        {"spell_frostfire", [] { return new spell_frostfire(); }},
+        {"spell_turtle_taming_quest_credit", [] { return new spell_turtle_taming_quest_credit(); }},
         {"spell_item_impending_doom", [] { return new spell_item_impending_doom(); }},
         {"spell_item_whispers_of_aln", [] { return new spell_item_whispers_of_aln(); }},
         {"spell_item_bonus_healing", [] { return new spell_item_bonus_healing(); }},
@@ -146,6 +159,7 @@ int main()
         katDuration = 0;
         katSpellPower = 0;
         katChargesMod = 0;
+        katSpells.clear();
         katAbsorb = 0;
         katResist = 0;
         katAttackable = false;
@@ -156,6 +170,7 @@ int main()
         third.name = 'C';
         third.guid.raw = 5;
         bool thirdExists = false;
+        bool applyHook = false;
         uint32 cooldown = 0;
         bool isVictim = false;
         katChanceMod = 0.0f;
@@ -236,6 +251,12 @@ int main()
             else if (k == "v_ptype") victim.powerType = u();
             else if (k == "v_class") victim.cls = uint8(u());
             else if (k == "o_xmute") owner.extraMute = v == "1";
+            else if (k == "spells") katSpells = "," + v + ",";
+            else if (k == "apply") applyHook = v == "1";
+            else if (k == "rmode") holder.removeMode = AuraRemoveMode(u());
+            else if (k == "a_dur") holder.duration = i();
+            else if (k == "period") aura.mod.periodictime = u();
+            else if (k == "a_stack") holder.stack = u();
             else if (k == "absorb_resist")
             {
                 auto c = v.find(':');
@@ -342,7 +363,9 @@ int main()
                 a.mod.m_auraname = std::stoul(x[6]);
                 a.mod.m_amount = std::stoi(x[7]);
                 a.mod.m_miscvalue = std::stoi(x[8]);
-                (x[0][0] == 'O' ? owner : victim).auraList.push_back(&a);
+                if (x.size() > 12)
+                    a.eff = SpellEffectIndex(std::stoul(x[12]));
+                (x[0][0] == 'O' ? owner : x[0][0] == 'C' ? third : victim).auraList.push_back(&a);
             }
             else if (k == "is_victim") isVictim = v == "1";
             else if (k == "a_chance") holder.proto.procChance = u();
@@ -454,7 +477,20 @@ int main()
                 owner.current = &c;
             }
             std::string res;
-            if (hook == "check")
+            if (hook == "apply")
+            {
+                std::vector<int32> before;
+                for (Aura* a : owner.auraList)
+                    before.push_back(a->mod.m_amount);
+                s->OnBeforeApply(&aura, applyHook);
+                s->OnAfterApply(&aura, applyHook);
+                size_t n = 0;
+                for (Aura* a : owner.auraList)
+                    if (a->mod.m_amount != before[n++])
+                        katOut += " amount:" + std::to_string(a->GetId()) + ":" + std::to_string(int(a->eff)) + ":" + std::to_string(a->mod.m_amount);
+                res = "applied";
+            }
+            else if (hook == "check")
             {
                 auto r = s->OnCheckProc(&owner, pVictim, &holder, procSpell, flag, ex, att, isVictim);
                 res = !r ? "none" : *r == SPELL_PROC_TRIGGER_OK ? "c_ok" : *r == SPELL_PROC_TRIGGER_FAILED ? "c_failed" : "c_roll";
@@ -477,7 +513,7 @@ int main()
                 res += " st=" + std::to_string(e->m_nextState);
             if (auto* r = dynamic_cast<spell_paladin_repent*>(s))
                 res += " st=" + std::to_string(r->m_lastProcTime);
-            if (auto* w = dynamic_cast<spell_item_whispers_of_aln*>(s))
+            if (auto* w = dynamic_cast<spell_item_whispers_of_aln*>(s); w && hook != "apply")
                 res += " st=" + std::to_string(uint64(uint32(w->m_accumulatedDamage)) | uint64(w->m_released) << 32);
             if (katRadius != 0.0f)
             {

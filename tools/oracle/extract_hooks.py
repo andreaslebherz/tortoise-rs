@@ -1,7 +1,7 @@
 """
 @brief Copies AuraScript structs out of a scripts/spells/*.cpp file, keeping only their proc hooks (OnProc,
 OnCheckProc), static helpers and data members verbatim, so script_kat compiles the original hook bodies against stub classes.
-Usage: extract_hooks.py FILE STRUCT [...] > out.cpp
+Usage: extract_hooks.py FILE STRUCT[:apply] [...] > out.cpp (":apply" also keeps OnBeforeApply / OnAfterApply)
 """
 import re
 import sys
@@ -58,7 +58,9 @@ def members(text, start):
 def main():
     path = sys.argv[1]
     text = open(path, encoding="utf-8", errors="replace").read()
-    for name in sys.argv[2:]:
+    for arg in sys.argv[2:]:
+        name, _, extra = arg.partition(":")
+        hooks = HOOKS + (("OnBeforeApply(", "OnAfterApply(") if extra == "apply" else ())
         m = re.search(rf"^struct {name} : public AuraScript\s*\n", text, re.M)
         if not m:
             sys.exit(f"extract_hooks: struct {name} not found")
@@ -71,7 +73,7 @@ def main():
                 continue
             is_method = "(" in s.split("{")[0] and s.endswith("}")
             # Static member functions are the hooks' own pure helpers (GetRepentAura).
-            if not is_method or s.startswith("static ") or any(h in s.split("{")[0] for h in HOOKS + HELPERS):
+            if not is_method or s.startswith("static ") or any(h in s.split("{")[0] for h in hooks + HELPERS):
                 print("    " + s)
         print("};\n")
 

@@ -48,6 +48,13 @@ pub enum ProcAction {
     TriggerDamage { spell: u32, eff: usize },
     /** @brief `RemoveAurasByCasterSpell(spell, caster)` on the owner. */
     RemoveByCasterSpell { spell: u32, caster: u64 },
+    /** @brief `RemoveAurasDueToSpell` (`caster` None) or `RemoveAurasByCasterSpell` on any unit, with the
+     * `AuraRemoveMode` the hooks of the removed auras see. */
+    RemoveAuras { unit: ProcUnit, spell: u32, caster: Option<u64>, mode: u32 },
+    /** @brief `RemoveSpellsCausingAura(aura_type)`. */
+    RemoveAuraType { unit: ProcUnit, aura_type: u32 },
+    /** @brief `caster->DealHeal(target, amount, spell)`: heal with a log, outside a spell hit. */
+    DealHeal { caster: ProcUnit, target: ProcUnit, spell: u32, amount: u32 },
     /** @brief `owner->ModifyHealth(amount)`: health changes without a heal log. */
     ModifyHealth { amount: i32 },
     /** @brief `caster` hits `target` with `spell` outside the spell pipeline: the damage log shows `damage` with

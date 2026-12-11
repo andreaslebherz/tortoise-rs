@@ -365,6 +365,7 @@ impl World {
         self.update_aggro();
         self.update_combat();
         self.update_death();
+        self.run_aura_scripts();
         self.update_visibility();
         let mut dead = Vec::new();
         for (account, session) in &mut self.sessions {

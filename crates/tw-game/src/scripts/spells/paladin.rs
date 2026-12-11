@@ -451,3 +451,11 @@ pub(super) fn shield_specialization(
     }
     ProcResult::Ok
 }
+
+/** @brief `spell_paladin_improved_devotion_aura::OnAfterApply`: the damage reduction leaves with the talent
+ * aura. */
+pub(super) fn improved_devotion_aura_after_apply(hk: &super::AuraHook, out: &mut Vec<ProcAction>) {
+    if !hk.apply {
+        out.push(super::hook_remove(ProcUnit::Owner, 45073));
+    }
+}

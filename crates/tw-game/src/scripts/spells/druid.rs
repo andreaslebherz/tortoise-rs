@@ -13,6 +13,7 @@ use crate::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcRes
 use crate::spell::SpellEntry;
 
 const SPELLFAMILY_DRUID: u32 = 7;
+const EFFLORESCENCE: u32 = 51397;
 const CF_WRATH: u64 = 1 << 0;
 const CF_STARFIRE: u64 = 1 << 2;
 const CF_REJUVENATION: u64 = 1 << 4;
@@ -310,4 +311,45 @@ pub(super) fn thorns_explosion(
     }
     out.push(cast(ProcUnit::Victim, h.spell.effect_trigger_spell[eff], h));
     ProcResult::Ok
+}
+
+/** @brief `spell_druid_efflorescence::OnAfterApply`: a Rejuvenation or Regrowth replaced by a new cast heals
+ * the caster's Efflorescence share of what it had left. */
+pub(super) fn efflorescence_after_apply(hk: &super::AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    use crate::aura::remove_mode::AURA_REMOVE_BY_STACK;
+    use crate::defines::aura::SPELL_AURA_PERIODIC_HEAL;
+    if hk.apply || hk.remove_mode != AURA_REMOVE_BY_STACK || hk.aura_type != SPELL_AURA_PERIODIC_HEAL {
+        return;
+    }
+    if hk.spell.spell_family_name != SPELLFAMILY_DRUID || hk.spell.spell_family_flags & (CF_REJUVENATION | CF_REGROWTH) == 0 {
+        return;
+    }
+    let caster = ProcUnit::Unit(hk.caster);
+    if !world.unit_exists(caster) || !world.unit_alive(ProcUnit::Owner) {
+        return;
+    }
+    let Some(efflorescence) = world.unit_auras(caster).into_iter().find(|a| a.spell == EFFLORESCENCE && a.eff == 0) else { return };
+    if hk.duration <= 0 || hk.period == 0 || hk.amount <= 0 {
+        return;
+    }
+    let remaining = float_to_int32(hk.amount as f32 * hk.duration as f32 / hk.period as f32);
+    let heal = remaining.wrapping_mul(efflorescence.amount).wrapping_div(100);
+    if heal > 0 {
+        out.push(ProcAction::DealHeal { caster, target: ProcUnit::Owner, spell: EFFLORESCENCE, amount: heal as u32 });
+    }
+}
+
+/** @brief `spell_druid_moonclaw::OnAfterApply`: the owner's own Moonkin auras lose a point (down to 3) when
+ * Moonclaw goes. */
+pub(super) fn moonclaw_after_apply(hk: &super::AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    for spell in [24932, 24907] {
+        // UpdateAura re-applies the modifier on apply too; only the removal changes it.
+        let Some(a) = world.unit_auras(ProcUnit::Owner).into_iter().find(|a| a.spell == spell && a.eff == 0) else { continue };
+        if a.caster != world.owner_guid() {
+            continue;
+        }
+        if !hk.apply && a.amount > 3 {
+            out.push(ProcAction::SetAuraAmount { spell, eff: 0, amount: a.amount - 1 });
+        }
+    }
 }

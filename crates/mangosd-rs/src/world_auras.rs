@@ -173,7 +173,7 @@ impl World {
                     })
                 });
                 for serial in expired {
-                    p.auras.remove_holder(&ad, serial);
+                    p.auras.remove_holder_by(&ad, serial, tw_game::aura::remove_mode::AURA_REMOVE_BY_EXPIRE);
                 }
                 tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
                 let mut packets: Vec<Packet> = p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect();
@@ -326,7 +326,7 @@ impl World {
             return Vec::new();
         }
         let ad = tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
-        p.auras.remove_spell(&ad, spell);
+        p.auras.remove_spell_by(&ad, spell, tw_game::aura::remove_mode::AURA_REMOVE_BY_CANCEL);
         tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
         p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect()
     }

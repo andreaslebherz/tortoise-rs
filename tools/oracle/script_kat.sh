@@ -67,8 +67,10 @@ S=$CORE/src/scripts/spells
       'SpellAuraHolder* GetActiveEarthShieldHolder(' 'SpellAuraHolder* GetActiveWaterShieldHolder(' \
       'uint32 GetWaterShieldMaxCharges(' 'uint32 GetEarthShieldMaxCharges(' 'bool IsOffensiveNatureDirectSpell(' \
       'void TriggerElementalShell('
+  python3 -I "$HERE/extract_functions.py" "$S/spell_shaman.cpp" 'uint32 GetElementalWeaponsFrostbrandSpell(' \
+      'void RemoveElementalWeaponsFrostbrandAuras('
   python3 -I "$HERE/extract_hooks.py" "$S/spell_shaman.cpp" spell_shaman_call_of_earth spell_shaman_earth_shield \
-      spell_shaman_elemental_focus spell_shaman_elemental_weapons spell_shaman_lightning_shield \
+      spell_shaman_elemental_focus spell_shaman_elemental_weapons:apply spell_shaman_lightning_shield \
       spell_shaman_lightning_speed spell_shaman_stormstrike spell_shaman_tidal_surge spell_shaman_undertow \
       spell_shaman_water_shield
   sed -n '/^enum WarlockSpells/,/^};/p' "$S/spell_warlock.cpp"
@@ -78,7 +80,7 @@ S=$CORE/src/scripts/spells
       spell_warlock_felstone spell_warlock_pyroclasm spell_warlock_shadow_vulnerability spell_warlock_unleashed_potential
   sed -n '/^enum ItemSpells/,/^};/p' "$S/spell_item.cpp"
   python3 -I "$HERE/extract_functions.py" "$S/spell_item.cpp" 'uint32 GetClassBuffForTarget('
-  python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_bonus_healing spell_item_corrupted_healing spell_item_impending_doom spell_item_whispers_of_aln \
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_bonus_healing spell_item_corrupted_healing spell_item_impending_doom spell_item_whispers_of_aln:apply \
       spell_item_dreamwalker_healing_touch spell_item_dreamwalker_regrowth spell_item_dreamwalker_rejuvenation \
       spell_item_greater_heal_t3 spell_item_healing_touch_refund spell_item_holy_power spell_item_lesser_healing_wave_relic \
       spell_item_mana_surge spell_item_oracle_healing_bonus spell_item_persistent_shield \
@@ -86,6 +88,14 @@ S=$CORE/src/scripts/spells
       spell_item_unrelenting_strikes spell_item_vial_of_potent_venoms spell_item_wild_regeneration \
       spell_loop_of_infused_renewal
   python3 -I "$HERE/extract_hooks.py" "$S/spell_special.cpp" spell_freezing_cold_passive spell_vampirism
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_druid.cpp" spell_druid_efflorescence:apply spell_druid_moonclaw:apply
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_hunter.cpp" spell_hunter_eyes_of_the_beast:apply
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_endless_bond_target:apply spell_discombobulate:apply
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_mage.cpp" spell_mage_icicles_aura:apply
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_paladin.cpp" spell_paladin_improved_devotion_aura:apply
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_special.cpp" spell_shadowmeld:apply spell_dust_of_disappearance:apply \
+      spell_wisdom_of_the_makaru:apply spell_frostfire:apply
+  python3 -I "$HERE/extract_hooks.py" "$S/spells_turtle.cpp" spell_turtle_taming_quest_credit:apply
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

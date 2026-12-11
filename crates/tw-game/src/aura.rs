@@ -104,6 +104,35 @@ pub struct AuraEvent {
     pub cast_item: u64,
 }
 
+/** @brief C++ `AuraRemoveMode`. */
+pub mod remove_mode {
+    pub const AURA_REMOVE_BY_DEFAULT: u32 = 0;
+    pub const AURA_REMOVE_BY_STACK: u32 = 1;
+    pub const AURA_REMOVE_BY_CANCEL: u32 = 2;
+    pub const AURA_REMOVE_BY_DISPEL: u32 = 3;
+    pub const AURA_REMOVE_BY_DEATH: u32 = 4;
+    pub const AURA_REMOVE_BY_DELETE: u32 = 5;
+    pub const AURA_REMOVE_BY_SHIELD_BREAK: u32 = 6;
+    pub const AURA_REMOVE_BY_EXPIRE: u32 = 7;
+}
+use remove_mode::*;
+
+/** @brief One `Aura::ApplyModifier` of a holder whose spell has an aura script: what `OnAfterApply` reads,
+ * captured at the time (on removal the holder is gone by the time the world runs the hook). */
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScriptEvent {
+    pub serial: u64,
+    pub spell: u32,
+    pub apply: bool,
+    pub remove_mode: u32,
+    pub caster: u64,
+    pub stack: u32,
+    pub charges: u32,
+    pub duration: i32,
+    pub aura: Aura,
+    pub script_state: u64,
+}
+
 /** @brief Aura state of one unit, plus the aura update fields. */
 #[derive(Clone, Debug)]
 pub struct UnitAuras {
@@ -121,6 +150,10 @@ pub struct UnitAuras {
     pub spell_mods: Vec<Vec<SpellMod>>,
     /** @brief Modifier applies and removes, in order, for the stat system. */
     pub events: Vec<AuraEvent>,
+    /** @brief Modifier applies and removes of scripted spells, in order, for the aura scripts. */
+    pub script_events: Vec<ScriptEvent>,
+    /** @brief `AuraRemoveMode` of the removal in progress. */
+    remove_mode: u32,
     /** @brief Self casts whose hit C++ delays to a later tick (`m_delayed`: spells with a speed hit after
      * `SpellsCCDelay` even on self): (spell, cast item). */
     pub delayed: Vec<(u32, u64)>,
@@ -178,6 +211,8 @@ impl UnitAuras {
             flag_auras_visible: false,
             spell_mods: vec![Vec::new(); MAX_SPELLMOD as usize],
             events: Vec::new(),
+            script_events: Vec::new(),
+            remove_mode: AURA_REMOVE_BY_DEFAULT,
             delayed: Vec::new(),
             power_type: 0,
             alive: true,
@@ -760,7 +795,7 @@ impl UnitAuras {
                         h.stack = (h.stack + holder.stack).min(s.stack_amount.max(1));
                         return false;
                     }
-                    self.remove_holder(data, serial);
+                    self.remove_holder_by(data, serial, AURA_REMOVE_BY_STACK);
                     break;
                 }
                 if s.attributes_ex & (SPELL_ATTR_EX_CHANNELED_1 | SPELL_ATTR_EX_CHANNELED_2) != 0 {
@@ -792,7 +827,7 @@ impl UnitAuras {
                     }
                 }
                 if stop {
-                    self.remove_holder(data, serial);
+                    self.remove_holder_by(data, serial, AURA_REMOVE_BY_STACK);
                     break;
                 }
             }
@@ -900,10 +935,17 @@ impl UnitAuras {
 
     /** @brief `RemoveSpellAuraHolder`: modifiers off, slot cleared, holder gone. */
     pub fn remove_holder(&mut self, data: &AuraData, serial: u64) {
+        self.remove_holder_by(data, serial, AURA_REMOVE_BY_DEFAULT);
+    }
+
+    /** @brief `RemoveSpellAuraHolder(holder, mode)`. */
+    pub fn remove_holder_by(&mut self, data: &AuraData, serial: u64, mode: u32) {
         if self.holder_index(serial).is_none() {
             return;
         }
+        let outer = std::mem::replace(&mut self.remove_mode, mode);
         self.apply_modifiers(data, serial, false);
+        self.remove_mode = outer;
         let Some(idx) = self.holder_index(serial) else { return };
         let h = self.holders.remove(idx);
         let slot = h.slot as usize;
@@ -927,7 +969,7 @@ impl UnitAuras {
                     && data.spells.get(h.spell).is_some_and(|s| s.attributes_ex3 & SPELL_ATTR_EX3_ALLOW_AURA_WHILE_DEAD == 0)
             });
             match victim.map(|h| h.serial) {
-                Some(serial) => self.remove_holder(data, serial),
+                Some(serial) => self.remove_holder_by(data, serial, AURA_REMOVE_BY_DEATH),
                 None => break,
             }
         }
@@ -935,9 +977,14 @@ impl UnitAuras {
 
     /** @brief `RemoveAurasDueToSpell`: every holder of the spell. */
     pub fn remove_spell(&mut self, data: &AuraData, spell: u32) {
+        self.remove_spell_by(data, spell, AURA_REMOVE_BY_DEFAULT);
+    }
+
+    /** @brief `RemoveAurasDueToSpell(spell, nullptr, mode)`. */
+    pub fn remove_spell_by(&mut self, data: &AuraData, spell: u32, mode: u32) {
         let serials: Vec<u64> = self.holders.iter().filter(|h| h.spell == spell).map(|h| h.serial).collect();
         for s in serials {
-            self.remove_holder(data, s);
+            self.remove_holder_by(data, s, mode);
         }
     }
 
@@ -1039,7 +1086,7 @@ impl UnitAuras {
                 .map(|h| h.spell)
                 .collect();
             for spell in empty {
-                self.remove_spell(data, spell);
+                self.remove_spell_by(data, spell, AURA_REMOVE_BY_SHIELD_BREAK);
             }
         }
         absorbed
@@ -1062,6 +1109,20 @@ impl UnitAuras {
             let h = &self.holders[idx];
             let Some(a) = h.auras[i].clone() else { continue };
             let (spell, item) = (h.spell, h.cast_item);
+            if data.spells.get(spell).is_some_and(|s| !s.script_name.is_empty()) {
+                self.script_events.push(ScriptEvent {
+                    serial,
+                    spell,
+                    apply,
+                    remove_mode: if apply { AURA_REMOVE_BY_DEFAULT } else { self.remove_mode },
+                    caster: h.caster,
+                    stack: h.stack,
+                    charges: h.charges,
+                    duration: h.duration,
+                    aura: a.clone(),
+                    script_state: h.script_state,
+                });
+            }
             match a.aura_type {
                 SPELL_AURA_ADD_FLAT_MODIFIER | SPELL_AURA_ADD_PCT_MODIFIER => {
                     if !self.is_player || a.misc as u32 >= MAX_SPELLMOD {
@@ -1211,7 +1272,7 @@ impl UnitAuras {
             }
             if oid == spell_id {
                 if first_in_chain != 0 {
-                    self.remove_spell(data, oid);
+                    self.remove_spell_by(data, oid, AURA_REMOVE_BY_STACK);
                 } else if matches!(spell_id, 19977 | 19978 | 19979 | 25890) {
                     self.remove_spell(data, spell_id);
                 }
@@ -1246,7 +1307,8 @@ impl UnitAuras {
                 if is_rank_spell_due_to_spell(data.maps, sp, os) && compare_aura_ranks(sp, os) < 0 {
                     return false;
                 }
-                self.remove_spell(data, oid);
+                let mode = if first_in_chain != 0 { AURA_REMOVE_BY_STACK } else { AURA_REMOVE_BY_DEFAULT };
+                self.remove_spell_by(data, oid, mode);
                 i = 0;
                 continue;
             }

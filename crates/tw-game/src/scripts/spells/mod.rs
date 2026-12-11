@@ -13,6 +13,7 @@ mod priest;
 mod rogue;
 mod shaman;
 mod special;
+mod turtle;
 mod warlock;
 mod warrior;
 
@@ -118,6 +119,8 @@ pub trait ProcWorld {
     fn owner_offhand_shield(&self) -> bool;
     /** @brief `owner->CalculateDamageAbsorbAndResist(caster, ...)` for direct spell damage: (absorb, resist). */
     fn owner_absorb_resist(&self, caster: ProcUnit, spell: &SpellEntry, damage: u32) -> (u32, i32);
+    /** @brief `HasSpell(spell)`: the unit (a player) knows the spell. */
+    fn unit_has_spell(&self, unit: ProcUnit, spell: u32) -> bool;
     /** @brief `GetPowerType()` of the victim; mana without one. */
     fn victim_power_type(&self) -> u32;
     /** @brief `GetClass()` of the victim, 0 without one. */
@@ -147,6 +150,8 @@ pub struct HolderView {
 /** @brief One aura effect on a unit, with what scripts read of its spell. */
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AuraView {
+    /** @brief Effect index of the aura in its holder. */
+    pub eff: usize,
     pub spell: u32,
     pub family: u32,
     pub family_flags: u64,
@@ -316,6 +321,9 @@ impl ProcWorld for NoWorld {
     fn victim_power_type(&self) -> u32 {
         0
     }
+    fn unit_has_spell(&self, _: ProcUnit, _: u32) -> bool {
+        false
+    }
     fn owner_absorb_resist(&self, _: ProcUnit, _: &SpellEntry, _: u32) -> (u32, i32) {
         (0, 0)
     }
@@ -334,6 +342,59 @@ impl ProcWorld for NoWorld {
 }
 
 /** @brief `OnProc` of the holder's script; None when it has none or it defers to the aura type handler. */
+/** @brief One `Aura::ApplyModifier` of a scripted aura, as `OnBeforeApply` / `OnAfterApply` see it. The aura's
+ * target is the `ProcWorld` owner. */
+pub struct AuraHook<'a> {
+    pub spell: &'a SpellEntry,
+    pub eff: usize,
+    pub apply: bool,
+    /** @brief `AuraRemoveMode` (removal only). */
+    pub remove_mode: u32,
+    pub caster: u64,
+    pub stack: u32,
+    /** @brief Remaining duration in ms. */
+    pub duration: i32,
+    pub aura_type: u32,
+    pub amount: i32,
+    pub misc: i32,
+    /** @brief `periodictime`. */
+    pub period: i32,
+    /** @brief The holder's script state (as `on_proc` keeps it). */
+    pub script_state: u64,
+}
+
+/** @brief `AuraScript::OnBeforeApply` and `OnAfterApply`. Both run here because their intents are applied
+ * after the modifier change either way. */
+pub fn on_after_apply(hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    match hk.spell.script_name.as_str() {
+        "spell_druid_efflorescence" => druid::efflorescence_after_apply(hk, world, out),
+        "spell_druid_moonclaw" => druid::moonclaw_after_apply(hk, world, out),
+        "spell_hunter_eyes_of_the_beast" => hunter::eyes_of_the_beast_after_apply(hk, world, out),
+        "spell_item_endless_bond_target" => item::endless_bond_target_after_apply(hk, world, out),
+        "spell_item_whispers_of_aln" => item::whispers_of_aln_after_apply(hk, world, out),
+        "spell_discombobulate" => item::discombobulate_after_apply(hk, out),
+        "spell_mage_icicles" => mage::icicles_after_apply(hk, out),
+        "spell_paladin_improved_devotion_aura" => paladin::improved_devotion_aura_after_apply(hk, out),
+        "spell_shaman_elemental_weapons" => shaman::elemental_weapons_after_apply(hk, out),
+        "spell_shadowmeld" => special::shadowmeld_after_apply(hk, world, out),
+        "spell_dust_of_disappearance" => special::dust_of_disappearance_after_apply(hk, out),
+        "spell_wisdom_of_the_makaru" => special::wisdom_of_the_makaru_after_apply(hk, out),
+        "spell_frostfire" => special::frostfire_after_apply(hk, world, out),
+        "spell_turtle_taming_quest_credit" => turtle::taming_quest_credit_before_apply(hk, world, out),
+        _ => {}
+    }
+}
+
+/** @brief A triggered cast from an aura hook; `by_aura` passes the hook's aura as the triggering one. */
+fn hook_cast(hk: &AuraHook, caster: ProcUnit, target: ProcUnit, spell: u32, by_aura: bool) -> ProcAction {
+    ProcAction::Cast { caster, target, spell, by_spell: if by_aura { hk.spell.id } else { 0 }, cast_item: 0 }
+}
+
+/** @brief `unit->RemoveAurasDueToSpell(spell)`. */
+fn hook_remove(unit: ProcUnit, spell: u32) -> ProcAction {
+    ProcAction::RemoveAuras { unit, spell, caster: None, mode: crate::aura::remove_mode::AURA_REMOVE_BY_DEFAULT }
+}
+
 pub fn on_proc(
     ctx: &ProcContext,
     h: &ProcHolder,

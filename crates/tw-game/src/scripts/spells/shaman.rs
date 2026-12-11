@@ -102,13 +102,17 @@ pub(super) fn elemental_focus(
     }
     let w = ctx.world;
     let trigger = h.spell.effect_trigger_spell[eff];
+    let cancel = |spell| ProcAction::RemoveAuras {
+        unit: ProcUnit::Owner,
+        spell,
+        caster: None,
+        mode: crate::aura::remove_mode::AURA_REMOVE_BY_CANCEL,
+    };
     if w.has_aura(ProcUnit::Owner, trigger) {
-        out.push(ProcAction::RemoveSpell { spell: trigger });
+        out.push(cancel(trigger));
     }
     if w.has_aura(ProcUnit::Owner, IMPROVED_CLEARCASTING) {
-        out.push(ProcAction::RemoveSpell {
-            spell: IMPROVED_CLEARCASTING,
-        });
+        out.push(cancel(IMPROVED_CLEARCASTING));
     }
     if w.has_aura(ProcUnit::Owner, IMPROVED_CLEARCASTING_SET) {
         out.push(cast(ProcUnit::Owner, IMPROVED_CLEARCASTING, h));
@@ -497,4 +501,23 @@ pub(super) fn elemental_weapons(
         h,
     ));
     Some(ProcResult::Ok)
+}
+
+/** @brief Elemental Weapons rank to its Frostbrand aura (`GetElementalWeaponsFrostbrandSpell`). */
+const ELEMENTAL_WEAPONS_FROSTBRAND: [(u32, u32); 3] = [(16266, 58248), (29079, 58249), (29080, 58250)];
+
+/** @brief `spell_shaman_elemental_weapons::OnAfterApply`: keeps exactly the matching Frostbrand rank. */
+pub(super) fn elemental_weapons_after_apply(hk: &super::AuraHook, out: &mut Vec<ProcAction>) {
+    if hk.eff != 0 {
+        return;
+    }
+    let Some(&(_, frostbrand)) = ELEMENTAL_WEAPONS_FROSTBRAND.iter().find(|r| r.0 == hk.spell.id) else { return };
+    if !hk.apply {
+        out.push(super::hook_remove(ProcUnit::Owner, frostbrand));
+        return;
+    }
+    for r in ELEMENTAL_WEAPONS_FROSTBRAND {
+        out.push(super::hook_remove(ProcUnit::Owner, r.1));
+    }
+    out.push(super::hook_cast(hk, ProcUnit::Owner, ProcUnit::Owner, frostbrand, true));
 }
