@@ -18,6 +18,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8d hunter (12 hooks) | same harness, shaped cases for every hook | 10000 / 10000, 4 of 5 mutations caught |
 | S8d paladin (19 hooks) | same harness, ms steps on the 500 ms edge | 10000 / 10000, 7 of 8 mutations caught |
 | S8d shaman (15 hooks, two parts) | same harness, holder charges and weapon enchants on the stubs | 10000 / 10000, 11 of 11 mutations caught |
+| S8d warlock (9 hooks) | same harness, pets and charms on the stubs | 10000 / 10000, 6 of 7 mutations caught (Hellfire's 13/15 vs 13/14 is a 0.06 % window) |
 
 Findings worth telling:
 

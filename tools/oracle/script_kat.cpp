@@ -88,6 +88,12 @@ int main()
         {"spell_shaman_call_of_earth", [] { return new spell_shaman_call_of_earth(); }},
         {"spell_shaman_elemental_weapons", [] { return new spell_shaman_elemental_weapons(); }},
         {"spell_shaman_undertow", [] { return new spell_shaman_undertow(); }},
+        {"spell_warlock_cheat_death", [] { return new spell_warlock_cheat_death(); }},
+        {"spell_warlock_consequences", [] { return new spell_warlock_consequences(); }},
+        {"spell_warlock_felstone", [] { return new spell_warlock_felstone(); }},
+        {"spell_warlock_pyroclasm", [] { return new spell_warlock_pyroclasm(); }},
+        {"spell_warlock_shadow_vulnerability", [] { return new spell_warlock_shadow_vulnerability(); }},
+        {"spell_warlock_unleashed_potential", [] { return new spell_warlock_unleashed_potential(); }},
         {"spell_hunter_coordinated_assault", [] { return new spell_hunter_coordinated_assault(); }},
         {"spell_hunter_experimental_ammunition", [] { return new spell_hunter_experimental_ammunition(); }},
         {"spell_hunter_improved_mend_pet", [] { return new spell_hunter_improved_mend_pet(); }},
@@ -132,6 +138,13 @@ int main()
         owner.guid.raw = 1000 + ++caseNo;
         owner.isPlayer = true;
         katOwnerGuid = owner.guid.raw;
+        Unit pet, charm;
+        pet.name = 'P';
+        pet.guid.raw = 11;
+        pet.isCreature = true;
+        charm.name = 'M';
+        charm.guid.raw = 12;
+        charm.isCreature = true;
         Item mainhand;
         Item offhand;
         Unit lowFriend;
@@ -190,6 +203,15 @@ int main()
             else if (k == "dur") katDuration = i();
             else if (k == "spower") katSpellPower = i();
             else if (k == "o_basecost") katBaseCost = u();
+            else if (k == "o_hp") owner.health = u();
+            else if (k == "pet" || k == "charm")
+            {
+                Unit& d = k == "pet" ? pet : charm;
+                auto c = v.find(':');
+                d.info.type = std::stoul(v.substr(0, c));
+                d.alive = v.substr(c + 1) == "1";
+                (k == "pet" ? owner.pet : owner.charm) = &d;
+            }
             else if (k == "charges_mod") katChargesMod = i();
             else if (k == "attackable") katAttackable = v == "1";
             else if (k == "p_pos") proc.positive = v == "1";

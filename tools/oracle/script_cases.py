@@ -56,6 +56,9 @@ PROC = {
     "spell_paladin_shield_specialization": [20148, 20149],
     "spell_shaman_call_of_earth": [58238, 58239, 1],
     "spell_shaman_elemental_weapons": [16266, 29079, 29080, 1],
+    "spell_warlock_cheat_death": [28845],
+    "spell_warlock_felstone": [51697],
+    "spell_warlock_pyroclasm": [18096, 18073],
     "spell_shaman_undertow": [51372, 51373, 1],
     "spell_shaman_earth_shield": [45525, 51525, 1],
     "spell_shaman_elemental_focus": [16164],
@@ -83,6 +86,10 @@ CHECK = {
     "spell_paladin_seal_of_righteousness": [20154, 21084, 20293],
     "spell_shaman_call_of_earth": [58238, 58239, 1],
     "spell_shaman_elemental_weapons": [16266, 29080, 1],
+    "spell_warlock_consequences": [18119, 52633],
+    "spell_warlock_pyroclasm": [18096, 18073],
+    "spell_warlock_shadow_vulnerability": [17793, 17796, 17801, 17802, 17803, 1],
+    "spell_warlock_unleashed_potential": [51721, 51723],
     "spell_shaman_lightning_speed": [51500],
     "spell_shaman_stormstrike": [52412, 17364],
     "spell_shaman_tidal_surge": [51491, 51492, 51490],
@@ -289,6 +296,39 @@ def shape(r, script, t):
             t.append(f"cd=O:{r.choice([26364, 26363, 26370])}")
         if script in ("spell_shaman_call_of_earth", "spell_shaman_undertow", "spell_shaman_elemental_weapons"):
             shaman_holders(r, script, t)
+    elif script.startswith("spell_warlock_"):
+        put(t, "victim", r.choice(["alive", "alive", "dead", "none"]))
+        put(t, "is_victim", r.choice([0, 0, 1]))
+        put(t, "o_player", r.choice([1, 1, 0]))
+        put(t, "o_alive", r.choice([1, 1, 0]))
+        put(t, "p_fam", r.choice([5, 5, 0]))
+        put(t, "p_ff", f"{r.choice([1, 1 << 5, 1 << 6, 1 << 9, 1 << 14, 0]):x}")
+        put(t, "p_icon", r.choice([184, 184, 0]))
+        put(t, "p_vis", r.choice([2253, 0]))
+        put(t, "flag", r.choice([0x10000, 0x40000, 4, 0x4000, 0x10000 | 0x40000, 0]))
+        put(t, "ex", r.choice([1, 2, 3, 0x80000 | 2, 0]))
+        put(t, "a_chance", r.choice([0, 4, 10, 100]))
+        put(t, "damage", r.choice([0, r.randint(1, 3000), r.randint(1, 100), 3000000000]))
+        put(t, "amount", r.choice([-5, 0, r.randint(1, 50)]))
+        mx = r.choice([0, 4, 100, r.randint(1, 10000)])
+        put(t, "o_maxhp", mx)
+        put(t, "o_hp", r.choice([0, mx // 5, mx // 5 + 1, max(0, mx // 5 - 1), r.randint(0, mx + 1)]))
+        for k in ("pet", "charm"):
+            if r.random() < 0.5:
+                put(t, k, f"{r.choice([3, 3, 1])}:{r.choice([1, 1, 0])}")
+        if script == "spell_warlock_shadow_vulnerability" and r.random() < 0.6:
+            put(t, "victim", "alive")
+            put(t, "is_victim", 0)
+            put(t, "p_fam", 5)
+            put(t, "p_ff", f"{r.choice([1, 1 << 14]):x}")
+            put(t, "flag", r.choice([0x10000, 0x40000]))
+            put(t, "ex", r.choice([1, 2, 2]))
+            put(t, "a_chance", r.choice([10, 20, 50]))
+        if script == "spell_warlock_felstone" and r.random() < 0.5:
+            put(t, "o_alive", 1)
+            put(t, "flag", 0x10000)
+            put(t, "damage", r.randint(1, 3000))
+            put(t, "amount", r.randint(1, 50))
     elif script == "spell_druid_eclipse":
         put(t, "eff", 0)
         put(t, "a_trig", r.choice([51442, 51443, 51443, 7]))
@@ -435,7 +475,7 @@ def main():
             t.append(f"e_pct={r.choice([20.0, 19.99, 20.01, r.uniform(0, 100)]):.2f}")
             t.append(f"e_armor={r.randint(1, 100)}")
         t.append(steps(r, pid, script))
-        if not check or script.startswith(("spell_hunter_", "spell_paladin_", "spell_shaman_")):
+        if not check or script.startswith(("spell_hunter_", "spell_paladin_", "spell_shaman_", "spell_warlock_")):
             shape(r, script, t)
         for k in ("r1", "r2"):
             if r.random() < 0.8:

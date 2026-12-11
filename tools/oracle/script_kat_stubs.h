@@ -317,9 +317,11 @@ struct Spell
     static uint32 CalculatePowerCost(SpellEntry const*, Unit const*) { return katPowerCost; }
 };
 
+#define CREATURE_TYPE_DEMON 3
 struct CreatureInfo
 {
     uint32 mechanic_immune_mask = 0;
+    uint32 type = 0;
 };
 class Player;
 class Creature;
@@ -419,6 +421,12 @@ public:
     }
     void RemoveSpellAuraHolder(SpellAuraHolder* h) { katOut += " removeholder:" + std::to_string(h->GetId()); }
     bool IsValidAttackTarget(Unit const*) const { return katAttackable; }
+    uint32 health = 0;
+    uint32 GetHealth() const { return health; }
+    Unit* pet = nullptr;
+    Unit* charm = nullptr;
+    Unit* GetPet() const { return pet; }
+    Unit* GetCharm() const { return charm; }
     Item* offhand = nullptr;
     void RemoveSpellCooldown(uint32 id, bool) { katOut += " clearcd:" + std::to_string(id); }
     void DealHeal(Unit*, uint32 amount, SpellEntry const* s) { katOut += " heal:" + std::to_string(amount) + ":" + std::to_string(s->Id); }

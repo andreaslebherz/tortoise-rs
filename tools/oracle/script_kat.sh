@@ -71,6 +71,11 @@ S=$CORE/src/scripts/spells
       spell_shaman_elemental_focus spell_shaman_elemental_weapons spell_shaman_lightning_shield \
       spell_shaman_lightning_speed spell_shaman_stormstrike spell_shaman_tidal_surge spell_shaman_undertow \
       spell_shaman_water_shield
+  sed -n '/^enum WarlockSpells/,/^};/p' "$S/spell_warlock.cpp"
+  python3 -I "$HERE/extract_functions.py" "$S/spell_warlock.cpp" 'bool IsControlledDemon(' 'bool HasControlledDemon(' \
+      'bool IsShadowVulnerabilityProcSpell(' 'float GetShadowVulnerabilityCritBonus('
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_warlock.cpp" spell_warlock_cheat_death spell_warlock_consequences \
+      spell_warlock_felstone spell_warlock_pyroclasm spell_warlock_shadow_vulnerability spell_warlock_unleashed_potential
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

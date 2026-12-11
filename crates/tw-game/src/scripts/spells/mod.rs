@@ -11,6 +11,7 @@ mod paladin;
 mod priest;
 mod rogue;
 mod shaman;
+mod warlock;
 mod warrior;
 
 use tw_common::rng::MtRand;
@@ -113,6 +114,10 @@ pub trait ProcWorld {
     fn owner_weapon_enchant(&self, offhand: bool) -> u32;
     /** @brief Whether the owner (a player) has a shield in the off hand. */
     fn owner_offhand_shield(&self) -> bool;
+    /** @brief `GetHealth()` of the owner. */
+    fn owner_health(&self) -> u32;
+    /** @brief The owner's pet, else its charm, if that is a living demon (`IsControlledDemon`). */
+    fn owner_demon(&self) -> Option<u64>;
     /** @brief `owner->IsWithinDistInMap(unit, dist)`. */
     fn unit_within(&self, unit: ProcUnit, dist: f32) -> bool;
     /** @brief The owner's base power cost of a spell: cost, per level and percent parts, without spell mods
@@ -295,6 +300,12 @@ impl ProcWorld for NoWorld {
     fn owner_offhand_shield(&self) -> bool {
         false
     }
+    fn owner_health(&self) -> u32 {
+        0
+    }
+    fn owner_demon(&self) -> Option<u64> {
+        None
+    }
     fn owner_base_power_cost(&self, _: &SpellEntry) -> u32 {
         0
     }
@@ -316,6 +327,9 @@ pub fn on_proc(
         "spell_hunter_experimental_ammunition" => hunter::experimental_ammunition(ctx, h, aura, out),
         "spell_paladin_blessed_strikes" => paladin::blessed_strikes(ctx, h, rng, out),
         "spell_shaman_earth_shield" | "spell_shaman_water_shield" => return shaman::shell_on_shield(ctx, h, eff, out),
+        "spell_warlock_cheat_death" => return warlock::cheat_death(ctx),
+        "spell_warlock_felstone" => warlock::felstone(ctx, h, aura, out),
+        "spell_warlock_pyroclasm" => warlock::pyroclasm(ctx, h, out),
         "spell_shaman_call_of_earth" => return shaman::call_of_earth(ctx, h, eff, aura, out),
         "spell_shaman_undertow" => return shaman::undertow(ctx, h, out),
         "spell_shaman_elemental_weapons" => return shaman::elemental_weapons(ctx, h, eff, aura, out),
@@ -383,6 +397,10 @@ pub fn on_check_proc(
         "spell_rogue_setup" => Some((rogue::setup_check(aura_spell, q, world, rng), None)),
         "spell_druid_aessinas_bloom" => druid::aessinas_bloom_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_hunter_coordinated_assault" => hunter::coordinated_assault_check(q, world).map(|c| (c, None)),
+        "spell_warlock_consequences" => warlock::consequences_check(world).map(|c| (c, None)),
+        "spell_warlock_pyroclasm" => Some((warlock::pyroclasm_check(aura_spell, q, world, rng), None)),
+        "spell_warlock_shadow_vulnerability" => Some((warlock::shadow_vulnerability_check(aura_spell, q, world, rng), None)),
+        "spell_warlock_unleashed_potential" => warlock::unleashed_potential_check(world).map(|c| (c, None)),
         "spell_shaman_call_of_earth" => shaman::call_of_earth_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_shaman_elemental_weapons" => shaman::elemental_weapons_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_shaman_lightning_speed" => Some((shaman::lightning_speed_check(q, rng), None)),

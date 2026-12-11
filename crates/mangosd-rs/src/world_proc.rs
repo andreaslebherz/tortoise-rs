@@ -370,6 +370,15 @@ impl ProcWorld for WorldView<'_> {
         self.w.sessions.get(&a).and_then(|s| s.player.as_ref()).and_then(|p| p.stats.offhand_item).is_some_and(|i| i.class == 4 && i.subclass == 6)
     }
 
+    fn owner_health(&self) -> u32 {
+        self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_HEALTH))
+    }
+
+    fn owner_demon(&self) -> Option<u64> {
+        // No pets or charms in the world yet.
+        None
+    }
+
     fn unit_within(&self, unit: ProcUnit, dist: f32) -> bool {
         // Bounding radii are left out: a yard at 100 yards does not matter here.
         let (Some(a), Some(b)) = (self.pos(self.owner), self.side(unit).and_then(|s| self.pos(s))) else { return false };

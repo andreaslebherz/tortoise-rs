@@ -274,6 +274,19 @@ impl ProcWorld for Case {
     fn unit_within(&self, _: ProcUnit, _: f32) -> bool {
         self.s("near") == "1"
     }
+    fn owner_health(&self) -> u32 {
+        self.u("o_hp")
+    }
+    fn owner_demon(&self) -> Option<u64> {
+        let demon = |k: &str| self.s(k).split_once(':').is_some_and(|(t, alive)| t == "3" && alive == "1");
+        if demon("pet") {
+            Some(11)
+        } else if demon("charm") {
+            Some(12)
+        } else {
+            None
+        }
+    }
     fn owner_base_power_cost(&self, _: &SpellEntry) -> u32 {
         self.u("o_basecost")
     }
@@ -288,6 +301,8 @@ impl Case {
             ProcUnit::Unit(77) => Some('E'),
             ProcUnit::Unit(5) => (self.s("c_exists") == "1").then_some('C'),
             ProcUnit::Unit(6) => Some('F'),
+            ProcUnit::Unit(11) => Some('P'),
+            ProcUnit::Unit(12) => Some('M'),
             ProcUnit::Unit(_) => None,
         }
     }
