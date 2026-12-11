@@ -56,6 +56,8 @@ pub enum ProcAction {
     Cooldown { spell: u32, seconds: u32 },
     /** @brief `DespawnOrUnsummon(1)` (Illusion Passive). */
     Despawn,
+    /** @brief `AddSpellCooldown(spell, 0, now + seconds)` on another unit (an aura's caster). */
+    UnitCooldown { unit: ProcUnit, spell: u32, seconds: u32 },
     /** @brief `ModifyPower(power, delta)` on the owner. */
     ModifyPower { power: u32, delta: i32 },
     /** @brief A script resizing an aura already on `target` (Ignite): `SetStackAmount(stack)`, the effect's
@@ -184,7 +186,7 @@ pub fn handle_holder(ctx: &ProcContext, h: &ProcHolder, cooldown: u32, rng: &mut
         if h.spell.target_aura_state == AURA_STATE_HEALTHLESS_20_PERCENT && !ctx.target_healthless_20 {
             continue;
         }
-        let result = match crate::scripts::spells::on_proc(ctx, h, i, aura, rng, &mut out.actions) {
+        let result = match crate::scripts::spells::on_proc(ctx, h, i, aura, cooldown, rng, &mut out.actions) {
             Some(r) => r,
             None => handle(ctx, h, i, aura, cooldown, rng, &mut out.actions),
         };

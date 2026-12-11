@@ -200,7 +200,7 @@ pub fn is_triggered_scripted(
     let blind = q.proc_spell.is_some_and(|p| p.id == 2094) && !matches!(s.id, 52535..=52537);
     if !flurry_extra
         && !blind
-        && let Some(r) = crate::scripts::spells::on_check_proc(s, q, state, maps, world)
+        && let Some(r) = crate::scripts::spells::on_check_proc(s, q, state, maps, world, rng)
     {
         return r;
     }

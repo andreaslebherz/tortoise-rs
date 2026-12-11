@@ -27,6 +27,9 @@ extern time_t katGameTime;
 
 inline int32 irand(int32 min, int32 max) { return int32(katRand->randInt(max - min)) + min; }
 inline bool roll_chance_i(int chance) { return chance > irand(0, 99); }
+inline double rand_chance() { return katRand->randExc(100.0); }
+inline bool roll_chance_f(float chance) { return chance > rand_chance(); }
+extern float katChanceMod;
 
 struct WorldTimer
 {
@@ -62,6 +65,14 @@ enum CurrentSpellTypes { CURRENT_MELEE_SPELL = 0, CURRENT_GENERIC_SPELL = 1 };
 enum Mechanics { MECHANIC_ROOT = 7, MECHANIC_FREEZE = 13 };
 enum SpellSchoolMask { SPELL_SCHOOL_MASK_NONE = 0, SPELL_SCHOOL_MASK_ARCANE = 64 };
 #define PROC_EX_IMMUNE 0x100
+#define PROC_EX_RESIST 0x8
+#define PROC_EX_DODGE 0x10
+#define PROC_FLAG_TAKE_MELEE_SWING 0x8
+#define PROC_FLAG_TAKE_MELEE_ABILITY 0x20
+#define PROC_FLAG_TAKE_HARMFUL_SPELL 0x20000
+#define SPELL_EFFECT_NONE 0
+#define SPELLMOD_CHANCE_OF_SUCCESS 18
+#define PLAYER_CHEAT_ALWAYS_PROC 1
 #define MAX_EFFECT_INDEX 3
 #define SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK 65
 #define SPELL_INTERNAL_DIRECT_DAMAGE 32
@@ -77,6 +88,8 @@ struct SpellEntry
     uint64 SpellFamilyFlags = 0;
     uint32 Internal = 0;
     uint32 School = 0;
+    uint32 procChance = 0;
+    uint32 Effect[3] = {};
     uint32 manaCost = 0;
     uint32 ManaCostPercentage = 0;
     uint32 SpellVisual = 0;
@@ -155,6 +168,8 @@ public:
     uint32 charges = 0;
     uint32 stack = 1;
     uint32 GetAuraCharges() const { return charges; }
+    SpellEntry const* GetSpellProto() const { return &proto; }
+    uint32 GetId() const { return proto.Id; }
     bool ModStackAmount(int32 num)
     {
         int32 s = std::min<int32>(int32(stack) + num, 5);
@@ -179,7 +194,7 @@ public:
     SpellEntry const* GetSpellProto() const { return &holder->proto; }
     SpellAuraHolder* GetHolder() const { return holder; }
     uint32 GetStackAmount() const { return holder->stack; }
-    Unit* GetCaster() const { return nullptr; }
+    Unit* GetCaster() const;
     void ApplyModifier(bool, bool = false, bool = false) {}
     void SetInUse(bool) {}
 };
@@ -223,6 +238,15 @@ public:
     uint32 createHealth = 0;
     Spell* current = nullptr;
     Aura* ignite = nullptr;
+    std::set<uint32> cooldowns;
+
+    bool IsPlayer() const { return isPlayer; }
+    Player* GetSpellModOwner() const { return isPlayer ? reinterpret_cast<Player*>(const_cast<Unit*>(this)) : nullptr; }
+    bool HasSpellCooldown(uint32 id) const { return cooldowns.count(id) != 0; }
+    void AddSpellCooldown(uint32 id, uint32, time_t end)
+    {
+        katOut += " ucd:" + std::string(1, name) + ":" + std::to_string(id) + ":" + std::to_string(end - time(nullptr));
+    }
 
     Player* ToPlayer() { return isPlayer ? reinterpret_cast<Player*>(this) : nullptr; }
     Creature const* ToCreature() const { return isCreature ? reinterpret_cast<Creature const*>(this) : nullptr; }
@@ -266,7 +290,14 @@ public:
 };
 
 
-class Player : public Unit {};
+class Player : public Unit
+{
+public:
+    void ApplySpellMod(uint32, int, float& v) { v += katChanceMod; }
+    bool HasOption(int) const { return false; }
+};
+extern Unit* katAuraCaster;
+inline Unit* Aura::GetCaster() const { return katAuraCaster; }
 class Creature : public Unit
 {
 public:

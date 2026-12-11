@@ -72,13 +72,15 @@ Flurry/Blind checks as in C++; `Holder.script_state` = per-holder script members
 Done: warrior (Flurry, Blood Drinker, Sweeping/Adrift Strikes, Retaliation), priest (Inspiration and Book of
 Prayer checks; Book of Prayer, Vampiric Embrace, Shadowguard, Blessed Recovery, Elune's Grace), mage (Flash Freeze
 check; Magic Absorption, Master of Elements, Ignite, Combustion, Resonance Cascade, Arcane Instability, Improved
-Blizzard, Icicles root). L1 now 6000/6000 incl. multi-proc sequences (steps=, per-owner memory). New intents:
+Blizzard, Icicles root), rogue (Setup check with chance mod + roll; Blade Flurry, Clean Escape, Honor Among
+Thieves on the aura's caster with `UnitCooldown`, Improved Ambush, Setup; Shadow of Death fails until its apply
+hook is ported). L1 now 8000/8000 incl. multi-proc sequences (steps=, per-owner memory). New intents:
 `ModifyPower`, `StackAura` (Ignite grows the victim's aura: `UnitAuras::restack`), `OwnerState` (C++ static
 per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spell*`), creature
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT S8d rogue/druid/hunter/paladin/shaman/warlock/item/special, creature casts (S9) and EventAI (step 6),
+NEXT S8d druid/hunter/paladin/shaman/warlock/item/special, creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

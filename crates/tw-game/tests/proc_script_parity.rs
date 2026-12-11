@@ -26,6 +26,8 @@ struct Case {
     /** @brief The step's game time, ms time and cast. */
     now: Cell<(i64, u32, Option<CurrentSpell>)>,
     owner_state: Cell<[i64; 4]>,
+    /** @brief `cd=` tokens: unit name (O, V, C) and spell. */
+    cooldowns: HashSet<(char, u32)>,
 }
 
 impl Case {
@@ -36,6 +38,10 @@ impl Case {
             match k {
                 "o_aura" => drop(c.owner_auras.insert(v.parse().expect("aura"))),
                 "v_aura" => drop(c.victim_auras.insert(v.parse().expect("aura"))),
+                "cd" => {
+                    let (who, id) = v.split_once(':').expect("cd");
+                    c.cooldowns.insert((who.chars().next().expect("unit"), id.parse().expect("spell")));
+                }
                 _ => drop(c.keys.insert(k.to_owned(), v.to_owned())),
             }
         }
@@ -127,6 +133,39 @@ impl ProcWorld for Case {
     fn victim_creature_immune_mask(&self) -> Option<u32> {
         (self.s("victim") != "none" && self.s("v_creature") == "1").then(|| self.u("v_immune"))
     }
+    fn unit_alive(&self, unit: ProcUnit) -> bool {
+        match self.unit_name(unit) {
+            Some('O') => self.s("o_alive") == "1",
+            Some('V') => self.victim_alive(),
+            Some('C') => self.s("c_alive") == "1",
+            _ => false,
+        }
+    }
+    fn unit_has_cooldown(&self, unit: ProcUnit, spell: u32) -> bool {
+        self.unit_name(unit).is_some_and(|n| self.cooldowns.contains(&(n, spell)))
+    }
+    fn owner_is_player(&self) -> bool {
+        self.s("o_player") == "1"
+    }
+    fn victim_alive(&self) -> bool {
+        self.s("victim") == "alive"
+    }
+    fn owner_chance_mod(&self, _: &SpellEntry, chance: f32) -> f32 {
+        if self.owner_is_player() { chance + self.f("chance_mod", 0.0) } else { chance }
+    }
+}
+
+impl Case {
+    /** @brief script_kat's name of a unit: O, V, E (the enemy, 77), C (the third unit, 5); None if absent. */
+    fn unit_name(&self, unit: ProcUnit) -> Option<char> {
+        match unit {
+            ProcUnit::Owner | ProcUnit::Unit(1) => Some('O'),
+            ProcUnit::Victim | ProcUnit::Unit(9) => (self.s("victim") != "none").then_some('V'),
+            ProcUnit::Unit(77) => Some('E'),
+            ProcUnit::Unit(5) => (self.s("c_exists") == "1").then_some('C'),
+            ProcUnit::Unit(_) => None,
+        }
+    }
 }
 
 impl Case {
@@ -142,7 +181,7 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
     let name = |u: ProcUnit| match u {
         ProcUnit::Owner => 'O',
         ProcUnit::Victim => 'V',
-        ProcUnit::Unit(_) => 'E',
+        u => c.unit_name(u).unwrap_or('?'),
     };
     Some(match a {
         ProcAction::Cast { caster, target, spell, by_spell, .. } => format!("cast:{}:{}:{spell}:{by_spell}", name(*caster), name(*target)),
@@ -156,6 +195,7 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
             let amount = amount.unwrap_or_else(|| c.ignite().map_or(0, |i| i.1));
             format!("stack:{}:{spell}:{stack}:{amount}", name(*target))
         }
+        ProcAction::UnitCooldown { unit, spell, seconds } => format!("ucd:{}:{spell}:{seconds}", name(*unit)),
         ProcAction::OwnerState { state, .. } => {
             c.owner_state.set(*state);
             return None;
@@ -192,6 +232,7 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
         ..Default::default()
     };
     aura_spell.effect_trigger_spell[eff] = c.u("a_trig");
+    aura_spell.proc_chance = c.u("a_chance");
     let proc_spell = c.keys.contains_key("p_id").then(|| {
         let mut emech = [0; 3];
         for (i, m) in c.s("p_emech").split(':').filter(|x| !x.is_empty()).enumerate() {
@@ -208,6 +249,7 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             spell_visual: c.u("p_vis"),
             mechanic: c.u("p_mech"),
             effect_mechanic: emech,
+            effect: [c.u("p_e0"), 0, 0],
             ..Default::default()
         }
     });
@@ -243,10 +285,10 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             proc_spell: proc_spell.as_ref(),
             proc_flag: c.u("flag"),
             proc_extra: c.u("ex"),
-            is_victim: false,
+            is_victim: c.s("is_victim") == "1",
             triggered_by_aura_or_item: false,
         };
-        match spells::on_check_proc(&aura_spell, &q, *state, &maps, c) {
+        match spells::on_check_proc(&aura_spell, &q, *state, &maps, c, rng) {
             None => "none",
             Some((check, new)) => {
                 st = new.unwrap_or(*state);
@@ -301,7 +343,7 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             event: None,
         };
         let mut out = Vec::new();
-        let r = spells::on_proc(&ctx, &h, eff, &aura, rng, &mut out);
+        let r = spells::on_proc(&ctx, &h, eff, &aura, c.u("cooldown"), rng, &mut out);
         texts = out.iter().filter_map(|a| action(a, c)).collect();
         match r {
             None => "none",

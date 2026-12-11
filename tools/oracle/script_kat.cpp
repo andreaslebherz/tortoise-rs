@@ -20,6 +20,8 @@ MTRand* katRand = nullptr;
 uint32 katMs = 0;
 time_t katGameTime = 0;
 World sWorld;
+float katChanceMod = 0.0f;
+Unit* katAuraCaster = nullptr;
 
 int main()
 {
@@ -44,6 +46,11 @@ int main()
         {"spell_mage_improved_blizzard", [] { return new spell_mage_improved_blizzard(); }},
         {"spell_mage_icicles_root", [] { return new spell_mage_icicles_root(); }},
         {"spell_mage_flash_freeze", [] { return new spell_mage_flash_freeze(); }},
+        {"spell_rogue_blade_flurry", [] { return new spell_rogue_blade_flurry(); }},
+        {"spell_rogue_clean_escape", [] { return new spell_rogue_clean_escape(); }},
+        {"spell_rogue_honor_among_thieves", [] { return new spell_rogue_honor_among_thieves(); }},
+        {"spell_rogue_improved_ambush", [] { return new spell_rogue_improved_ambush(); }},
+        {"spell_rogue_setup", [] { return new spell_rogue_setup(); }},
     };
     uint64 caseNo = 0;
     std::string line;
@@ -55,7 +62,12 @@ int main()
         katOut.clear();
         katRadius = 0.0f;
         katPowerCost = 0;
-        Unit owner, victim, enemy;
+        Unit owner, victim, enemy, third;
+        third.name = 'C';
+        bool thirdExists = false;
+        uint32 cooldown = 0;
+        bool isVictim = false;
+        katChanceMod = 0.0f;
         owner.name = 'O';
         victim.name = 'V';
         enemy.name = 'E';
@@ -107,6 +119,20 @@ int main()
                     proc.EffectMechanic[e] = std::stoul(x);
             }
             else if (k == "misc") aura.mod.m_miscvalue = i();
+            else if (k == "cooldown") cooldown = u();
+            else if (k == "is_victim") isVictim = v == "1";
+            else if (k == "a_chance") holder.proto.procChance = u();
+            else if (k == "chance_mod") katChanceMod = std::stof(v);
+            else if (k == "p_e0") proc.Effect[0] = u();
+            else if (k == "c_exists") thirdExists = v == "1";
+            else if (k == "c_alive") third.alive = v == "1";
+            else if (k == "cd")
+            {
+                auto c = v.find(':');
+                char who = v[0];
+                uint32 id = std::stoul(v.substr(c + 1));
+                (who == 'O' ? owner : who == 'V' ? victim : third).cooldowns.insert(id);
+            }
             else if (k == "charges") holder.charges = u();
             else if (k == "seed") seed = u();
             else if (k == "steps") steps = v;
@@ -160,6 +186,7 @@ int main()
             owner.enemy = &enemy;
         Unit* pVictim = victimState == "none" ? nullptr : &victim;
         SpellEntry const* procSpell = hasProc ? &proc : nullptr;
+        katAuraCaster = holder.caster.raw == 1 ? &owner : holder.caster.raw == 9 ? pVictim : holder.caster.raw == 5 && thirdExists ? &third : nullptr;
         AuraScript* s = scripts.at(script)();
         if (auto* b = dynamic_cast<spell_priest_book_of_prayer*>(s))
             b->m_previousHealingSpell = state;
@@ -194,12 +221,12 @@ int main()
             std::string res;
             if (hook == "check")
             {
-                auto r = s->OnCheckProc(&owner, pVictim, &holder, procSpell, flag, ex, BASE_ATTACK, false);
+                auto r = s->OnCheckProc(&owner, pVictim, &holder, procSpell, flag, ex, BASE_ATTACK, isVictim);
                 res = !r ? "none" : *r == SPELL_PROC_TRIGGER_OK ? "c_ok" : *r == SPELL_PROC_TRIGGER_FAILED ? "c_failed" : "c_roll";
             }
             else
             {
-                auto r = s->OnProc(&owner, pVictim, damage, int32(damage), &aura, procSpell, flag, ex, 0);
+                auto r = s->OnProc(&owner, pVictim, damage, int32(damage), &aura, procSpell, flag, ex, cooldown);
                 res = !r ? "none" : *r == SPELL_AURA_PROC_OK ? "ok" : *r == SPELL_AURA_PROC_FAILED ? "failed" : "cant";
             }
             if (auto* b = dynamic_cast<spell_priest_book_of_prayer*>(s))

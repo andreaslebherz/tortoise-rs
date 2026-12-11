@@ -32,6 +32,9 @@ S=$CORE/src/scripts/spells
   python3 -I "$HERE/extract_hooks.py" "$S/spell_mage.cpp" spell_mage_magic_absorption spell_mage_master_of_elements \
       spell_mage_ignite spell_mage_combustion spell_mage_resonance_cascade spell_mage_arcane_instability \
       spell_mage_improved_blizzard spell_mage_icicles_root spell_mage_flash_freeze
+  sed -n '/^enum RogueSpells/,/^};/p' "$S/spell_rogue.cpp"
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_rogue.cpp" spell_rogue_blade_flurry spell_rogue_clean_escape \
+      spell_rogue_honor_among_thieves spell_rogue_improved_ambush spell_rogue_setup
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

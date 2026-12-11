@@ -26,14 +26,20 @@ PROC = {
     "spell_mage_arcane_instability": [15058, 15059, 15060],
     "spell_mage_improved_blizzard": [11185, 12487, 12488],
     "spell_mage_icicles_root": [51993, 51993, 51991],
+    "spell_rogue_blade_flurry": [13877],
+    "spell_rogue_clean_escape": [23582],
+    "spell_rogue_honor_among_thieves": [52512, 52514],
+    "spell_rogue_improved_ambush": [14079, 14080],
+    "spell_rogue_setup": [13983, 14070, 14071],
 }
 CHECK = {
     "spell_mage_flash_freeze": [51999, 52501],
+    "spell_rogue_setup": [13983, 14070, 14071],
     "spell_priest_inspiration": [14892, 15362, 15363],
     "spell_priest_book_of_prayer": [52943, 52944],
 }
 ENRAGED = [12328, 1719, 12880, 14201, 14202, 14203, 14204, 28682]
-SPECIAL_PROC = [26654, 12723, 1680, 20647, 52942, 2054, 2050, 1449, 10]
+SPECIAL_PROC = [26654, 12723, 1680, 20647, 52942, 2054, 2050, 1449, 10, 22482]
 
 
 def proc_spell(r, t):
@@ -46,6 +52,7 @@ def proc_spell(r, t):
     t.append(f"p_ff={r.choice([0, 1 << r.randint(0, 63), 1 << r.randint(8, 13), r.getrandbits(64)]):x}")
     t.append(f"p_int={r.choice([0, 32, 32, r.getrandbits(8)])}")
     t.append(f"p_school={r.choice([6, 6, 2, 4, r.randint(0, 6)])}")
+    t.append(f"p_e0={r.choice([0, 2, 6, r.randint(0, 50)])}")
     t.append(f"p_mana={r.choice([0, r.randint(1, 800)])}")
     t.append(f"p_manapct={r.choice([0, 0, r.randint(1, 40)])}")
     t.append(f"p_vis={r.choice([259, 259, 0, r.randint(1, 5000)])}")
@@ -71,7 +78,7 @@ def steps(r, pid, script):
 
 
 def main():
-    count = int(sys.argv[1]) if len(sys.argv) > 1 else 6000
+    count = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
     r = random.Random(20261211)
     for _ in range(count):
         check = r.random() < 0.2
@@ -84,13 +91,21 @@ def main():
         t.append(f"amount={r.choice([r.randint(-5, 120), r.randint(-5, 120), r.randint(0, 10**6), -1])}")
         t.append(f"misc={r.choice([836, 988, 989, 0, r.randint(0, 1000)])}")
         t.append(f"charges={r.choice([0, 1, 1, 2, r.randint(3, 10)])}")
+        t.append(f"cooldown={r.choice([0, 0, 1, r.randint(2, 60)])}")
+        t.append(f"is_victim={r.choice([1, 1, 0])}")
+        t.append(f"a_chance={r.choice([0, 15, 100, r.randint(0, 100)])}")
+        t.append(f"chance_mod={r.choice([0, 0, r.uniform(-20, 50)]):.2f}")
+        t.append(f"c_exists={r.choice([1, 1, 0])}")
+        t.append(f"c_alive={r.choice([1, 1, 0])}")
+        for _ in range(r.randint(0, 2)):
+            t.append(f"cd={r.choice('OVC')}:{r.choice([52513, 52513, 999])}")
         t.append(f"seed={r.randint(1, 2**31)}")
         t.append(f"absorbed={r.choice([0, 0, r.randint(1, 500)])}")
         victim = r.choice(["alive", "alive", "alive", "dead", "none"])
-        t.append(f"caster={r.choice([9, 9, 1, 5])}")
+        t.append(f"caster={r.choice([9, 9, 1, 5, 3])}")
         pid = proc_spell(r, t)
-        t.append(f"flag={r.choice([0, 0x4000, 0x14, r.getrandbits(20)])}")
-        t.append(f"ex={r.choice([0, 2, 1, r.getrandbits(16)])}")
+        t.append(f"flag={r.choice([0, 0x4000, 0x14, 0x8, 0x20, 0x20000, r.getrandbits(20)])}")
+        t.append(f"ex={r.choice([0, 2, 1, 0x8, 0x10, r.getrandbits(16)])}")
         t.append(f"damage={r.choice([0, r.randint(1, 3000), r.randint(1, 3000), r.randint(10**6, 5 * 10**7)])}")
         if script == "spell_priest_book_of_prayer" and pid is not None:
             first = r.choice([pid, pid, r.randint(100, 30000)])

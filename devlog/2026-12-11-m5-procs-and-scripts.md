@@ -13,6 +13,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8c procs in the world (swings, spell hits, misses) | live, Ragebot vs a mob on port 8192 | Defensive State and Shield Specialization fire |
 | S8d spell scripts, warrior + priest (11 hooks) | L1 vs the C++ hooks copied verbatim, 3000 cases | 3000 / 3000, mutation-checked |
 | S8d mage (10 hooks), with proc sequences | same harness, 6000 cases, some 2-9 procs in a row | 6000 / 6000, mutation-checked |
+| S8d rogue (6 hooks) | same harness, 8000 cases | 8000 / 8000, mutation-checked |
 
 Findings worth telling:
 

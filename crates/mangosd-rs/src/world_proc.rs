@@ -181,6 +181,34 @@ impl ProcWorld for WorldView<'_> {
         self.w.proc_script_state.get(&(guid, script)).copied().unwrap_or_default()
     }
 
+    fn unit_alive(&self, unit: ProcUnit) -> bool {
+        self.side(unit).is_some_and(|s| self.w.side_alive(s))
+    }
+
+    fn unit_has_cooldown(&self, unit: ProcUnit, spell: u32) -> bool {
+        self.side(unit).is_some_and(|s| self.w.side_has_cooldown(s, spell))
+    }
+
+    fn owner_is_player(&self) -> bool {
+        matches!(self.owner, ProcSide::Player(_))
+    }
+
+    fn victim_alive(&self) -> bool {
+        self.other.is_some_and(|o| self.w.side_alive(o))
+    }
+
+    fn owner_chance_mod(&self, spell: &tw_game::spell::SpellEntry, chance: f32) -> f32 {
+        let mut v = chance;
+        if let ProcSide::Player(a) = self.owner
+            && let Some(p) = self.w.sessions.get(&a).and_then(|s| s.player.as_ref())
+        {
+            let g = &self.w.game;
+            let ad = AuraData { spells: &g.spells, maps: &g.maps, rules: &g.rules };
+            p.auras.apply_spell_mod_f32(&ad, spell, SPELLMOD_CHANCE_OF_SUCCESS, &mut v);
+        }
+        v
+    }
+
     fn victim_creature_immune_mask(&self) -> Option<u32> {
         let Some(ProcSide::Creature(i)) = self.other else { return None };
         let c = self.w.creatures.unit(i)?;
@@ -662,6 +690,11 @@ impl World {
             }
             ProcAction::Cooldown { spell, seconds } => self.side_add_cooldown(owner, spell, seconds),
             ProcAction::AddToCurrentSpell { spell } => self.report_proc(spell, "combo points after the finisher are not ported"),
+            ProcAction::UnitCooldown { unit: u, spell, seconds } => {
+                if let Some(side) = unit(u) {
+                    self.side_add_cooldown(side, spell, seconds);
+                }
+            }
             ProcAction::ModifyPower { power, delta } => {
                 if let ProcSide::Player(account) = owner
                     && let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut())

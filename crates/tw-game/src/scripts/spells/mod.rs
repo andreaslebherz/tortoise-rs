@@ -6,6 +6,7 @@
 
 mod mage;
 mod priest;
+mod rogue;
 mod warrior;
 
 use tw_common::rng::MtRand;
@@ -59,6 +60,17 @@ pub trait ProcWorld {
     fn owner_state(&self, script: &'static str) -> [i64; 4];
     /** @brief `victim->ToCreature()->GetCreatureInfo()->mechanic_immune_mask`; None for no creature victim. */
     fn victim_creature_immune_mask(&self) -> Option<u32>;
+    /** @brief The unit exists and `IsAlive()` (aura casters, which may be gone). */
+    fn unit_alive(&self, unit: ProcUnit) -> bool;
+    /** @brief `unit->HasSpellCooldown(spell)`. */
+    fn unit_has_cooldown(&self, unit: ProcUnit, spell: u32) -> bool;
+    /** @brief `owner->IsPlayer()`. */
+    fn owner_is_player(&self) -> bool;
+    /** @brief `victim->IsAlive()` (false without a victim). */
+    fn victim_alive(&self) -> bool;
+    /** @brief `GetSpellModOwner()->ApplySpellMod(spell, SPELLMOD_CHANCE_OF_SUCCESS, chance)`; unchanged without a
+     * mod owner. */
+    fn owner_chance_mod(&self, spell: &SpellEntry, chance: f32) -> f32;
 }
 
 /** @brief The owner's spell in cast. */
@@ -138,6 +150,21 @@ impl ProcWorld for NoWorld {
     fn victim_creature_immune_mask(&self) -> Option<u32> {
         None
     }
+    fn unit_alive(&self, _: ProcUnit) -> bool {
+        false
+    }
+    fn unit_has_cooldown(&self, _: ProcUnit, _: u32) -> bool {
+        false
+    }
+    fn owner_is_player(&self) -> bool {
+        false
+    }
+    fn victim_alive(&self) -> bool {
+        false
+    }
+    fn owner_chance_mod(&self, _: &SpellEntry, chance: f32) -> f32 {
+        chance
+    }
 }
 
 /** @brief `OnProc` of the holder's script; None when it has none or it defers to the aura type handler. */
@@ -146,10 +173,17 @@ pub fn on_proc(
     h: &ProcHolder,
     eff: usize,
     aura: &ProcAura,
+    cooldown: u32,
     rng: &mut MtRand,
     out: &mut Vec<ProcAction>,
 ) -> Option<ProcResult> {
     Some(match h.spell.script_name.as_str() {
+        "spell_rogue_blade_flurry" => rogue::blade_flurry(ctx, h, eff, rng, out),
+        "spell_rogue_clean_escape" => rogue::clean_escape(ctx, h, out),
+        "spell_rogue_honor_among_thieves" => rogue::honor_among_thieves(ctx, h, aura, cooldown, out),
+        "spell_rogue_improved_ambush" => rogue::improved_ambush(h, eff, aura, out),
+        "spell_rogue_setup" => rogue::setup(ctx, h, eff, out),
+        "spell_rogue_shadow_of_death" => rogue::shadow_of_death(),
         "spell_warrior_flurry" => return warrior::flurry(eff, aura),
         "spell_warrior_blood_drinker" => warrior::blood_drinker(ctx, h, aura, out),
         "spell_warrior_sweeping_strikes" | "spell_adrift_strikes" => {
@@ -180,8 +214,10 @@ pub fn on_check_proc(
     state: u32,
     maps: &SpellMaps,
     world: &dyn ProcWorld,
+    rng: &mut MtRand,
 ) -> Option<(TriggerCheck, Option<u32>)> {
     match aura_spell.script_name.as_str() {
+        "spell_rogue_setup" => Some((rogue::setup_check(aura_spell, q, world, rng), None)),
         "spell_mage_flash_freeze" => mage::flash_freeze_check(q, world).map(|c| (c, None)),
         "spell_priest_inspiration" => Some((priest::inspiration_check(q), None)),
         "spell_priest_book_of_prayer" => Some(priest::book_of_prayer_check(q, state, maps)),
