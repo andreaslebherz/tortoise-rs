@@ -178,6 +178,13 @@ per tick; F7 hook adds/removes 45073 (hidden passive, no icon in C++ either); F8
 per tick; F10 shield 1285 breaks, Resurgence [127, 127, 125]. Periodic and trigger hooks traced with
 `TWRS_TRACE_PROCS`. Start/stop/restart scripts `~/tortoise-wow/{start,stop,restart}_rs_server.sh` (tmux
 `tortoise-rs`; outside rs/). CMSG_CHAR_CREATE unhandled (M6).
+User report 2026-12-11 (PW:F stamina, loot, Mind Flay bar, Shadowform, fear): player stats were only computed at
+login (`update_all_stats`); live aura changes moved the modifiers but never the fields (C++ `HandleStatModifier`
+recomputes once `CanModifyStats`). `sync_auras` now recomputes after each event batch: PW:F 10938 + Improved PW:F 2
+gives +70 live (75 -> 145). Same gap open for equipment swaps (bonuses only at login). Open from the report: channels
+(no `MSG_CHANNEL_START/UPDATE`, no channel state: interrupts, cancel), creature crowd control movement (fear flee,
+root ignored; only stun stops the AI), loot (probe loots melee and spell kills fine; a quest-starter item slot got
+no answer), Shadowform + holy spells (C++ refuses with NOT_SHAPESHIFT, as Rust does).
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

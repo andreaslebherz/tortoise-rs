@@ -573,6 +573,11 @@ pub fn sync_auras(game: &tw_game::data::GameData, auras: &mut UnitAuras, stats: 
     for ev in &events {
         stats.handle_aura(&mut fs, &game.spells, ev);
     }
+    // In the world `CanModifyStats` is true: C++ HandleStatModifier recomputes the touched stat at once. A full
+    // recompute after the batch reaches the same fields.
+    if !events.is_empty() {
+        stats.update_all_stats(&mut fs, &game.spells);
+    }
     apply_aura_fields(fields, auras);
     fields.set(tw_proto::update_fields::unit::UNIT_FIELD_AURASTATE, auras.aura_state);
     // SetShapeshiftForm: the client reads the active stance/form from byte 2.

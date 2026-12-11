@@ -341,6 +341,7 @@ fn cast_script(
                                         i == usize::from(unit::UNIT_FIELD_BYTES_1)
                                             || (usize::from(unit::UNIT_FIELD_POWER1)..usize::from(unit::UNIT_FIELD_POWER1) + 5).contains(&i)
                                             || (usize::from(unit::UNIT_FIELD_AURA)..usize::from(unit::UNIT_FIELD_AURA) + 48).contains(&i)
+                                            || (usize::from(unit::UNIT_FIELD_STAT0)..usize::from(unit::UNIT_FIELD_STAT0) + 5).contains(&i)
                                     })
                                     .map(|(i, v)| format!("{i:#x}={v:#x}"))
                                     .collect();
@@ -549,8 +550,8 @@ fn fight(
     if std::env::var_os("PROBE_DIE").is_some() {
         return die_and_return(world, character);
     }
-    // Loot the corpse after a kill: window, money, release.
-    if packets.iter().any(|p| p.opcode == op::SMSG_LOG_XPGAIN) {
+    // Loot the corpse after a kill: window, money, release. PROBE_LOOT=1 tries without an XP gain (level 60).
+    if packets.iter().any(|p| p.opcode == op::SMSG_LOG_XPGAIN) || std::env::var_os("PROBE_LOOT").is_some() {
         world.send(op::CMSG_LOOT, target.0.to_le_bytes().to_vec())?;
         let mut slots: Vec<u8> = Vec::new();
         for p in world.collect(Duration::from_secs(1)) {
