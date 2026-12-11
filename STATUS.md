@@ -66,8 +66,12 @@ outdoors always true, no extra attacks. S8d RUNNING 2026-12-11: `spell_template.
 (`SpellEntry.script_name`, 1104 bound spells); `tw-game::proc_scripts::on_proc` runs before the aura type handler,
 world queries through the `ProcWorld` trait (mangosd-rs `WorldView`: auras, facing, CC state, health, nearby
 enemies with world urand, armor reduction); `ProcUnit::Unit(guid)` for third targets. Done: warrior (Flurry
-haste-aura CantTrigger, Blood Drinker, Sweeping/Adrift Strikes, Retaliation; unit tests). Open: OnCheckProc (32),
-priest/mage/rogue/druid/hunter/paladin/shaman/warlock/item/special OnProc (74). NEXT S8d other classes, creature casts (S9) and EventAI (step 6),
+haste-aura CantTrigger, Blood Drinker, Sweeping/Adrift Strikes, Retaliation); `OnCheckProc` hook
+(`proc_event::is_triggered_scripted`, after the Flurry/Blind checks as in C++; `Holder.script_state` for per-holder
+script memory); priest (Inspiration and Book of Prayer checks; Book of Prayer, Vampiric Embrace with Improved VE
+mana, Shadowguard, Blessed Recovery, Elune's Grace); `CastCustom.caster` (VE casts from the victim). Unit tests.
+Priest gaps: Enlighten (tutor link, direct damage to the tutored), Lightwell (gameobject lookup). Open: other
+OnCheckProc (30), mage/rogue/druid/hunter/paladin/shaman/warlock/item/special OnProc. NEXT S8d other classes, creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

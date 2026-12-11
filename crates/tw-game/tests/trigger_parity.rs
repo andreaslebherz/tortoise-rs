@@ -73,7 +73,7 @@ fn action(a: &ProcAction, victim: char) -> String {
     };
     match a {
         ProcAction::Cast { caster, target, spell, by_spell, cast_item } => format!("cast:{}:{}:{spell}:{by_spell}:{cast_item}", name(*caster), name(*target)),
-        ProcAction::CastCustom { target, spell, bp, by_spell, cast_item } => {
+        ProcAction::CastCustom { target, spell, bp, by_spell, cast_item, .. } => {
             format!("custom:{}:{spell}:{}:{}:{}:{by_spell}:{cast_item}", name(*target), bp[0], bp[1], bp[2])
         }
         ProcAction::RemoveFromStack { spell } => format!("unstack:{spell}"),

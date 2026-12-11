@@ -209,8 +209,12 @@ impl World {
 
     /** @brief `Spell::CalculatePowerCost` for a player. */
     fn power_cost(&mut self, account: u32, s: &tw_game::spell::SpellEntry) -> u32 {
-        let game = &self.game;
         let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return 0 };
+        Self::spell_power_cost(&self.game, p, s)
+    }
+
+    /** @brief `Spell::CalculatePowerCost` of a player's spell. */
+    pub(super) fn spell_power_cost(game: &tw_game::data::GameData, p: &InWorld, s: &tw_game::spell::SpellEntry) -> u32 {
         let f = &p.fields;
         let skill = game.maps.skill_line_of_spell(s.id).map(|sk| p.stats.skill_value(sk));
         let inputs = cast::PowerInputs {

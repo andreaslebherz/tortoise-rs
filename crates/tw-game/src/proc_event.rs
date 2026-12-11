@@ -184,6 +184,28 @@ pub struct ProcQuery<'a> {
     pub triggered_by_aura_or_item: bool,
 }
 
+/** @brief `IsTriggeredAtSpellProcEvent` with the aura script's `OnCheckProc` (after the Flurry and Blind
+ * checks, as in C++); also returns the script's new state for the holder. */
+pub fn is_triggered_scripted(
+    events: &ProcEvents,
+    o: &ProcOwner,
+    q: &ProcQuery,
+    state: u32,
+    maps: &SpellMaps,
+    rng: &mut tw_common::rng::MtRand,
+) -> (TriggerCheck, Option<u32>) {
+    let s = q.aura_spell;
+    let flurry_extra = s.spell_icon_id == 108 && s.spell_visual == 2759 && o.extra_attacks;
+    let blind = q.proc_spell.is_some_and(|p| p.id == 2094) && !matches!(s.id, 52535..=52537);
+    if !flurry_extra
+        && !blind
+        && let Some(r) = crate::proc_scripts::on_check_proc(s, q, state, maps)
+    {
+        return r;
+    }
+    (is_triggered(events, o, q, rng), None)
+}
+
 /** @brief `Unit::IsTriggeredAtSpellProcEvent` without aura scripts and the item procs Wrath of Cenarius (25906)
  * and Frosty Zap (24392); the roll uses `rand_chance` like `roll_chance_f`. */
 pub fn is_triggered(events: &ProcEvents, o: &ProcOwner, q: &ProcQuery, rng: &mut tw_common::rng::MtRand) -> TriggerCheck {

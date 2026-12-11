@@ -65,6 +65,8 @@ pub struct Holder {
     pub auras: [Option<Aura>; MAX_EFFECT_INDEX],
     /** @brief Unique id, so a holder removed during a cascade can be told apart from a re-added one. */
     pub serial: u64,
+    /** @brief State an aura script keeps between procs (Book of Prayer: the last heal's first rank). */
+    pub script_state: u32,
 }
 
 impl Holder {
@@ -382,6 +384,7 @@ impl UnitAuras {
             permanent,
             auras: [None, None, None],
             serial: self.serial(),
+            script_state: 0,
         }
     }
 

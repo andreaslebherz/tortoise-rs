@@ -113,8 +113,30 @@ impl WorldView<'_> {
 }
 
 impl ProcWorld for WorldView<'_> {
-    fn owner_has_aura(&self, spell: u32) -> bool {
-        self.w.side_auras(self.owner).is_some_and(|ua| ua.holders.iter().any(|h| h.spell == spell))
+    fn has_aura(&self, unit: ProcUnit, spell: u32) -> bool {
+        let side = match unit {
+            ProcUnit::Owner => Some(self.owner),
+            ProcUnit::Victim => self.other,
+            ProcUnit::Unit(g) => self.w.side_of(g),
+        };
+        side.and_then(|s| self.w.side_auras(s)).is_some_and(|ua| ua.holders.iter().any(|h| h.spell == spell))
+    }
+
+    fn victim_guid(&self) -> u64 {
+        match self.other {
+            Some(ProcSide::Player(a)) => self.w.sessions.get(&a).and_then(|s| s.player.as_ref()).map_or(0, |p| p.guid),
+            Some(ProcSide::Creature(i)) => tw_world::creature::CreatureData::full_guid(self.w.creatures.spawn(i)),
+            None => 0,
+        }
+    }
+
+    fn power_cost(&self, spell: &tw_game::spell::SpellEntry) -> u32 {
+        let ProcSide::Player(a) = self.owner else { return 0 };
+        self.w.sessions.get(&a).and_then(|s| s.player.as_ref()).map_or(0, |p| World::spell_power_cost(&self.w.game, p, spell))
+    }
+
+    fn owner_agility(&self) -> f32 {
+        self.w.side_fields(self.owner).map_or(0.0, |f| f32::from_bits(f.get(UNIT_FIELD_STAT0 + 1)))
     }
 
     fn owner_faces_victim(&self) -> bool {
@@ -279,14 +301,23 @@ impl World {
     #[allow(clippy::too_many_arguments)]
     fn proc_for(&mut self, owner: ProcSide, other: Option<ProcSide>, is_victim: bool, flag: u32, ex: u32, hit: &ProcHit, out: &mut Vec<Triggered>) {
         let mut rng = std::mem::replace(&mut self.rng, tw_common::rng::MtRand::from_seed(0));
-        let failed = self.proc_checks(owner, other, is_victim, flag, ex, hit, &mut rng, out);
+        let mut states = Vec::new();
+        let failed = self.proc_checks(owner, other, is_victim, flag, ex, hit, &mut rng, out, &mut states);
         self.rng = rng;
         for (spell, seconds) in failed {
             self.side_add_cooldown(owner, spell, seconds);
         }
+        if let Some(ua) = self.side_auras_mut(owner) {
+            for (serial, state) in states {
+                if let Some(h) = ua.holders.iter_mut().find(|h| h.serial == serial) {
+                    h.script_state = state;
+                }
+            }
+        }
     }
 
-    /** @brief The checks of `proc_for`; returns the cooldowns of failed rolls (`PROC_COOLDOWN_ON_FAILURE`). */
+    /** @brief The checks of `proc_for`; returns the cooldowns of failed rolls (`PROC_COOLDOWN_ON_FAILURE`) and
+     * collects the aura scripts' new holder states. */
     #[allow(clippy::too_many_arguments)]
     fn proc_checks(
         &self,
@@ -298,6 +329,7 @@ impl World {
         hit: &ProcHit,
         rng: &mut tw_common::rng::MtRand,
         out: &mut Vec<Triggered>,
+        states: &mut Vec<(u64, u32)>,
     ) -> Vec<(u32, u32)> {
         let mut failed = Vec::new();
         let Some(ua) = self.side_auras(owner) else { return failed };
@@ -330,7 +362,11 @@ impl World {
                 is_victim,
                 triggered_by_aura_or_item: hit.from_proc,
             };
-            match proc_event::is_triggered(&game.procs, &o, &q, rng) {
+            let (check, state) = proc_event::is_triggered_scripted(&game.procs, &o, &q, h.script_state, &game.maps, rng);
+            if let Some(state) = state {
+                states.push((h.serial, state));
+            }
+            match check {
                 TriggerCheck::Ok => out.push(Triggered { owner, other, serial: h.serial, flag }),
                 TriggerCheck::RollFailed => {
                     let cooldown = game.procs.get(h.spell).map_or(0, |e| e.cooldown);
@@ -533,7 +569,7 @@ impl World {
         };
         match *a {
             ProcAction::Cast { caster, target, spell, cast_item, .. } => self.proc_cast(unit(caster), unit(target), spell, None, cast_item),
-            ProcAction::CastCustom { target, spell, bp, cast_item, .. } => self.proc_cast(Some(owner), unit(target), spell, Some(bp[0]), cast_item),
+            ProcAction::CastCustom { caster, target, spell, bp, cast_item, .. } => self.proc_cast(unit(caster), unit(target), spell, Some(bp[0]), cast_item),
             ProcAction::TriggerDamage { spell, eff } => {
                 if let (ProcSide::Player(account), Some(ProcSide::Creature(i))) = (owner, other) {
                     let Some(s) = self.game.spells.get(spell).cloned() else { return };

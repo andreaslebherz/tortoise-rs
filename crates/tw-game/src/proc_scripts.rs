@@ -8,13 +8,20 @@ use tw_common::rng::MtRand;
 
 use crate::defines::aura::SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK;
 use crate::defines::internal::SPELL_INTERNAL_DIRECT_DAMAGE;
+use crate::proc_event::TriggerCheck;
 use crate::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
 use crate::spell::{MAX_EFFECT_INDEX, SpellEntry};
 
 /** @brief What scripts ask the world about the owner, the victim and other units. */
 pub trait ProcWorld {
-    /** @brief `owner->HasAura(spell)`. */
-    fn owner_has_aura(&self, spell: u32) -> bool;
+    /** @brief `HasAura(spell)` of the owner, the victim or another unit. */
+    fn has_aura(&self, unit: ProcUnit, spell: u32) -> bool;
+    /** @brief The victim's GUID (0 without one). */
+    fn victim_guid(&self) -> u64;
+    /** @brief `Spell::CalculatePowerCost(spell, owner)`. */
+    fn power_cost(&self, spell: &SpellEntry) -> u32;
+    /** @brief `owner->GetStat(STAT_AGILITY)`. */
+    fn owner_agility(&self) -> f32;
     /** @brief `owner->HasInArc(victim)` (the default arc of pi). */
     fn owner_faces_victim(&self) -> bool;
     /** @brief `!owner->HasUnitState(UNIT_STAT_CAN_NOT_REACT)` (not stunned, feared, confused). */
@@ -34,8 +41,17 @@ pub trait ProcWorld {
 pub struct NoWorld;
 
 impl ProcWorld for NoWorld {
-    fn owner_has_aura(&self, _: u32) -> bool {
+    fn has_aura(&self, _: ProcUnit, _: u32) -> bool {
         false
+    }
+    fn victim_guid(&self) -> u64 {
+        0
+    }
+    fn power_cost(&self, _: &SpellEntry) -> u32 {
+        0
+    }
+    fn owner_agility(&self) -> f32 {
+        0.0
     }
     fn owner_faces_victim(&self) -> bool {
         true
@@ -67,21 +83,154 @@ pub fn on_proc(ctx: &ProcContext, h: &ProcHolder, eff: usize, aura: &ProcAura, r
         "spell_warrior_blood_drinker" => Some(warrior_blood_drinker(ctx, h, aura, out)),
         "spell_warrior_sweeping_strikes" | "spell_adrift_strikes" => Some(warrior_sweeping_strikes(ctx, h, rng, out)),
         "spell_warrior_retaliation" => Some(warrior_retaliation(ctx, h, out)),
+        "spell_priest_book_of_prayer" => Some(priest_book_of_prayer(ctx, h, aura, out)),
+        "spell_priest_vampiric_embrace" => Some(priest_vampiric_embrace(ctx, h, aura, out)),
+        "spell_priest_shadowguard" => Some(priest_shadowguard(ctx, h, out)),
+        "spell_priest_blessed_recovery" => Some(priest_blessed_recovery(ctx, h, aura, out)),
+        "spell_priest_elunes_grace" => {
+            let mut bp = [0; MAX_EFFECT_INDEX];
+            bp[0] = ctx.world.owner_agility() as i32;
+            let spell = h.spell.effect_trigger_spell[eff];
+            out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Owner, spell, bp, by_spell: 0, cast_item: 0 });
+            Some(ProcResult::Ok)
+        }
         _ => None,
     }
+}
+
+/** @brief `AuraScript::OnCheckProc` of the aura's script: the check result and the script's new state. */
+pub fn on_check_proc(aura_spell: &SpellEntry, q: &crate::proc_event::ProcQuery, state: u32, maps: &crate::spell_maps::SpellMaps) -> Option<(TriggerCheck, Option<u32>)> {
+    use crate::defines::proc_ex::PROC_EX_CRITICAL_HIT;
+    use crate::defines::proc_flag::PROC_FLAG_DEAL_HELPFUL_SPELL;
+    let fail = Some((TriggerCheck::Failed, None));
+    match aura_spell.script_name.as_str() {
+        // Inspiration: crits of Prayer of Healing, Heal, Flash Heal and Greater Heal.
+        "spell_priest_inspiration" => {
+            let Some(p) = q.proc_spell else { return fail };
+            let heal = p.spell_family_name == SPELLFAMILY_PRIEST && p.spell_family_flags & (0xF << 9) != 0;
+            let ok = heal && q.proc_extra & PROC_EX_CRITICAL_HIT != 0 && q.proc_flag & PROC_FLAG_DEAL_HELPFUL_SPELL != 0;
+            Some((if ok { TriggerCheck::Ok } else { TriggerCheck::Failed }, None))
+        }
+        // Book of Prayer: a heal other than the last one (by first rank).
+        "spell_priest_book_of_prayer" => {
+            let Some(p) = q.proc_spell else { return fail };
+            if p.id == BOOK_OF_PRAYER_MANA || q.proc_flag & PROC_FLAG_DEAL_HELPFUL_SPELL == 0 {
+                return fail;
+            }
+            let first = maps.first_in_chain(p.id);
+            if first == state {
+                return fail;
+            }
+            Some((TriggerCheck::Ok, Some(first)))
+        }
+        _ => None,
+    }
+}
+
+/** @brief `SPELLFAMILY_PRIEST`. */
+const SPELLFAMILY_PRIEST: u32 = 6;
+/** @brief Book of Prayer's mana return. */
+const BOOK_OF_PRAYER_MANA: u32 = 52942;
+
+/** @brief The priest scripts' `CalculatePercentValue`. */
+fn percent_of(value: i32, pct: i32) -> i32 {
+    if value <= 0 || pct <= 0 {
+        return 0;
+    }
+    (value as u64 * pct as u32 as u64 / 100) as i32
+}
+
+/** @brief Book of Prayer: a share of the heal's power cost back as mana. */
+fn priest_book_of_prayer(ctx: &ProcContext, h: &ProcHolder, aura: &ProcAura, out: &mut Vec<ProcAction>) -> ProcResult {
+    let Some(p) = ctx.proc_spell else { return ProcResult::Failed };
+    let mana = percent_of(ctx.world.power_cost(p) as i32, aura.amount);
+    if mana <= 0 {
+        return ProcResult::Failed;
+    }
+    let mut bp = [0; MAX_EFFECT_INDEX];
+    bp[0] = mana;
+    out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Owner, spell: BOOK_OF_PRAYER_MANA, bp, by_spell: h.spell.id, cast_item: 0 });
+    ProcResult::Ok
+}
+
+/** @brief Vampiric Embrace (on the enemy): the priest who cast it heals for a share of the damage it dealt,
+ * and with Improved Vampiric Embrace gains mana too. */
+fn priest_vampiric_embrace(ctx: &ProcContext, h: &ProcHolder, aura: &ProcAura, out: &mut Vec<ProcAction>) -> ProcResult {
+    const HEAL: u32 = 15290;
+    const TOUCH_R1: u32 = 45557;
+    const TOUCH_R2: u32 = 45558;
+    const TOUCH_MANA: u32 = 45966;
+    if !ctx.victim_exists || !ctx.victim_alive || h.caster != ctx.world.victim_guid() {
+        return ProcResult::Failed;
+    }
+    let mut bp = [0; MAX_EFFECT_INDEX];
+    bp[0] = (aura.amount as u32).wrapping_mul(ctx.amount) as i32 / 100;
+    out.push(ProcAction::CastCustom { caster: ProcUnit::Victim, target: ProcUnit::Victim, spell: HEAL, bp, by_spell: h.spell.id, cast_item: 0 });
+    let r1 = ctx.spells.get(TOUCH_R1);
+    let r2 = ctx.spells.get(TOUCH_R2);
+    let die = r1.map_or(0, |s| s.effect_die_sides[1]);
+    let mut improved = match r2 {
+        Some(s) if ctx.world.has_aura(ProcUnit::Victim, TOUCH_R2) => s.effect_base_points[1] + die,
+        _ => 0,
+    };
+    if improved == 0
+        && let Some(s) = r1
+        && ctx.world.has_aura(ProcUnit::Victim, TOUCH_R1)
+    {
+        improved = s.effect_base_points[1] + die;
+    }
+    if improved != 0 && ctx.amount != 0 {
+        let mana = (improved as u32).wrapping_mul(ctx.amount) as i32 / 100;
+        if mana != 0 {
+            bp[0] = mana;
+            out.push(ProcAction::CastCustom { caster: ProcUnit::Victim, target: ProcUnit::Victim, spell: TOUCH_MANA, bp, by_spell: h.spell.id, cast_item: 0 });
+        }
+    }
+    ProcResult::Ok
+}
+
+/** @brief Shadowguard: each rank's damage spell hits the attacker. */
+fn priest_shadowguard(ctx: &ProcContext, h: &ProcHolder, out: &mut Vec<ProcAction>) -> ProcResult {
+    if !ctx.victim_exists {
+        return ProcResult::Failed;
+    }
+    let spell = match h.spell.id {
+        18137 => 28377,
+        19308 => 28378,
+        19309 => 28379,
+        19310 => 28380,
+        19311 => 28381,
+        19312 => 28382,
+        _ => return ProcResult::Failed,
+    };
+    out.push(ProcAction::Cast { caster: ProcUnit::Owner, target: ProcUnit::Victim, spell, by_spell: h.spell.id, cast_item: 0 });
+    ProcResult::Ok
+}
+
+/** @brief Blessed Recovery: a third of the damage share heals at once per rank's heal spell (it ticks). */
+fn priest_blessed_recovery(ctx: &ProcContext, h: &ProcHolder, aura: &ProcAura, out: &mut Vec<ProcAction>) -> ProcResult {
+    let spell = match h.spell.id {
+        27811 => 27813,
+        27815 => 27817,
+        _ => 27818,
+    };
+    let mut bp = [0; MAX_EFFECT_INDEX];
+    bp[0] = (ctx.amount.wrapping_mul(aura.amount as u32) / 100 / 3) as i32;
+    out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Owner, spell, bp, by_spell: h.spell.id, cast_item: 0 });
+    ProcResult::Ok
 }
 
 /** @brief Blood Drinker: while enraged (Death Wish, Recklessness, Enrage), heal for (amount + 1) / 100 % of the
  * maximum health. */
 fn warrior_blood_drinker(ctx: &ProcContext, h: &ProcHolder, aura: &ProcAura, out: &mut Vec<ProcAction>) -> ProcResult {
     const ENRAGED: [u32; 7] = [12328, 1719, 12880, 14201, 14202, 14203, 14204];
-    if !ENRAGED.iter().any(|&s| ctx.world.owner_has_aura(s)) {
+    if !ENRAGED.iter().any(|&s| ctx.world.has_aura(ProcUnit::Owner, s)) {
         return ProcResult::Failed;
     }
     let heal = (ctx.owner_max_health as i32).wrapping_mul(aura.amount.wrapping_add(1)) / 10000;
     let mut bp = [0; MAX_EFFECT_INDEX];
     bp[0] = heal.max(1);
-    out.push(ProcAction::CastCustom { target: ProcUnit::Owner, spell: 51619, bp, by_spell: h.spell.id, cast_item: 0 });
+    out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Owner, spell: 51619, bp, by_spell: h.spell.id, cast_item: 0 });
     ProcResult::Ok
 }
 
@@ -122,7 +271,7 @@ fn warrior_sweeping_strikes(ctx: &ProcContext, h: &ProcHolder, rng: &mut MtRand,
     if basepoints != 0 {
         let mut bp = [0; MAX_EFFECT_INDEX];
         bp[0] = basepoints;
-        out.push(ProcAction::CastCustom { target: unit, spell, bp, by_spell: h.spell.id, cast_item: 0 });
+        out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target: unit, spell, bp, by_spell: h.spell.id, cast_item: 0 });
     } else {
         out.push(ProcAction::Cast { caster: ProcUnit::Owner, target: unit, spell, by_spell: h.spell.id, cast_item: 0 });
     }
@@ -158,8 +307,17 @@ mod tests {
     }
 
     impl ProcWorld for Fake {
-        fn owner_has_aura(&self, spell: u32) -> bool {
+        fn has_aura(&self, _: ProcUnit, spell: u32) -> bool {
             self.auras.contains(&spell)
+        }
+        fn victim_guid(&self) -> u64 {
+            9
+        }
+        fn power_cost(&self, _: &SpellEntry) -> u32 {
+            200
+        }
+        fn owner_agility(&self) -> f32 {
+            80.0
         }
         fn owner_faces_victim(&self) -> bool {
             !self.behind
@@ -226,7 +384,7 @@ mod tests {
         let angry = Fake { auras: vec![12880], ..Default::default() };
         let (r, out) = run("spell_warrior_blood_drinker", &angry, None, 100, 99);
         assert_eq!(r, Some(ProcResult::Ok));
-        assert_eq!(out, vec![ProcAction::CastCustom { target: ProcUnit::Owner, spell: 51619, bp: [50, 0, 0], by_spell: 1, cast_item: 0 }]);
+        assert_eq!(out, vec![ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Owner, spell: 51619, bp: [50, 0, 0], by_spell: 1, cast_item: 0 }]);
     }
 
     #[test]
@@ -235,10 +393,66 @@ mod tests {
         let w = Fake { enemy: Some(77), armor: (50, 80), victim_pct: 100.0, enemy_pct: 100.0, ..Default::default() };
         let (r, out) = run("spell_warrior_sweeping_strikes", &w, None, 300, 0);
         assert_eq!(r, Some(ProcResult::Ok));
-        assert_eq!(out, vec![ProcAction::CastCustom { target: ProcUnit::Unit(77), spell: 12723, bp: [480, 0, 0], by_spell: 1, cast_item: 0 }]);
+        assert_eq!(out, vec![ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Unit(77), spell: 12723, bp: [480, 0, 0], by_spell: 1, cast_item: 0 }]);
         let alone = Fake::default();
         assert_eq!(run("spell_warrior_sweeping_strikes", &alone, None, 300, 0), (Some(ProcResult::Ok), vec![]));
         assert_eq!(run("spell_warrior_sweeping_strikes", &w, None, 0, 0).0, Some(ProcResult::Failed));
+    }
+
+    #[test]
+    /** @brief Inspiration checks for crit heals of the four priest heal lines only. */
+    fn inspiration_needs_heal_crit() {
+        use crate::defines::proc_ex::PROC_EX_CRITICAL_HIT;
+        use crate::defines::proc_flag::PROC_FLAG_DEAL_HELPFUL_SPELL;
+        let maps = crate::spell_maps::SpellMaps::default();
+        let aura = SpellEntry { id: 14892, script_name: "spell_priest_inspiration".to_owned(), ..Default::default() };
+        let heal = SpellEntry { id: 2054, spell_family_name: SPELLFAMILY_PRIEST, spell_family_flags: 1 << 10, ..Default::default() };
+        let smite = SpellEntry { id: 585, spell_family_name: SPELLFAMILY_PRIEST, spell_family_flags: 1 << 7, ..Default::default() };
+        let q = |p: &SpellEntry, ex: u32| {
+            let q = crate::proc_event::ProcQuery {
+                aura_spell: &aura,
+                aura_on_caster: true,
+                proc_spell: None,
+                proc_flag: PROC_FLAG_DEAL_HELPFUL_SPELL,
+                proc_extra: ex,
+                is_victim: false,
+                triggered_by_aura_or_item: false,
+            };
+            on_check_proc(&aura, &crate::proc_event::ProcQuery { proc_spell: Some(p), ..q }, 0, &maps).map(|r| r.0)
+        };
+        assert_eq!(q(&heal, PROC_EX_CRITICAL_HIT), Some(TriggerCheck::Ok));
+        assert_eq!(q(&heal, 0), Some(TriggerCheck::Failed));
+        assert_eq!(q(&smite, PROC_EX_CRITICAL_HIT), Some(TriggerCheck::Failed));
+    }
+
+    #[test]
+    /** @brief Book of Prayer skips a repeat of the last heal and returns 10 % of 200 mana. */
+    fn book_of_prayer_alternates() {
+        use crate::defines::proc_flag::PROC_FLAG_DEAL_HELPFUL_SPELL;
+        let maps = crate::spell_maps::SpellMaps::default();
+        let aura = SpellEntry { id: 52943, script_name: "spell_priest_book_of_prayer".to_owned(), ..Default::default() };
+        let heal = SpellEntry { id: 2054, ..Default::default() };
+        let q = crate::proc_event::ProcQuery {
+            aura_spell: &aura,
+            aura_on_caster: true,
+            proc_spell: Some(&heal),
+            proc_flag: PROC_FLAG_DEAL_HELPFUL_SPELL,
+            proc_extra: 0,
+            is_victim: false,
+            triggered_by_aura_or_item: false,
+        };
+        assert_eq!(on_check_proc(&aura, &q, 0, &maps), Some((TriggerCheck::Ok, Some(2054))));
+        assert_eq!(on_check_proc(&aura, &q, 2054, &maps), Some((TriggerCheck::Failed, None)));
+        let (r, out) = run("spell_priest_book_of_prayer", &Fake::default(), Some(&heal), 0, 10);
+        assert_eq!(r, Some(ProcResult::Ok));
+        assert_eq!(out, vec![ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Owner, spell: 52942, bp: [20, 0, 0], by_spell: 1, cast_item: 0 }]);
+    }
+
+    #[test]
+    /** @brief Vampiric Embrace heals its caster (the victim of the proc) only. */
+    fn vampiric_embrace_heals_caster() {
+        let (r, _) = run("spell_priest_vampiric_embrace", &Fake::default(), None, 200, 20);
+        assert_eq!(r, Some(ProcResult::Failed));
     }
 
     #[test]
