@@ -14,7 +14,7 @@ use tw_game::defines::proc_ex::PROC_EX_CRITICAL_HIT;
 use tw_game::defines::spellmod::{SPELLMOD_CHANCE_OF_SUCCESS, SPELLMOD_PROC_COOLDOWN};
 use tw_game::proc_event::{self, ProcOwner, ProcQuery, TriggerCheck};
 use tw_game::proc_handler::{self, ProcAction, ProcAura, ProcContext, ProcHolder, ProcUnit};
-use tw_game::proc_scripts::ProcWorld;
+use tw_game::scripts::spells::ProcWorld;
 use tw_proto::update_fields::unit::*;
 
 use super::combat::Fs;
@@ -145,9 +145,13 @@ impl ProcWorld for WorldView<'_> {
     }
 
     fn owner_can_react(&self) -> bool {
-        use tw_game::defines::aura::{SPELL_AURA_MOD_CONFUSE, SPELL_AURA_MOD_FEAR, SPELL_AURA_MOD_STUN};
+        use tw_game::defines::aura::{SPELL_AURA_FEIGN_DEATH, SPELL_AURA_MOD_CONFUSE, SPELL_AURA_MOD_FEAR, SPELL_AURA_MOD_STUN};
+        // UNIT_STAT_CAN_NOT_REACT: stunned, feigning death, confused or fleeing.
         !self.w.side_auras(self.owner).is_some_and(|ua| {
-            ua.holders.iter().flat_map(|h| h.auras.iter().flatten()).any(|a| matches!(a.aura_type, SPELL_AURA_MOD_STUN | SPELL_AURA_MOD_FEAR | SPELL_AURA_MOD_CONFUSE))
+            ua.holders
+                .iter()
+                .flat_map(|h| h.auras.iter().flatten())
+                .any(|a| matches!(a.aura_type, SPELL_AURA_MOD_STUN | SPELL_AURA_FEIGN_DEATH | SPELL_AURA_MOD_FEAR | SPELL_AURA_MOD_CONFUSE))
         })
     }
 

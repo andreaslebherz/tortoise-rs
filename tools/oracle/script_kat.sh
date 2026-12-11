@@ -1,0 +1,34 @@
+#!/bin/sh
+# @brief Builds script_kat from the reference scripts/spells proc hooks (OnProc and OnCheckProc of the ported
+# AuraScripts, with their spell enums and helpers, copied verbatim) with stub classes, then answers script cases
+# (L1 proc script parity). Usage: tools/oracle/script_kat.sh <core> < cases > answers
+set -e
+CORE=$1
+HERE=$(cd "$(dirname "$0")" && pwd)
+OUT=$(mktemp -d)
+mkdir -p "$OUT/stub/Platform" && : > "$OUT/stub/Platform/Define.h"
+cat > "$OUT/stub/Common.h" <<'H'
+#pragma once
+#include <cstdint>
+typedef uint64_t uint64; typedef int64_t int64; typedef uint32_t uint32; typedef uint16_t uint16;
+typedef uint8_t uint8; typedef int32_t int32; typedef int16_t int16; typedef int8_t int8;
+#define UI64LIT(N) UINT64_C(N)
+H
+S=$CORE/src/scripts/spells
+{
+  echo '#include "script_kat_stubs.h"'
+  # The C++ keeps per-holder state private; the harness seeds and reads it.
+  echo '#define private public'
+  sed -n '/^enum WarriorSpells/,/^};/p' "$S/spell_warrior.cpp"
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_warrior.cpp" spell_warrior_flurry spell_warrior_blood_drinker \
+      spell_warrior_sweeping_strikes spell_warrior_retaliation spell_adrift_strikes
+  sed -n '/^enum PriestSpells/,/^};/p' "$S/spell_priest.cpp"
+  python3 -I "$HERE/extract_functions.py" "$S/spell_priest.cpp" 'int32 CalculatePercentValue('
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_priest.cpp" spell_priest_inspiration spell_priest_book_of_prayer \
+      spell_priest_vampiric_embrace spell_priest_shadowguard spell_priest_blessed_recovery spell_priest_elunes_grace
+  echo '#undef private'
+} > "$OUT/script_ref.inc"
+g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" \
+    "$HERE/script_kat.cpp" -o "$OUT/script_kat"
+"$OUT/script_kat"
+rm -rf "$OUT"

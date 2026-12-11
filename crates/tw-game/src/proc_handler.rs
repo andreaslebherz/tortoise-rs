@@ -107,7 +107,7 @@ pub struct ProcContext<'a> {
     /** @brief `HasSpellCooldown` of the owner. */
     pub has_cooldown: &'a dyn Fn(u32) -> bool,
     /** @brief World queries of the aura scripts. */
-    pub world: &'a dyn crate::proc_scripts::ProcWorld,
+    pub world: &'a dyn crate::scripts::spells::ProcWorld,
 }
 
 /** @brief The result of one holder: actions in order, and whether a charge drops. */
@@ -177,7 +177,7 @@ pub fn handle_holder(ctx: &ProcContext, h: &ProcHolder, cooldown: u32, rng: &mut
         if h.spell.target_aura_state == AURA_STATE_HEALTHLESS_20_PERCENT && !ctx.target_healthless_20 {
             continue;
         }
-        let result = match crate::proc_scripts::on_proc(ctx, h, i, aura, rng, &mut out.actions) {
+        let result = match crate::scripts::spells::on_proc(ctx, h, i, aura, rng, &mut out.actions) {
             Some(r) => r,
             None => handle(ctx, h, i, aura, cooldown, rng, &mut out.actions),
         };

@@ -174,7 +174,7 @@ fn matches_cpp_proc_handlers() {
             victim_is_owner: victim == "self",
             target_healthless_20: hl20,
             has_cooldown: &has_cooldown,
-            world: &tw_game::proc_scripts::NoWorld,
+            world: &tw_game::scripts::spells::NoWorld,
         };
         let charges = c.u("charges");
         let holder = ProcHolder {
