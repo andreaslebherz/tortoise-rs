@@ -67,7 +67,7 @@ fn custom_plain(caster: ProcUnit, target: ProcUnit, spell: u32, bp0: i32) -> Pro
         caster,
         target,
         spell,
-        bp: [bp0, 0, 0],
+        bp: [Some(bp0), None, None],
         by_spell: 0,
         cast_item: 0,
     }

@@ -21,7 +21,7 @@ use tw_common::rng::MtRand;
 
 use crate::proc_event::{ProcQuery, TriggerCheck};
 use crate::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
-use crate::spell::{MAX_EFFECT_INDEX, SpellEntry};
+use crate::spell::SpellEntry;
 use crate::spell_maps::SpellMaps;
 
 /** @brief Unit queries the scripts make; the world answers them (mangosd-rs `WorldView`). */
@@ -479,7 +479,7 @@ pub fn on_after_apply(hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAc
         "spell_mage_icicles" => mage::icicles_after_apply(hk, out),
         "spell_mage_arcane_meditation" => mage::arcane_meditation_after_apply(hk, world, out),
         "spell_paladin_improved_devotion_aura" => paladin::improved_devotion_aura_after_apply(hk, out),
-        "spell_priest_power_word_shield_aura" => priest::power_word_shield_aura_after_apply(hk, world, out),
+        "spell_priest_power_word_shield" => priest::power_word_shield_aura_after_apply(hk, world, out),
         "spell_shaman_elemental_weapons" => shaman::elemental_weapons_after_apply(hk, out),
         "spell_shadowmeld" => special::shadowmeld_after_apply(hk, world, out),
         "spell_dust_of_disappearance" => special::dust_of_disappearance_after_apply(hk, out),
@@ -724,8 +724,7 @@ fn float_to_int32(v: f32) -> i32 {
 
 /** @brief `CastCustomSpell` with base point 0 set. */
 fn custom(caster: ProcUnit, target: ProcUnit, spell: u32, bp0: i32, h: &ProcHolder) -> ProcAction {
-    let mut bp = [0; MAX_EFFECT_INDEX];
-    bp[0] = bp0;
+    let bp = [Some(bp0), None, None];
     ProcAction::CastCustom {
         caster,
         target,

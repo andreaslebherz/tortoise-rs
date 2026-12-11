@@ -368,8 +368,8 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
     Some(match a {
         ProcAction::Cast { caster, target, spell, by_spell, .. } => format!("cast:{}:{}:{spell}:{by_spell}", name(*caster), name(*target)),
         ProcAction::CastCustom { caster, target, spell, bp, by_spell, .. } => {
-            let more = if bp[1] != 0 || bp[2] != 0 { format!(":{}:{}", bp[1], bp[2]) } else { String::new() };
-            format!("custom:{}:{}:{spell}:{}:{by_spell}{more}", name(*caster), name(*target), bp[0])
+            let more = if bp[1].is_some() || bp[2].is_some() { format!(":{}:{}", bp_text(bp[1]), bp_text(bp[2])) } else { String::new() };
+            format!("custom:{}:{}:{spell}:{}:{by_spell}{more}", name(*caster), name(*target), bp_text(bp[0]))
         }
         ProcAction::RemoveSpell { spell } => format!("remove:{spell}"),
         ProcAction::ModifyAuraAmount { spell, eff, amount } => format!("amount:{spell}:{eff}:{amount}"),
@@ -858,4 +858,9 @@ fn matches_cpp_proc_scripts() {
         bad.len(),
         bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
     );
+}
+
+/** @brief A custom base point as the harness prints it; `-` for the spell default (C++ nullptr). */
+fn bp_text(bp: Option<i32>) -> String {
+    bp.map_or_else(|| "-".to_owned(), |v| v.to_string())
 }

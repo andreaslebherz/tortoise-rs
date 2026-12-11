@@ -947,7 +947,7 @@ dealt | -
 ok | custom:O:O:28742:138:28719
 failed | -
 failed | -
-applied | custom:C:C:51477:0:10901
+applied | custom:C:C:51477:0:10901:0:0
 none | -
 none | -
 regen 00000000 433fbd3c | -
@@ -1812,7 +1812,7 @@ c_failed | -
 failed | -
 failed | -
 ok | cast:O:V:28378:19308
-applied | custom:C:C:51477:0:10899
+applied | custom:C:C:51477:0:10899:0:0
 none | -
 ok | custom:O:O:23571:57:23572
 failed | -
@@ -1969,7 +1969,7 @@ ok | custom:O:O:26170:30:26169
 ok st=4294967296 | custom:O:O:58232:126:58231 remove:58231 ;; ok st=4294967422 | remove:58231 ;; ok st=4294967422 | remove:58231
 applied | cast:O:O:45662:0
 none | -
-applied | custom:C:C:51477:0:10901
+applied | custom:C:C:51477:0:10901:0:0
 c_failed | -
 c_failed | -
 c_failed | -
@@ -2183,7 +2183,7 @@ applied | -
 ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:12627311:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:12627311:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:12627311:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:12627311:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:12627311:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:12627311:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:12627311:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:12627311:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:12627311:58108
 ticked | cast:O:O:45073:27850
 applied st=0 | casttime:25:1
-applied | custom:C:C:51477:0:17
+applied | custom:C:C:51477:0:17:0:0
 failed | -
 ok | cast:O:V:51019:0
 ok | modhp:140
@@ -3878,7 +3878,7 @@ failed | -
 applied | -
 ok | cast:O:V:28750:28744
 failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-applied | custom:C:C:51477:0:10899
+applied | custom:C:C:51477:0:10899:0:0
 ok | cast:O:V:51018:0
 applied | amount:24932:0:3
 applied | removetype:78
@@ -5758,7 +5758,7 @@ c_failed | -
 failed | -
 failed | -
 applied | -
-applied | custom:C:C:51477:0:10901
+applied | custom:C:C:51477:0:10901:0:0
 applied | -
 regen 402e1e4f 40fae076 | -
 ok | cast:O:V:58188:58185
@@ -5977,7 +5977,7 @@ failed | cast:O:O:28682:11129
 ticked | -
 trig keep | -
 applied | -
-applied | custom:C:C:51477:0:10901
+applied | custom:C:C:51477:0:10901:0:0
 failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
 ticked | -
 none | -
@@ -6184,7 +6184,7 @@ failed | -
 init p=1:1000:1000 pos=1 | -
 c_failed | -
 failed | -
-applied | custom:C:C:51477:0:17
+applied | custom:C:C:51477:0:17:0:0
 ok | custom:O:V:12654:204:12848
 ok | -
 ok r=8 | custom:O:E:12723:1510:18765
@@ -7896,7 +7896,7 @@ applied | remove:45073
 failed | -
 c_failed | -
 regen 4cc39769 4de04f3f | -
-applied | custom:C:C:51477:0:10901
+applied | custom:C:C:51477:0:10901:0:0
 c_failed | -
 none | -
 ok | cast:O:O:28848:28847
@@ -8121,7 +8121,7 @@ failed | -
 none | -
 failed | -
 none | -
-applied | custom:C:C:51477:0:10901
+applied | custom:C:C:51477:0:10901:0:0
 c_failed | -
 init p=1:5000:5000 pos=0 | -
 applied | -
@@ -9222,7 +9222,7 @@ c_failed | -
 ok | cast:O:V:23402:23401
 ok | custom:O:V:26470:0:26467
 ok | cast:O:O:51542:19552
-applied | custom:C:C:51477:0:10899
+applied | custom:C:C:51477:0:10899:0:0
 failed | -
 failed | -
 ok | castas:O:V:26369:8134:O

@@ -166,6 +166,18 @@ per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spe
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
+Live check of F6-F10 (2026-12-11, probe on 8192, borrowed 60s on RSTEST2: Silverseeker 79, Thor 18, Vanor 144,
+Bubbstastic 11 + spell 27850; bot accounts were 11, 5, 18, 5) found three world gaps L1 cannot see, all fixed: (1) script
+lookup keyed by struct name, C++ registers `spell_priest_power_word_shield` for the aura struct `..._aura`, so
+Resurgence never fired live; `script_kat.sh` now refuses factory keys that are not registered names. (2) the world
+dropped custom base points 1-2 and ignored them on self casts (heal, energize, aura): `ProcAction::CastCustom.bp` is
+`[Option<i32>; 3]` (None = C++ nullptr; proc handler passes non-zero only, scripts pass bp0 always), harnesses print
+`-` for null; `PendingHit.bp`, `cast_self_custom`, `heal_player_bp`, `self_energize_bp`. (3) a self cast ran only one
+of heal / energize / aura (Resurgence lost its auras). Results: F6 talent 20 <-> 60 at 35 %, cast regen 26 -> 44
+per tick; F7 hook adds/removes 45073 (hidden passive, no icon in C++ either); F8 54 mana/s on 5.4k; F9 -10 rage, +81
+per tick; F10 shield 1285 breaks, Resurgence [127, 127, 125]. Periodic and trigger hooks traced with
+`TWRS_TRACE_PROCS`. Start/stop/restart scripts `~/tortoise-wow/{start,stop,restart}_rs_server.sh` (tmux
+`tortoise-rs`; outside rs/). CMSG_CHAR_CREATE unhandled (M6).
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

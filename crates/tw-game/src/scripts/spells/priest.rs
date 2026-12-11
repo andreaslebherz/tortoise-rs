@@ -218,6 +218,6 @@ pub(super) fn power_word_shield_aura_after_apply(hk: &super::AuraHook, world: &d
     }
     let power = percent_of(hk.initial_absorb, world.spell_simple_value(45560, 0));
     let mana = percent_of(hk.spell.mana_cost as i32, world.spell_simple_value(45560, 1));
-    out.push(ProcAction::CastCustom { caster, target: caster, spell: 51477, bp: [power, power, mana], by_spell: hk.spell.id, cast_item: 0 });
+    out.push(ProcAction::CastCustom { caster, target: caster, spell: 51477, bp: [Some(power), Some(power), Some(mana)], by_spell: hk.spell.id, cast_item: 0 });
 }
 

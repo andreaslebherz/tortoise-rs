@@ -34,8 +34,8 @@ pub struct PendingHit {
     pub target: u64,
     pub crit: bool,
     pub miss: u8,
-    /** @brief Custom base points of effect 0 (`CastCustomSpell`). */
-    pub bp0: Option<i32>,
+    /** @brief Custom base points per effect (`CastCustomSpell`); None is the spell's own. */
+    pub bp: [Option<i32>; 3],
     /** @brief `HandleProcTriggerDamageAuraProc`: this effect of the (aura) spell is the school damage. */
     pub trigger_eff: Option<usize>,
     /** @brief Cast by a proc (triggered by an aura): procs only with `NOT_A_PROC` and the family exceptions. */
@@ -166,7 +166,7 @@ impl World {
                 delay = (d / s.speed * 1000.0).floor() as u64;
             }
         }
-        let hit = PendingHit { due_ms: u64::from(self.world_ms()) + delay, account, spell: s.id, target, crit, miss, bp0: None, trigger_eff: None, from_proc: false };
+        let hit = PendingHit { due_ms: u64::from(self.world_ms()) + delay, account, spell: s.id, target, crit, miss, bp: [None; 3], trigger_eff: None, from_proc: false };
         if delay == 0 {
             self.apply_spell_hit(&hit);
         } else {
@@ -177,6 +177,11 @@ impl World {
     /** @brief `EffectHeal` from a player on a player (itself or another one in the world): dice, healing done
      * (caster) and taken (target, with its own spell mods), crit, `DealHeal`, heal log to both sides' viewers. */
     pub(super) fn heal_player(&mut self, account: u32, s: &tw_game::spell::SpellEntry, target_account: u32) {
+        self.heal_player_bp(account, s, target_account, [None; 3]);
+    }
+
+    /** @brief `heal_player` of a cast with custom base points (`CastCustomSpell`). */
+    pub(super) fn heal_player_bp(&mut self, account: u32, s: &tw_game::spell::SpellEntry, target_account: u32, bp: [Option<i32>; 3]) {
         let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
         let Some(t) = self.sessions.get(&target_account).and_then(|x| x.player.as_ref()) else { return };
         if p.combat.dead || t.combat.dead {
@@ -198,7 +203,7 @@ impl World {
         let mut heal = 0u32;
         for i in 0..3 {
             if s.effect[i] == SPELL_EFFECT_HEAL {
-                let base = auras.effect_value_roll(&ad, s, i, None, &mut |lo, hi| rng.irand(lo, hi));
+                let base = auras.effect_value_roll(&ad, s, i, bp[i], &mut |lo, hi| rng.irand(lo, hi));
                 let done = sd::heal_done(&a, Some(&x), &v, s, timing, i, base);
                 heal += sd::heal_taken(Some(&xv), &v, s, timing, i, done);
             }
@@ -268,6 +273,11 @@ impl World {
 
     /** @brief `EffectEnergize` on the caster: dice, `ModifyPower`, SMSG_SPELLENERGIZELOG. */
     pub(super) fn self_energize(&mut self, account: u32, s: &tw_game::spell::SpellEntry) {
+        self.self_energize_bp(account, s, [None; 3]);
+    }
+
+    /** @brief `self_energize` of a cast with custom base points (`CastCustomSpell`). */
+    pub(super) fn self_energize_bp(&mut self, account: u32, s: &tw_game::spell::SpellEntry, bp: [Option<i32>; 3]) {
         use tw_game::defines::effect::SPELL_EFFECT_ENERGIZE;
         let game = &self.game;
         let rng = &mut self.rng;
@@ -286,7 +296,7 @@ impl World {
             if !(0..5).contains(&power) {
                 continue;
             }
-            let amount = p.auras.effect_value_roll(&ad, s, i, None, &mut |lo, hi| rng.irand(lo, hi)).max(0) as u32;
+            let amount = p.auras.effect_value_roll(&ad, s, i, bp[i], &mut |lo, hi| rng.irand(lo, hi)).max(0) as u32;
             let max = p.fields.get(UNIT_FIELD_MAXPOWER1 + power as u16);
             if max == 0 {
                 continue;
@@ -329,7 +339,7 @@ impl World {
         let t = tw_game::cast::CastTargets { mask: tw_game::defines::target_flag::TARGET_FLAG_UNIT, unit: target, ..Default::default() };
         let go = Packet::new(op::SMSG_SPELL_GO, tw_game::cast::spell_go(guid, EXECUTE_TRIGGER, 0, &hits, &misses, &t));
         self.send_to_viewers(guid, &go);
-        let hit = PendingHit { due_ms: 0, account, spell: EXECUTE_TRIGGER, target, crit, miss, bp0: Some(bp0), trigger_eff: None, from_proc: false };
+        let hit = PendingHit { due_ms: 0, account, spell: EXECUTE_TRIGGER, target, crit, miss, bp: [Some(bp0), None, None], trigger_eff: None, from_proc: false };
         self.apply_spell_hit(&hit);
     }
 
@@ -410,10 +420,9 @@ impl World {
         for i in 0..3 {
             if s.effect[i] == SPELL_EFFECT_SCHOOL_DAMAGE || h.trigger_eff == Some(i) {
                 first_eff.get_or_insert(i);
-                let bp = if i == 0 { h.bp0 } else { None };
-                damage += auras.effect_value_roll(&ad, &s, i, bp, &mut |lo, hi| rng.irand(lo, hi));
+                damage += auras.effect_value_roll(&ad, &s, i, h.bp[i], &mut |lo, hi| rng.irand(lo, hi));
             } else if h.trigger_eff.is_none() && target_aura_effect(&s, i) {
-                let mut v_amount = auras.effect_value_roll(&ad, &s, i, None, &mut |lo, hi| rng.irand(lo, hi));
+                let mut v_amount = auras.effect_value_roll(&ad, &s, i, h.bp[i], &mut |lo, hi| rng.irand(lo, hi));
                 if s.effect_apply_aura_name[i] == SPELL_AURA_PERIODIC_DAMAGE && s.dmg_class <= sd::SPELL_DAMAGE_CLASS_MAGIC {
                     v_amount = sd::bonus_done(&a, Some(&x), &v, &s, &game.spells, timing, i, v_amount.max(0) as u32, 1.0, true) as i32;
                 }

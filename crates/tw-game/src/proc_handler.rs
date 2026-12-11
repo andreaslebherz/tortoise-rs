@@ -38,8 +38,8 @@ pub enum ProcUnit {
 pub enum ProcAction {
     /** @brief Triggered `CastSpell` by `caster` on `target`, credited to aura `by_spell`. */
     Cast { caster: ProcUnit, target: ProcUnit, spell: u32, by_spell: u32, cast_item: u64 },
-    /** @brief Triggered `CastCustomSpell` with base points (0 = spell default). */
-    CastCustom { caster: ProcUnit, target: ProcUnit, spell: u32, bp: [i32; MAX_EFFECT_INDEX], by_spell: u32, cast_item: u64 },
+    /** @brief Triggered `CastCustomSpell`; a base point of None is the C++ nullptr (spell default). */
+    CastCustom { caster: ProcUnit, target: ProcUnit, spell: u32, bp: [Option<i32>; MAX_EFFECT_INDEX], by_spell: u32, cast_item: u64 },
     /** @brief `RemoveAuraHolderFromStack(spell)` on the owner. */
     RemoveFromStack { spell: u32 },
     /** @brief `Spell::AddTriggeredSpell` on the owner's current generic spell (combo point finishers). */
@@ -446,7 +446,7 @@ fn dummy(ctx: &ProcContext, h: &ProcHolder, aura: &ProcAura, cooldown: u32, out:
     }
     let cast_item = item(ctx, h);
     if bp.iter().any(|&b| b != 0) {
-        out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target, spell, bp, by_spell: h.spell.id, cast_item });
+        out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target, spell, bp: bp.map(|b| (b != 0).then_some(b)), by_spell: h.spell.id, cast_item });
     } else {
         out.push(ProcAction::Cast { caster: ProcUnit::Owner, target, spell, by_spell: h.spell.id, cast_item });
     }

@@ -30,6 +30,21 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         characters = world.characters()?;
     }
+    // PROBE_CREATE=<name>:<race>:<class>[,...]: test characters for class features, created once.
+    if let Ok(list) = std::env::var("PROBE_CREATE") {
+        for entry in list.split(',') {
+            let f: Vec<&str> = entry.split(':').collect();
+            let [name, race, class] = f[..] else { return Err(format!("bad PROBE_CREATE entry {entry}")) };
+            if characters.iter().any(|c| c.name.eq_ignore_ascii_case(name)) {
+                continue;
+            }
+            let race = race.parse().map_err(|_| format!("bad race in {entry}"))?;
+            let class = class.parse().map_err(|_| format!("bad class in {entry}"))?;
+            let code = world.create_character(name, race, class)?;
+            println!("created {name}, code {code:#04x}");
+        }
+        characters = world.characters()?;
+    }
     // PROBE_CHAR=<name> picks a character; default the first.
     let wanted = std::env::var("PROBE_CHAR").ok();
     let character = characters

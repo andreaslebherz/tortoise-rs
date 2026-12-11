@@ -86,6 +86,9 @@ impl World {
         let hk = h.hook();
         let mut actions = Vec::new();
         spells::on_periodic(kind, &hk, &WorldView { w: self, owner: side, other: None }, &mut actions);
+        if super::proc::trace_procs() && !actions.is_empty() {
+            eprintln!("periodic {kind:?} spell {} eff {} tick {} -> {actions:?}", t.spell, t.eff, t.tick);
+        }
         for x in &actions {
             self.apply_proc_action(side, None, x);
         }
@@ -233,6 +236,9 @@ impl World {
         if let Some(h) = self.tick_hook(side, t) {
             let mut actions = Vec::new();
             let keep = spells::on_periodic_trigger(&h.hook(), &WorldView { w: self, owner: side, other: None }, &mut actions);
+            if super::proc::trace_procs() {
+                eprintln!("periodic Trigger spell {} eff {} tick {} keep {keep} -> {actions:?}", t.spell, t.eff, t.tick);
+            }
             for x in &actions {
                 self.apply_proc_action(side, None, x);
             }

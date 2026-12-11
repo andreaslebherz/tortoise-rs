@@ -15,6 +15,11 @@ typedef uint8_t uint8; typedef int32_t int32; typedef int16_t int16; typedef int
 #define UI64LIT(N) UINT64_C(N)
 H
 S=$CORE/src/scripts/spells
+# The factory keys stand for spell_template.script_name, which holds the registered name, not the struct name.
+REG=$(grep -rhoE 'Register[A-Za-z]*Script\("[a-z0-9_]+"' "$CORE/src/scripts" | sed 's/.*("//; s/"$//' | sort -u)
+for k in $(grep -oE '^ *\{"spell_[a-z0-9_]+",' "$HERE/script_kat.cpp" | tr -d ' {",'); do
+  echo "$REG" | grep -qx "$k" || { echo "script_kat: factory key $k is not a registered script name" >&2; exit 1; }
+done
 {
   echo '#include "script_kat_stubs.h"'
   # The C++ keeps per-holder state private; the harness seeds and reads it.

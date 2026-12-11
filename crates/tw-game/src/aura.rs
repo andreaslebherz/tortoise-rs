@@ -473,6 +473,11 @@ impl UnitAuras {
     /** @brief A triggered cast of `spell` by this unit on itself: one holder with every aura effect that
      * targets the caster, added with the stacking rules. Non-aura effects are the caller's business. */
     pub fn cast_self(&mut self, data: &AuraData, spell: u32, item: u64) {
+        self.cast_self_custom(data, spell, item, [None; MAX_EFFECT_INDEX]);
+    }
+
+    /** @brief `cast_self` with custom base points (`CastCustomSpell`); None keeps the spell's own. */
+    pub fn cast_self_custom(&mut self, data: &AuraData, spell: u32, item: u64, bp: [Option<i32>; MAX_EFFECT_INDEX]) {
         let Some(s) = data.spells.get(spell) else { return };
         if !self.alive && !can_target_alive_state(s, false) && s.effect_implicit_target_a.iter().any(|&t| is_explicit_unit_target(t)) {
             return;
@@ -522,7 +527,7 @@ impl UnitAuras {
             if !self.alive && (crate::spell::is_area_aura_effect(s.effect[i]) || s.effect[i] == SPELL_EFFECT_APPLY_AURA_PET) {
                 continue;
             }
-            let mut a = self.new_aura(data, s, i, h.stack, Some(s.simple_value(i)));
+            let mut a = self.new_aura(data, s, i, h.stack, Some(bp[i].unwrap_or_else(|| s.simple_value(i))));
             // AreaAura constructor: owner and enemy area auras do nothing on their own caster.
             if matches!(
                 s.effect[i],

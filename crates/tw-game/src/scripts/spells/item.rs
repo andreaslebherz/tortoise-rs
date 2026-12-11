@@ -450,8 +450,7 @@ pub(super) fn whispers_of_aln_after_apply(hk: &super::AuraHook, world: &dyn Proc
     if released || accumulated <= 0 || !world.unit_alive(ProcUnit::Owner) {
         return;
     }
-    let mut bp = [0; 3];
-    bp[0] = accumulated;
+    let bp = [Some(accumulated), None, None];
     out.push(ProcAction::CastCustom {
         caster: ProcUnit::Owner,
         target: ProcUnit::Owner,

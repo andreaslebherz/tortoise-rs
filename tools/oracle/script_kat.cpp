@@ -126,7 +126,7 @@ int main()
         {"spell_mage_arcane_power", [] { return new spell_mage_arcane_power(); }},
         {"spell_warlock_drain_soul", [] { return new spell_warlock_drain_soul(); }},
         {"spell_druid_frenzied_regeneration", [] { return new spell_druid_frenzied_regeneration(); }},
-        {"spell_priest_power_word_shield_aura", [] { return new spell_priest_power_word_shield_aura(); }},
+        {"spell_priest_power_word_shield", [] { return new spell_priest_power_word_shield_aura(); }},
         {"spell_spell_momentum_passive", [] { return new spell_spell_momentum_passive(); }},
         {"spell_shaman_mana_tide", [] { return new spell_shaman_mana_tide(); }},
         {"spell_item_earthshatterer_t3_aura", [] { return new spell_item_earthshatterer_t3_aura(); }},

@@ -11,17 +11,22 @@ Checks what the Rust server can do now, on the real 1.12 client. Updated with ea
    export PATH=$HOME/.cargo/bin:$PATH
    cargo build --release --bins
    ```
-2. Restart the Rust world server with that build (the one on port 8191 is older). Stop it with Ctrl+C in its
-   terminal, then:
+2. Start, stop or restart the Rust servers (realmd-rs on 3725, mangosd-rs on 8191) with the scripts in
+   `~/tortoise-wow` (they work like the C++ ones; tmux session `tortoise-rs`, mangosd-rs in the right pane):
    ```
-   cd ~/tortoise-wow/oracle/run/mangosd-rs && ~/tortoise-wow/rs/target/release/mangosd-rs -c mangosd.conf
+   ~/tortoise-wow/restart_rs_server.sh            # stop + start, attach
+   ~/tortoise-wow/start_rs_server.sh --build      # build first, then start
+   ~/tortoise-wow/start_rs_server.sh --trace      # log every proc and aura script in the pane
+   ~/tortoise-wow/stop_rs_server.sh
    ```
-   It prints `listening on ...:8191` when ready. With `TWRS_TRACE_PROCS=1` in front of the command it also logs
-   every proc and every aura script it runs (handy when something does not fire).
-3. The login server realmd-rs (port 3725) keeps running; only if it is gone:
-   ```
-   cd ~/tortoise-wow/oracle/run/realmd-rs && ~/tortoise-wow/rs/target/release/realmd-rs -c realmd.conf
-   ```
+   `--detach` starts without attaching. A realmd-rs already running elsewhere is kept. The servers have no shutdown
+   handling yet: stop ends them at once, so log out first to keep your character's latest state. Manual way, if
+   needed: `cd ~/tortoise-wow/oracle/run/mangosd-rs && ~/tortoise-wow/rs/target/release/mangosd-rs -c mangosd.conf`
+   (it prints `listening on ...:8191` when ready).
+3. Characters for class features are on account RSTEST2 (password rstest2), all 60: Silverseeker (mage, Arcane
+   Power + Arcane Meditation 3), Thor (druid, Frenzied Regeneration), Vanor (priest, Resurgent Shield),
+   Bubbstastic (paladin, Devotion Aura and the improved talent's aura 27850), Bimsy (warrior, Flurry). Creating
+   characters is not ported yet (M6).
 4. Log in as before (realm "Tortoise RS", account RSTEST).
 5. If a test character died or is a ghost: `~/tortoise-wow/rs/tools/oracle/reset_test_char.sh <guid>`
    (Ragebot 2, Hinge 5, Blackforge 6, Lixxi 7, Bubbleboi 10; logged out). It also moves a character, e.g. Lixxi to
@@ -126,11 +131,11 @@ Procs only fire for talents and items the character has; rows for talents a char
 | F2 | Right-click the Shadowmeld buff, cast it again | It ends, no error, works again; night elf rogue: Stealth after it still as good as before (the C++ server loses the racial stealth bonus here until relog; Rust keeps it) |
 | F4 | Corbius (hunter): Aspect of the Cheetah, run; right-click it off | Noticeably faster while it is up, normal speed after (was: no speed change at all) |
 | F5 | Warrior with Flurry talent (Bimsy 60, account RSTEST2): fight until Flurry procs | Flurry buff, faster swings for 3 swings, no error; Slam tooltip/cast a bit faster while it is up |
-| F6 | Mage with Arcane Meditation (talent rank 3), mana above 35 %: cast until mana is below 35 %, stop and stand | Mana regen while casting/after casting jumps up (3x the talent's percent) once you drop under the threshold; back to normal above it |
-| F7 | Paladin with Improved Devotion Aura talent: Devotion Aura on, then off | Within 1 s an extra buff (45073, damage reduction) appears; gone within 1 s after Devotion Aura ends |
-| F8 | Mage with Arcane Power (talent): cast it at full mana, then spam spells | Mana drops by 1 % of max every second on top of the casts (combat log shows the drain); if mana falls under 10 % while it is up you die (TWoW design, as on the C++ server) |
-| F9 | Druid in bear form with Frenzied Regeneration, 10+ rage | Each second up to 10 rage is used and you are healed (heal numbers in the combat log) |
-| F10 | Priest with Resurgent Shield talent: Power Word: Shield yourself, let a mob break it | When the shield breaks you get Resurgence (buff) and some mana back |
+| F6 | Silverseeker (mage, Arcane Meditation 3), mana above 35 %: cast until mana is below 35 %, stop and stand | Mana regen while casting/after casting jumps up (3x the talent's percent) once you drop under the threshold; back to normal above it |
+| F7 | Bubbstastic (paladin): Devotion Aura on, let a mob hit you, then off | No extra buff icon (45073 is a hidden passive, also in C++); with the aura up, physical hits a bit lower (-3 %) |
+| F8 | Silverseeker: Arcane Power: cast it at full mana, then spam spells | Mana drops by 1 % of max every second on top of the casts (combat log shows the drain); if mana falls under 10 % while it is up you die (TWoW design, as on the C++ server) |
+| F9 | Thor (druid) in Dire Bear Form, 10+ rage: Frenzied Regeneration | Each second up to 10 rage is used and you are healed (heal numbers in the combat log) |
+| F10 | Vanor (priest): Power Word: Shield yourself, let a mob break it | When the shield breaks: Resurgence buff (more holy damage and healing) and a mana refund in the combat log |
 | F3 | Any buff with a timer (Battle Shout, Inner Fire): let it run out | It disappears at 0, server stays up (scripts now run on expiry) |
 
 Known missing in E/F: pets and demons (Felstone, Unleashed Potential, Eyes of the Beast do nothing), item procs

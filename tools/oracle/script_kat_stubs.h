@@ -619,13 +619,13 @@ public:
     }
     Item* mainhand = nullptr;
     int32 SpellBaseDamageBonusDone(SpellSchoolMask) const { return katSpellPower; }
+    /** @brief A base point pointer as text; `-` for null (spell default). */
+    static std::string Bp(int32 const* bp) { return bp ? std::to_string(*bp) : "-"; }
     void CastCustomSpell(Unit* target, uint32 id, int32 const* bp0, int32 const* bp1, int32 const* bp2, bool, Item* = nullptr, Aura* by = nullptr)
     {
-        katOut += " custom:" + std::string(1, name) + ":" + std::string(1, target->name) + ":" + std::to_string(id) + ":" + std::to_string(bp0 ? *bp0 : 0) + ":" + std::to_string(by ? by->GetId() : 0);
-        // The other base points only when one is set (Rust keeps 0 for a null pointer).
-        int32 const b1 = bp1 ? *bp1 : 0, b2 = bp2 ? *bp2 : 0;
-        if (b1 || b2)
-            katOut += ":" + std::to_string(b1) + ":" + std::to_string(b2);
+        katOut += " custom:" + std::string(1, name) + ":" + std::string(1, target->name) + ":" + std::to_string(id) + ":" + Bp(bp0) + ":" + std::to_string(by ? by->GetId() : 0);
+        if (bp1 || bp2)
+            katOut += ":" + Bp(bp1) + ":" + Bp(bp2);
     }
 };
 

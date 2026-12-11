@@ -210,8 +210,7 @@ pub(super) fn resonance_cascade(
         script: RESONANCE_CASCADE,
         state: st,
     });
-    let mut bp = [0; crate::spell::MAX_EFFECT_INDEX];
-    bp[0] = duplicated;
+    let bp = [Some(duplicated), None, None];
     out.push(ProcAction::CastCustom {
         caster: ProcUnit::Owner,
         target: ProcUnit::Victim,

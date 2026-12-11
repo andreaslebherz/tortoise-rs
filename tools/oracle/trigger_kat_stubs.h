@@ -288,10 +288,11 @@ public:
         katOut += std::string(" cast:") + name + ":" + Name(target) + ":" + std::to_string(id) + ":" + std::to_string(by ? by->GetId() : 0) + ":" +
                   std::to_string(castItem ? castItem->guid : 0);
     }
+    /** @brief A base point pointer as text; `-` for null (spell default). */
+    static std::string Bp(int32 const* bp) { return bp ? std::to_string(*bp) : "-"; }
     void CastCustomSpell(Unit* target, uint32 id, int32 const* bp0, int32 const* bp1, int32 const* bp2, bool, Item* castItem, Aura* by)
     {
-        katOut += std::string(" custom:") + Name(target) + ":" + std::to_string(id) + ":" + std::to_string(bp0 ? *bp0 : 0) + ":" +
-                  std::to_string(bp1 ? *bp1 : 0) + ":" + std::to_string(bp2 ? *bp2 : 0) + ":" + std::to_string(by ? by->GetId() : 0) + ":" +
+        katOut += std::string(" custom:") + Name(target) + ":" + std::to_string(id) + ":" + Bp(bp0) + ":" + Bp(bp1) + ":" + Bp(bp2) + ":" + std::to_string(by ? by->GetId() : 0) + ":" +
                   std::to_string(castItem ? castItem->guid : 0);
     }
     void RemoveAurasDueToSpell(uint32 id) { katOut += std::string(" remove:") + name + ":" + std::to_string(id); }

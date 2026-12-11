@@ -362,8 +362,7 @@ pub(super) fn frenzied_regeneration_trigger(hk: &super::AuraHook, world: &dyn Pr
     let rage = (world.owner_power(POWER_RAGE) as i32).min(100);
     out.push(ProcAction::ModifyPower { power: POWER_RAGE, delta: -rage });
     let heal = super::float_to_int32(rage as f32 / 10.0 * world.owner_stat(2) * percent as f32 / 100.0);
-    let mut bp = [0; crate::spell::MAX_EFFECT_INDEX];
-    bp[0] = heal;
+    let bp = [Some(heal), None, None];
     out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Owner, spell: 22845, bp, by_spell: hk.spell.id, cast_item: 0 });
     false
 }

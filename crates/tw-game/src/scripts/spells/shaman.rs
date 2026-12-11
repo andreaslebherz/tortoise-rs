@@ -575,8 +575,7 @@ pub(super) fn mana_tide_trigger(hk: &super::AuraHook, out: &mut Vec<ProcAction>)
     if trigger == 0 {
         return true;
     }
-    let mut bp = [0; crate::spell::MAX_EFFECT_INDEX];
-    bp[0] = hk.amount;
+    let bp = [Some(hk.amount), None, None];
     out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Owner, spell: trigger, bp, by_spell: hk.spell.id, cast_item: 0 });
     false
 }

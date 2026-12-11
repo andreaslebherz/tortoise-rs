@@ -528,7 +528,7 @@ impl ProcWorld for WorldView<'_> {
 }
 
 /** @brief `TWRS_TRACE_PROCS=1`: log every proc that fires. */
-fn trace_procs() -> bool {
+pub(super) fn trace_procs() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("TWRS_TRACE_PROCS").is_some())
 }
@@ -970,14 +970,14 @@ impl World {
             ProcUnit::Unit(g) => self.side_of(g),
         };
         match *a {
-            ProcAction::Cast { caster, target, spell, cast_item, .. } => self.proc_cast(unit(caster), unit(target), spell, None, cast_item),
-            ProcAction::CastCustom { caster, target, spell, bp, cast_item, .. } => self.proc_cast(unit(caster), unit(target), spell, Some(bp[0]), cast_item),
+            ProcAction::Cast { caster, target, spell, cast_item, .. } => self.proc_cast(unit(caster), unit(target), spell, [None; 3], cast_item),
+            ProcAction::CastCustom { caster, target, spell, bp, cast_item, .. } => self.proc_cast(unit(caster), unit(target), spell, bp, cast_item),
             ProcAction::TriggerDamage { spell, eff } => {
                 if let (ProcSide::Player(account), Some(ProcSide::Creature(i))) = (owner, other) {
                     let Some(s) = self.game.spells.get(spell).cloned() else { return };
                     let Some(guid) = self.creatures.unit(i).map(|_| tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))) else { return };
                     let Some((_, miss)) = self.roll_spell_target(account, &s, guid) else { return };
-                    let hit = spell::PendingHit { due_ms: 0, account, spell, target: guid, crit: false, miss, bp0: None, trigger_eff: Some(eff), from_proc: true };
+                    let hit = spell::PendingHit { due_ms: 0, account, spell, target: guid, crit: false, miss, bp: [None; 3], trigger_eff: Some(eff), from_proc: true };
                     self.apply_spell_hit(&hit);
                 } else {
                     self.report_proc(spell, "triggered damage needs a creature caster or a player target (S9)");
@@ -1139,7 +1139,7 @@ impl World {
                 }
             }
             // The original caster (threat, credit) is not modelled yet: the cast goes out as the caster's own.
-            ProcAction::CastAs { caster, target, spell, .. } => self.proc_cast(unit(caster), unit(target), spell, None, 0),
+            ProcAction::CastAs { caster, target, spell, .. } => self.proc_cast(unit(caster), unit(target), spell, [None; 3], 0),
             ProcAction::Energize { spell, amount, power } => {
                 if let ProcSide::Player(account) = owner
                     && let Some(p) = self.player_mut(account)
@@ -1191,22 +1191,23 @@ impl World {
 
     /** @brief A triggered cast of a proc: a player on itself (auras, heals, energize) or on a creature (the
      * creature spell hit path with its own hit roll). */
-    pub(super) fn proc_cast(&mut self, caster: Option<ProcSide>, target: Option<ProcSide>, spell: u32, bp0: Option<i32>, cast_item: u64) {
+    pub(super) fn proc_cast(&mut self, caster: Option<ProcSide>, target: Option<ProcSide>, spell: u32, bp: [Option<i32>; 3], cast_item: u64) {
         let Some(s) = self.game.spells.get(spell).cloned() else { return };
         match (caster, target) {
             (Some(ProcSide::Player(account)), Some(ProcSide::Player(t))) if account == t => {
                 use tw_game::defines::effect::{SPELL_EFFECT_ENERGIZE, SPELL_EFFECT_HEAL};
+                // Every effect of the spell runs (Resurgence: two auras and a mana energize).
                 if s.effect.contains(&SPELL_EFFECT_HEAL) {
-                    self.heal_player(account, &s, account);
-                } else if s.effect.contains(&SPELL_EFFECT_ENERGIZE) {
-                    self.self_energize(account, &s);
-                } else {
-                    let game = &self.game;
-                    let Some(p) = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()) else { return };
-                    let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
-                    p.auras.cast_self(&ad, spell, cast_item);
-                    self.sync_side_auras(ProcSide::Player(account));
+                    self.heal_player_bp(account, &s, account, bp);
                 }
+                if s.effect.contains(&SPELL_EFFECT_ENERGIZE) {
+                    self.self_energize_bp(account, &s, bp);
+                }
+                let game = &self.game;
+                let Some(p) = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()) else { return };
+                let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+                p.auras.cast_self_custom(&ad, spell, cast_item, bp);
+                self.sync_side_auras(ProcSide::Player(account));
             }
             (Some(ProcSide::Player(account)), Some(ProcSide::Creature(i))) => {
                 let Some(guid) = self.creatures.unit(i).map(|_| tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))) else { return };
@@ -1216,7 +1217,7 @@ impl World {
                 let t = tw_game::cast::CastTargets { mask: tw_game::defines::target_flag::TARGET_FLAG_UNIT, unit: guid, ..Default::default() };
                 let go = Packet::new(op::SMSG_SPELL_GO, tw_game::cast::spell_go(me, spell, 0, &hits, &misses, &t));
                 self.send_to_viewers(me, &go);
-                let hit = spell::PendingHit { due_ms: 0, account, spell, target: guid, crit, miss, bp0, trigger_eff: None, from_proc: true };
+                let hit = spell::PendingHit { due_ms: 0, account, spell, target: guid, crit, miss, bp, trigger_eff: None, from_proc: true };
                 self.apply_spell_hit(&hit);
             }
             _ => self.report_proc(spell, "triggered cast between these units needs creature casts or player targets (S9)"),

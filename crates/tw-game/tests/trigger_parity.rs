@@ -74,7 +74,7 @@ fn action(a: &ProcAction, victim: char) -> String {
     match a {
         ProcAction::Cast { caster, target, spell, by_spell, cast_item } => format!("cast:{}:{}:{spell}:{by_spell}:{cast_item}", name(*caster), name(*target)),
         ProcAction::CastCustom { target, spell, bp, by_spell, cast_item, .. } => {
-            format!("custom:{}:{spell}:{}:{}:{}:{by_spell}:{cast_item}", name(*target), bp[0], bp[1], bp[2])
+            format!("custom:{}:{spell}:{}:{}:{}:{by_spell}:{cast_item}", name(*target), bp_text(bp[0]), bp_text(bp[1]), bp_text(bp[2]))
         }
         ProcAction::RemoveFromStack { spell } => format!("unstack:{spell}"),
         ProcAction::AddToCurrentSpell { spell } => format!("addcur:{spell}"),
@@ -204,4 +204,9 @@ fn matches_cpp_proc_handlers() {
         }
     }
     assert!(bad.is_empty(), "{} of {total} cases differ:\n{}", bad.len(), bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+/** @brief A custom base point as the harness prints it; `-` for the spell default (C++ nullptr). */
+fn bp_text(bp: Option<i32>) -> String {
+    bp.map_or_else(|| "-".to_owned(), |v| v.to_string())
 }
