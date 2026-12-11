@@ -192,6 +192,7 @@ pub fn is_triggered_scripted(
     q: &ProcQuery,
     state: u32,
     maps: &SpellMaps,
+    world: &dyn crate::scripts::spells::ProcWorld,
     rng: &mut tw_common::rng::MtRand,
 ) -> (TriggerCheck, Option<u32>) {
     let s = q.aura_spell;
@@ -199,7 +200,7 @@ pub fn is_triggered_scripted(
     let blind = q.proc_spell.is_some_and(|p| p.id == 2094) && !matches!(s.id, 52535..=52537);
     if !flurry_extra
         && !blind
-        && let Some(r) = crate::scripts::spells::on_check_proc(s, q, state, maps)
+        && let Some(r) = crate::scripts::spells::on_check_proc(s, q, state, maps, world)
     {
         return r;
     }

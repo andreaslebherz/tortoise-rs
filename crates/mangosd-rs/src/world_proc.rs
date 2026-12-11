@@ -87,6 +87,15 @@ struct WorldView<'a> {
 }
 
 impl WorldView<'_> {
+    /** @brief The unit a script names. */
+    fn side(&self, unit: ProcUnit) -> Option<ProcSide> {
+        match unit {
+            ProcUnit::Owner => Some(self.owner),
+            ProcUnit::Victim => self.other,
+            ProcUnit::Unit(g) => self.w.side_of(g),
+        }
+    }
+
     /** @brief Position and orientation of a unit now. */
     fn pos(&self, side: ProcSide) -> Option<[f32; 4]> {
         match side {
@@ -114,25 +123,68 @@ impl WorldView<'_> {
 
 impl ProcWorld for WorldView<'_> {
     fn has_aura(&self, unit: ProcUnit, spell: u32) -> bool {
-        let side = match unit {
-            ProcUnit::Owner => Some(self.owner),
-            ProcUnit::Victim => self.other,
-            ProcUnit::Unit(g) => self.w.side_of(g),
-        };
-        side.and_then(|s| self.w.side_auras(s)).is_some_and(|ua| ua.holders.iter().any(|h| h.spell == spell))
+        self.side(unit).and_then(|s| self.w.side_auras(s)).is_some_and(|ua| ua.holders.iter().any(|h| h.spell == spell))
     }
 
     fn victim_guid(&self) -> u64 {
-        match self.other {
-            Some(ProcSide::Player(a)) => self.w.sessions.get(&a).and_then(|s| s.player.as_ref()).map_or(0, |p| p.guid),
-            Some(ProcSide::Creature(i)) => tw_world::creature::CreatureData::full_guid(self.w.creatures.spawn(i)),
-            None => 0,
-        }
+        self.other.map_or(0, |o| self.w.side_guid(o))
     }
 
     fn power_cost(&self, spell: &tw_game::spell::SpellEntry) -> u32 {
         let ProcSide::Player(a) = self.owner else { return 0 };
         self.w.sessions.get(&a).and_then(|s| s.player.as_ref()).map_or(0, |p| World::spell_power_cost(&self.w.game, p, spell))
+    }
+
+    fn owner_power_type(&self) -> u32 {
+        self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_BYTES_0) >> 24)
+    }
+
+    fn owner_power(&self, power: u32) -> u32 {
+        self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_POWER1 + power as u16))
+    }
+
+    fn owner_max_power(&self, power: u32) -> u32 {
+        self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_MAXPOWER1 + power as u16))
+    }
+
+    fn owner_create_mana(&self) -> u32 {
+        self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_BASE_MANA))
+    }
+
+    fn owner_create_health(&self) -> u32 {
+        self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_BASE_HEALTH))
+    }
+
+    fn current_spell(&self) -> Option<tw_game::scripts::spells::CurrentSpell> {
+        let ProcSide::Player(a) = self.owner else { return None };
+        let c = self.w.sessions.get(&a)?.player.as_ref()?.casting.current.as_ref()?;
+        // Spell::m_absorbed is not tracked yet.
+        Some(tw_game::scripts::spells::CurrentSpell { spell: c.spell, cast: c.serial, absorbed: 0 })
+    }
+
+    fn aura_stack(&self, unit: ProcUnit, spell: u32, eff: usize) -> Option<(u32, i32)> {
+        let side = self.side(unit)?;
+        let ua = self.w.side_auras(side)?;
+        ua.holders.iter().filter(|h| h.spell == spell).find_map(|h| h.auras[eff].as_ref().map(|a| (h.stack, a.amount)))
+    }
+
+    fn game_time(&self) -> i64 {
+        super::unix_now()
+    }
+
+    fn ms_time(&self) -> u32 {
+        self.w.world_ms()
+    }
+
+    fn owner_state(&self, script: &'static str) -> [i64; 4] {
+        let guid = self.w.side_guid(self.owner);
+        self.w.proc_script_state.get(&(guid, script)).copied().unwrap_or_default()
+    }
+
+    fn victim_creature_immune_mask(&self) -> Option<u32> {
+        let Some(ProcSide::Creature(i)) = self.other else { return None };
+        let c = self.w.creatures.unit(i)?;
+        self.w.creatures.data().template(c.entry).map(|t| t.mechanic_immune_mask)
     }
 
     fn owner_agility(&self) -> f32 {
@@ -230,6 +282,14 @@ impl World {
         match side {
             ProcSide::Player(a) => self.sessions.get_mut(&a)?.player.as_mut().map(|p| &mut p.auras),
             ProcSide::Creature(i) => self.creatures.unit_mut(i)?.auras.as_mut(),
+        }
+    }
+
+    /** @brief The unit's GUID (0 if gone). */
+    fn side_guid(&self, side: ProcSide) -> u64 {
+        match side {
+            ProcSide::Player(a) => self.sessions.get(&a).and_then(|s| s.player.as_ref()).map_or(0, |p| p.guid),
+            ProcSide::Creature(i) => tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i)),
         }
     }
 
@@ -366,7 +426,8 @@ impl World {
                 is_victim,
                 triggered_by_aura_or_item: hit.from_proc,
             };
-            let (check, state) = proc_event::is_triggered_scripted(&game.procs, &o, &q, h.script_state, &game.maps, rng);
+            let view = WorldView { w: self, owner, other };
+            let (check, state) = proc_event::is_triggered_scripted(&game.procs, &o, &q, h.script_state, &game.maps, &view, rng);
             if let Some(state) = state {
                 states.push((h.serial, state));
             }
@@ -601,6 +662,26 @@ impl World {
             }
             ProcAction::Cooldown { spell, seconds } => self.side_add_cooldown(owner, spell, seconds),
             ProcAction::AddToCurrentSpell { spell } => self.report_proc(spell, "combo points after the finisher are not ported"),
+            ProcAction::ModifyPower { power, delta } => {
+                if let ProcSide::Player(account) = owner
+                    && let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut())
+                {
+                    let i = UNIT_FIELD_POWER1 + power as u16;
+                    let max = p.fields.get(UNIT_FIELD_MAXPOWER1 + power as u16) as i64;
+                    let v = (p.fields.get(i) as i64 + delta as i64).clamp(0, max);
+                    p.fields.set(i, v as u32);
+                }
+            }
+            ProcAction::StackAura { target, spell, eff, stack, amount } => {
+                if let Some(side) = unit(target) {
+                    self.with_auras(side, |ua, ad| ua.restack(ad, spell, eff, stack, amount));
+                    self.sync_side_auras(side);
+                }
+            }
+            ProcAction::OwnerState { script, state } => {
+                let guid = self.side_guid(owner);
+                self.proc_script_state.insert((guid, script), state);
+            }
             ProcAction::Despawn => {
                 if let ProcSide::Creature(i) = owner {
                     self.creatures.despawn(i, unix_now());

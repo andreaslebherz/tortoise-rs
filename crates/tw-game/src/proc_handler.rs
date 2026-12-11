@@ -56,6 +56,13 @@ pub enum ProcAction {
     Cooldown { spell: u32, seconds: u32 },
     /** @brief `DespawnOrUnsummon(1)` (Illusion Passive). */
     Despawn,
+    /** @brief `ModifyPower(power, delta)` on the owner. */
+    ModifyPower { power: u32, delta: i32 },
+    /** @brief A script resizing an aura already on `target` (Ignite): `SetStackAmount(stack)`, the effect's
+     * amount set when given (modifier reapplied), then `Refresh` (full duration, tick timer restarted). */
+    StackAura { target: ProcUnit, spell: u32, eff: usize, stack: u32, amount: Option<i32> },
+    /** @brief A script's memory kept per owner (C++ static maps keyed by the owner's GUID). */
+    OwnerState { script: &'static str, state: [i64; 4] },
 }
 
 /** @brief One aura effect of the holder. */

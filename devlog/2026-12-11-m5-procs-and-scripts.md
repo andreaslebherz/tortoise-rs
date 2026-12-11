@@ -12,6 +12,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8b proc handlers (`HandleTriggers` + the handler table) | L1 vs the C++ handlers copied verbatim, 4000 cases | 4000 / 4000 |
 | S8c procs in the world (swings, spell hits, misses) | live, Ragebot vs a mob on port 8192 | Defensive State and Shield Specialization fire |
 | S8d spell scripts, warrior + priest (11 hooks) | L1 vs the C++ hooks copied verbatim, 3000 cases | 3000 / 3000, mutation-checked |
+| S8d mage (10 hooks), with proc sequences | same harness, 6000 cases, some 2-9 procs in a row | 6000 / 6000, mutation-checked |
 
 Findings worth telling:
 
@@ -35,6 +36,13 @@ Findings worth telling:
 - **What the stubs cannot prove.** The world side (who counts as a nearby enemy, facing, crowd control) is
   answered by the stubs, not checked. Reading `UNIT_STAT_CAN_NOT_REACT` while writing the stub showed that the
   world forgot feign death.
+
+- **Memory that outlives a proc.** Resonance Cascade counts its repeats in a function-local `static` map keyed
+  by the caster. The harness cannot reset it, so each case gets a fresh caster GUID and plays a sequence of
+  2-9 procs with the clock moving; the Rust side keeps the same memory in the world (`OwnerState`). Ignite
+  instead edits the victim's existing aura (stack, amount, duration), which became a `StackAura` intent.
+- **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
+  saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 
 Also this week: a Windows update rebooted the machine mid-session and killed the shell. Nothing was lost (the
 work is committed per slice), but the dev servers needed a manual restart.

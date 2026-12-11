@@ -84,6 +84,7 @@ fn action(a: &ProcAction, victim: char) -> String {
         ProcAction::RewardRage { amount } => format!("rage:{amount}"),
         ProcAction::Cooldown { spell, .. } => format!("cd:{spell}"),
         ProcAction::Despawn => "despawn".to_owned(),
+        other => format!("{other:?}"),
     }
 }
 

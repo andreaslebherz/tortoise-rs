@@ -2,7 +2,7 @@
  * @brief spell_priest.cpp proc hooks. Not ported: Enlighten (tutor link), Lightwell (gameobject lookup).
  */
 
-use super::{cast, custom};
+use super::{cast, custom, float_to_int32};
 use crate::defines::proc_ex::PROC_EX_CRITICAL_HIT;
 use crate::defines::proc_flag::PROC_FLAG_DEAL_HELPFUL_SPELL;
 use crate::proc_event::{ProcQuery, TriggerCheck};
@@ -190,7 +190,7 @@ pub(super) fn elunes_grace(
         ProcUnit::Owner,
         ProcUnit::Owner,
         h.spell.effect_trigger_spell[eff],
-        ctx.world.owner_agility() as i32,
+        float_to_int32(ctx.world.owner_agility()),
         h,
     );
     if let ProcAction::CastCustom { by_spell, .. } = &mut a {

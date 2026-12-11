@@ -164,6 +164,10 @@ pub struct World {
     pending_hits: Vec<spell::PendingHit>,
     /** @brief Proc cooldowns of creatures: (creature index, spell) -> end in unix seconds. */
     creature_proc_cooldowns: std::collections::HashMap<(usize, u32), i64>,
+    /** @brief Last `Cast::serial` handed out. */
+    cast_serial: u64,
+    /** @brief Spell scripts' per-owner memory (`ProcAction::OwnerState`), by owner GUID and script. */
+    proc_script_state: std::collections::HashMap<(u64, &'static str), [i64; 4]>,
     /** @brief Proc spells reported once as not runnable yet. */
     proc_reported: BTreeSet<u32>,
     /** @brief Creature stats before other units' auras changed them, by spawn index. */
@@ -245,6 +249,8 @@ impl World {
             pending_values: BTreeSet::new(),
             pending_hits: Vec::new(),
             creature_proc_cooldowns: std::collections::HashMap::new(),
+            cast_serial: 0,
+            proc_script_state: std::collections::HashMap::new(),
             proc_reported: BTreeSet::new(),
             next_item_guid,
             creature_base: std::collections::HashMap::new(),

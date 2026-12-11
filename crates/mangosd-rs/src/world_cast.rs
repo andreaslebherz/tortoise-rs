@@ -43,6 +43,8 @@ pub struct Cast {
     pub power_cost: u32,
     /** @brief Where the cast started (movement interrupt). */
     pub start: [f32; 3],
+    /** @brief Tells casts apart (C++ compares `Spell*`); never 0. */
+    pub serial: u64,
 }
 
 /** @brief Cast state of a player. */
@@ -161,6 +163,8 @@ impl World {
     fn prepare_cast(&mut self, account: u32, spell: u32, targets: CastTargets) -> Vec<Packet> {
         let Some(s) = self.game.spells.get(spell).cloned() else { return Vec::new() };
         let next_swing = s.attributes & (SPELL_ATTR_ON_NEXT_SWING_1 | SPELL_ATTR_ON_NEXT_SWING_2) != 0;
+        self.cast_serial += 1;
+        let serial_now = self.cast_serial;
         let Some(p) = self.player_mut(account) else { return Vec::new() };
         if p.casting.current.is_some() && !next_swing {
             return vec![Packet::new(op::SMSG_CAST_RESULT, cast::cast_result(spell, SPELL_FAILED_SPELL_IN_PROGRESS))];
@@ -176,7 +180,7 @@ impl World {
             let guid = p.guid;
             let start = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
             let start_packet = Packet::new(op::SMSG_SPELL_START, cast::spell_start(guid, spell, CAST_FLAG_UNKNOWN2, 0, &targets));
-            p.casting.melee = Some(Cast { spell, targets, timer: 0, power_cost: cost, start });
+            p.casting.melee = Some(Cast { spell, targets, timer: 0, power_cost: cost, start, serial: serial_now });
             self.send_to_viewers(guid, &start_packet);
             return Vec::new();
         }
@@ -202,7 +206,7 @@ impl World {
             op::SMSG_SPELL_START,
             cast::spell_start(guid, spell, CAST_FLAG_UNKNOWN2, cast_time, &targets),
         );
-        p.casting.current = Some(Cast { spell, targets, timer: cast_time as i32, power_cost: cost, start });
+        p.casting.current = Some(Cast { spell, targets, timer: cast_time as i32, power_cost: cost, start, serial: serial_now });
         self.send_to_viewers(guid, &start_packet);
         Vec::new()
     }

@@ -26,9 +26,15 @@ S=$CORE/src/scripts/spells
   python3 -I "$HERE/extract_functions.py" "$S/spell_priest.cpp" 'int32 CalculatePercentValue('
   python3 -I "$HERE/extract_hooks.py" "$S/spell_priest.cpp" spell_priest_inspiration spell_priest_book_of_prayer \
       spell_priest_vampiric_embrace spell_priest_shadowguard spell_priest_blessed_recovery spell_priest_elunes_grace
+  sed -n '/^enum MageSpells/,/^};/p; /^enum MageMisc/,/^};/p; /^enum MageSpellVisuals/,/^};/p' "$S/spell_mage.cpp"
+  grep -E '^static (uint32 const MAGE_FLASH_FREEZE_IMMUNE_MASK|std::map<ObjectGuid, std::map|std::mutex s_ignite)' "$S/spell_mage.cpp"
+  sed -n '/^struct ResonanceCascadeProcData/,/^};/p' "$S/spell_mage.cpp"
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_mage.cpp" spell_mage_magic_absorption spell_mage_master_of_elements \
+      spell_mage_ignite spell_mage_combustion spell_mage_resonance_cascade spell_mage_arcane_instability \
+      spell_mage_improved_blizzard spell_mage_icicles_root spell_mage_flash_freeze
   echo '#undef private'
 } > "$OUT/script_ref.inc"
-g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" \
+g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \
     "$HERE/script_kat.cpp" -o "$OUT/script_kat"
 "$OUT/script_kat"
 rm -rf "$OUT"

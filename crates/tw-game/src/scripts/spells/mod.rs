@@ -4,6 +4,7 @@
  * tests/proc_script_parity.rs.
  */
 
+mod mage;
 mod priest;
 mod warrior;
 
@@ -36,6 +37,38 @@ pub trait ProcWorld {
     fn health_pct(&self, guid: u64) -> f32;
     /** @brief `owner->CalcArmorReducedDamage(unit, 100)`; None is the victim. */
     fn armor_reduced_100(&self, guid: Option<u64>) -> u32;
+    /** @brief `owner->GetPowerType()`. */
+    fn owner_power_type(&self) -> u32;
+    /** @brief `owner->GetPower(power)`. */
+    fn owner_power(&self, power: u32) -> u32;
+    /** @brief `owner->GetMaxPower(power)`. */
+    fn owner_max_power(&self, power: u32) -> u32;
+    /** @brief `owner->GetCreateMana()`. */
+    fn owner_create_mana(&self) -> u32;
+    /** @brief `owner->GetCreateHealth()`. */
+    fn owner_create_health(&self) -> u32;
+    /** @brief `owner->GetCurrentSpell(CURRENT_GENERIC_SPELL)`. */
+    fn current_spell(&self) -> Option<CurrentSpell>;
+    /** @brief `unit->GetAura(spell, eff)`: its holder's stack and the effect's amount. */
+    fn aura_stack(&self, unit: ProcUnit, spell: u32, eff: usize) -> Option<(u32, i32)>;
+    /** @brief `sWorld.GetGameTime()` (unix seconds). */
+    fn game_time(&self) -> i64;
+    /** @brief `WorldTimer::getMSTime()`. */
+    fn ms_time(&self) -> u32;
+    /** @brief A script's per-owner memory (zeros until first written by `ProcAction::OwnerState`). */
+    fn owner_state(&self, script: &'static str) -> [i64; 4];
+    /** @brief `victim->ToCreature()->GetCreatureInfo()->mechanic_immune_mask`; None for no creature victim. */
+    fn victim_creature_immune_mask(&self) -> Option<u32>;
+}
+
+/** @brief The owner's spell in cast. */
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CurrentSpell {
+    pub spell: u32,
+    /** @brief Tells two casts of the same spell apart (C++ compares `Spell*`). */
+    pub cast: u64,
+    /** @brief `Spell::GetAbsorbedDamage()`. */
+    pub absorbed: u32,
 }
 
 /** @brief A world with no other units (callers without one). */
@@ -72,6 +105,39 @@ impl ProcWorld for NoWorld {
     fn armor_reduced_100(&self, _: Option<u64>) -> u32 {
         100
     }
+    fn owner_power_type(&self) -> u32 {
+        0
+    }
+    fn owner_power(&self, _: u32) -> u32 {
+        0
+    }
+    fn owner_max_power(&self, _: u32) -> u32 {
+        0
+    }
+    fn owner_create_mana(&self) -> u32 {
+        0
+    }
+    fn owner_create_health(&self) -> u32 {
+        0
+    }
+    fn current_spell(&self) -> Option<CurrentSpell> {
+        None
+    }
+    fn aura_stack(&self, _: ProcUnit, _: u32, _: usize) -> Option<(u32, i32)> {
+        None
+    }
+    fn game_time(&self) -> i64 {
+        0
+    }
+    fn ms_time(&self) -> u32 {
+        0
+    }
+    fn owner_state(&self, _: &'static str) -> [i64; 4] {
+        [0; 4]
+    }
+    fn victim_creature_immune_mask(&self) -> Option<u32> {
+        None
+    }
 }
 
 /** @brief `OnProc` of the holder's script; None when it has none or it defers to the aura type handler. */
@@ -95,6 +161,14 @@ pub fn on_proc(
         "spell_priest_shadowguard" => priest::shadowguard(ctx, h, out),
         "spell_priest_blessed_recovery" => priest::blessed_recovery(ctx, h, aura, out),
         "spell_priest_elunes_grace" => priest::elunes_grace(ctx, h, eff, out),
+        "spell_mage_magic_absorption" => mage::magic_absorption(ctx, h, eff, aura, out),
+        "spell_mage_master_of_elements" => mage::master_of_elements(ctx, h, aura, out),
+        "spell_mage_ignite" => mage::ignite(ctx, h, out),
+        "spell_mage_combustion" => mage::combustion(ctx, h, out),
+        "spell_mage_resonance_cascade" => mage::resonance_cascade(ctx, aura, out),
+        "spell_mage_arcane_instability" => mage::arcane_instability(ctx, h, eff, aura, out),
+        "spell_mage_improved_blizzard" => return mage::improved_blizzard(ctx, h, aura, out),
+        "spell_mage_icicles_root" => mage::icicles_root(ctx, h, rng, out),
         _ => return None,
     })
 }
@@ -105,12 +179,19 @@ pub fn on_check_proc(
     q: &ProcQuery,
     state: u32,
     maps: &SpellMaps,
+    world: &dyn ProcWorld,
 ) -> Option<(TriggerCheck, Option<u32>)> {
     match aura_spell.script_name.as_str() {
+        "spell_mage_flash_freeze" => mage::flash_freeze_check(q, world).map(|c| (c, None)),
         "spell_priest_inspiration" => Some((priest::inspiration_check(q), None)),
         "spell_priest_book_of_prayer" => Some(priest::book_of_prayer_check(q, state, maps)),
         _ => None,
     }
+}
+
+/** @brief C++ `int32(float)` on x86 (cvttss2si): out of range or NaN gives `INT32_MIN`, where Rust `as` saturates. */
+fn float_to_int32(v: f32) -> i32 {
+    if v.is_nan() || v >= 2_147_483_648.0 || v < -2_147_483_648.0 { i32::MIN } else { v as i32 }
 }
 
 /** @brief `CastCustomSpell` with base point 0 set. */

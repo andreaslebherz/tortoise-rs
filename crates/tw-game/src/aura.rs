@@ -952,6 +952,28 @@ impl UnitAuras {
         self.holders[idx].charges == 0
     }
 
+    /** @brief A script resizing the first holder of `spell` with effect `eff` (Ignite's proc): the stack,
+     * the effect's amount if given (modifiers reapplied), then `Refresh`: full duration, tick timer restarted. */
+    pub fn restack(&mut self, data: &AuraData, spell: u32, eff: usize, stack: u32, amount: Option<i32>) {
+        let Some(idx) = self.holders.iter().position(|h| h.spell == spell && h.auras[eff].is_some()) else { return };
+        let serial = self.holders[idx].serial;
+        self.apply_modifiers(data, serial, false);
+        let idx = self.holder_index(serial).expect("holder");
+        let h = &mut self.holders[idx];
+        h.stack = stack;
+        h.duration = h.max_duration;
+        if let Some(a) = h.auras[eff].as_mut() {
+            if let Some(v) = amount {
+                a.amount = v;
+            }
+            if a.periodic > 0 {
+                a.tick_timer = a.periodic;
+            }
+        }
+        self.update_application(idx);
+        self.apply_modifiers(data, serial, true);
+    }
+
     /** @brief `RemoveAuraHolderFromStack(spell, 1)`: every holder of the spell loses a stack (amounts are
      * per stack), until one runs out and is removed. */
     pub fn remove_from_stack(&mut self, data: &AuraData, spell: u32) {

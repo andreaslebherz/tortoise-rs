@@ -18,13 +18,22 @@ PROC = {
     "spell_priest_shadowguard": [18137, 19308, 19309, 19310, 19311, 19312, 4444],
     "spell_priest_blessed_recovery": [27811, 27815, 27816, 4445],
     "spell_priest_elunes_grace": [2651, 19289, 19291],
+    "spell_mage_magic_absorption": [29441, 29444],
+    "spell_mage_master_of_elements": [29074, 29075, 29076],
+    "spell_mage_ignite": [11119, 11120, 12846, 12847, 12848, 12654],
+    "spell_mage_combustion": [11129],
+    "spell_mage_resonance_cascade": [51262, 51987, 51990],
+    "spell_mage_arcane_instability": [15058, 15059, 15060],
+    "spell_mage_improved_blizzard": [11185, 12487, 12488],
+    "spell_mage_icicles_root": [51993, 51993, 51991],
 }
 CHECK = {
+    "spell_mage_flash_freeze": [51999, 52501],
     "spell_priest_inspiration": [14892, 15362, 15363],
     "spell_priest_book_of_prayer": [52943, 52944],
 }
-ENRAGED = [12328, 1719, 12880, 14201, 14202, 14203, 14204]
-SPECIAL_PROC = [26654, 12723, 1680, 20647, 52942, 2054, 2050]
+ENRAGED = [12328, 1719, 12880, 14201, 14202, 14203, 14204, 28682]
+SPECIAL_PROC = [26654, 12723, 1680, 20647, 52942, 2054, 2050, 1449, 10]
 
 
 def proc_spell(r, t):
@@ -36,11 +45,33 @@ def proc_spell(r, t):
     t.append(f"p_fam={r.choice([0, 4, 6, 6, r.randint(0, 11)])}")
     t.append(f"p_ff={r.choice([0, 1 << r.randint(0, 63), 1 << r.randint(8, 13), r.getrandbits(64)]):x}")
     t.append(f"p_int={r.choice([0, 32, 32, r.getrandbits(8)])}")
+    t.append(f"p_school={r.choice([6, 6, 2, 4, r.randint(0, 6)])}")
+    t.append(f"p_mana={r.choice([0, r.randint(1, 800)])}")
+    t.append(f"p_manapct={r.choice([0, 0, r.randint(1, 40)])}")
+    t.append(f"p_vis={r.choice([259, 259, 0, r.randint(1, 5000)])}")
+    t.append(f"p_mech={r.choice([0, 0, 7, 13, r.randint(0, 31)])}")
+    t.append("p_emech=" + ":".join(str(r.choice([0, 0, 7, 13, r.randint(0, 31)])) for _ in range(3)))
     return pid
 
 
+def steps(r, pid, script):
+    """@brief World time steps: game seconds, ms, the owner's cast serial and spell (0 = not casting)."""
+    n = r.randint(2, 9) if script == "spell_mage_resonance_cascade" else 1
+    gt, ms, serial, out = r.randint(1000, 10**6), r.randint(0, 2**32 - 1), 0, []
+    for _ in range(n):
+        gt += r.choice([0, 0, 1, 2, 3, 4, r.randint(5, 20)])
+        ms = (ms + r.choice([0, 300, 999, 1000, 1001, r.randint(0, 5000)])) % 2**32
+        if r.random() < 0.6:
+            serial += r.choice([0, 1, 1])
+            cast = serial and r.choice([pid or 0, pid or 0, 133])
+        else:
+            cast = 0
+        out.append(f"{gt}:{ms}:{serial if cast else 0}:{cast or 0}")
+    return "steps=" + ",".join(out)
+
+
 def main():
-    count = int(sys.argv[1]) if len(sys.argv) > 1 else 3000
+    count = int(sys.argv[1]) if len(sys.argv) > 1 else 6000
     r = random.Random(20261211)
     for _ in range(count):
         check = r.random() < 0.2
@@ -50,7 +81,11 @@ def main():
         eff = r.randint(0, 2)
         t += [f"a_id={aid}", f"eff={eff}", f"a_trig={r.randint(1, 30000)}"]
         t.append(f"atype={r.choice([65, 65, 42, 4, r.randint(0, 226)])}")
-        t.append(f"amount={r.choice([r.randint(-5, 120), r.randint(0, 10**6), -1])}")
+        t.append(f"amount={r.choice([r.randint(-5, 120), r.randint(-5, 120), r.randint(0, 10**6), -1])}")
+        t.append(f"misc={r.choice([836, 988, 989, 0, r.randint(0, 1000)])}")
+        t.append(f"charges={r.choice([0, 1, 1, 2, r.randint(3, 10)])}")
+        t.append(f"seed={r.randint(1, 2**31)}")
+        t.append(f"absorbed={r.choice([0, 0, r.randint(1, 500)])}")
         victim = r.choice(["alive", "alive", "alive", "dead", "none"])
         t.append(f"caster={r.choice([9, 9, 1, 5])}")
         pid = proc_spell(r, t)
@@ -62,6 +97,13 @@ def main():
             t.append(f"first={first}")
             t.append(f"state={r.choice([0, first, r.randint(100, 30000)])}")
         t.append(f"o_maxhp={r.choice([r.randint(1, 9000), r.randint(10**6, 3 * 10**6)])}")
+        t.append(f"o_player={r.choice([1, 1, 1, 0])}")
+        t.append(f"o_alive={r.choice([1, 1, 1, 0])}")
+        t.append(f"o_ptype={r.choice([0, 0, 0, 1, 3])}")
+        t.append(f"o_power={r.choice([0, r.randint(0, 9000)])}")
+        t.append(f"o_maxpower={r.choice([0, r.randint(0, 9000), r.randint(10**6, 10**8)])}")
+        t.append(f"o_cmana={r.choice([0, r.randint(1, 2000)])}")
+        t.append(f"o_chp={r.choice([0, r.randint(1, 5000)])}")
         t.append(f"o_agi={r.uniform(0, 400):.3f}")
         t.append(f"o_cost={r.choice([0, r.randint(1, 900)])}")
         t.append(f"o_face={r.choice([1, 1, 0])}")
@@ -72,12 +114,17 @@ def main():
         if victim != "none":
             t.append(f"v_pct={r.choice([20.0, 19.99, 20.01, r.uniform(0, 100)]):.2f}")
             t.append(f"v_armor={r.randint(1, 100)}")
+            t.append(f"v_creature={r.choice([1, 1, 0])}")
+            t.append(f"v_immune={r.choice([0, 1 << 6, 1 << 12, (1 << 6) | (1 << 12), r.getrandbits(32)])}")
+            if r.random() < 0.5:
+                t.append(f"v_ign={r.randint(1, 5)}:{r.choice([0, r.randint(1, 3000)])}")
             for a in r.sample([45557, 45558, 12880, 999], r.randint(0, 2)):
                 t.append(f"v_aura={a}")
         if r.random() < 0.7:
             t.append("enemy=1")
             t.append(f"e_pct={r.choice([20.0, 19.99, 20.01, r.uniform(0, 100)]):.2f}")
             t.append(f"e_armor={r.randint(1, 100)}")
+        t.append(steps(r, pid, script))
         for k in ("r1", "r2"):
             if r.random() < 0.8:
                 t.append(f"{k}={r.randint(-1, 20)}:{r.choice([0, 1, r.randint(0, 5)])}")

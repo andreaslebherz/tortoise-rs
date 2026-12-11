@@ -9,14 +9,45 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
 
+#include "mersennetwister/MersenneTwister.h"
+
 extern std::string katOut;
 extern float katRadius;
 extern uint32 katPowerCost;
+extern MTRand* katRand;
+extern uint32 katMs;
+extern time_t katGameTime;
+
+inline int32 irand(int32 min, int32 max) { return int32(katRand->randInt(max - min)) + min; }
+inline bool roll_chance_i(int chance) { return chance > irand(0, 99); }
+
+struct WorldTimer
+{
+    static uint32 getMSTime() { return katMs; }
+    static uint32 getMSTimeDiff(const uint32& oldMSTime, const uint32& newMSTime)
+    {
+        if (oldMSTime > newMSTime)
+        {
+            const uint32 diff_1 = (uint32(0xFFFFFFFF) - oldMSTime) + newMSTime;
+            const uint32 diff_2 = oldMSTime - newMSTime;
+            return std::min(diff_1, diff_2);
+        }
+        return newMSTime - oldMSTime;
+    }
+};
+struct World
+{
+    time_t GetGameTime() const { return katGameTime; }
+};
+extern World sWorld;
+#define IN_MILLISECONDS 1000
 
 enum SpellAuraProcResult { SPELL_AURA_PROC_OK = 0, SPELL_AURA_PROC_FAILED = 1, SPELL_AURA_PROC_CANT_TRIGGER = 2 };
 enum SpellProcEventTriggerCheck { SPELL_PROC_TRIGGER_FAILED = 0, SPELL_PROC_TRIGGER_ROLL_FAILED = 1, SPELL_PROC_TRIGGER_OK = 2 };
@@ -26,6 +57,11 @@ enum SpellFamily { SPELLFAMILY_GENERIC = 0, SPELLFAMILY_MAGE = 3, SPELLFAMILY_WA
 enum SpellEffectIndex { EFFECT_INDEX_0 = 0, EFFECT_INDEX_1 = 1, EFFECT_INDEX_2 = 2 };
 enum WeaponAttackType { BASE_ATTACK = 0, OFF_ATTACK = 1, RANGED_ATTACK = 2 };
 enum Stats { STAT_STRENGTH = 0, STAT_AGILITY = 1 };
+enum Powers { POWER_MANA = 0, POWER_RAGE = 1, POWER_FOCUS = 2, POWER_ENERGY = 3 };
+enum CurrentSpellTypes { CURRENT_MELEE_SPELL = 0, CURRENT_GENERIC_SPELL = 1 };
+enum Mechanics { MECHANIC_ROOT = 7, MECHANIC_FREEZE = 13 };
+enum SpellSchoolMask { SPELL_SCHOOL_MASK_NONE = 0, SPELL_SCHOOL_MASK_ARCANE = 64 };
+#define PROC_EX_IMMUNE 0x100
 #define MAX_EFFECT_INDEX 3
 #define SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK 65
 #define SPELL_INTERNAL_DIRECT_DAMAGE 32
@@ -40,10 +76,18 @@ struct SpellEntry
     uint32 SpellFamilyName = 0;
     uint64 SpellFamilyFlags = 0;
     uint32 Internal = 0;
+    uint32 School = 0;
+    uint32 manaCost = 0;
+    uint32 ManaCostPercentage = 0;
+    uint32 SpellVisual = 0;
+    uint32 Mechanic = 0;
+    uint32 EffectMechanic[3] = {};
     uint32 EffectTriggerSpell[3] = {};
     int32 EffectBasePoints[3] = {};
     int32 EffectDieSides[3] = {};
     bool IsDirectDamageSpell() const { return Internal & SPELL_INTERNAL_DIRECT_DAMAGE; }
+    SpellSchoolMask GetSpellSchoolMask() const { return SpellSchoolMask(1u << School); }
+    bool IsFitToFamilyMask(uint64 familyFlags) const { return !!(SpellFamilyFlags & familyFlags); }
     template <typename T, int Val>
     struct Shift
     {
@@ -88,6 +132,7 @@ struct ObjectGuid
     uint64 raw = 0;
     bool operator==(ObjectGuid const& o) const { return raw == o.raw; }
     bool operator!=(ObjectGuid const& o) const { return raw != o.raw; }
+    bool operator<(ObjectGuid const& o) const { return raw < o.raw; }
 };
 
 class Unit;
@@ -99,6 +144,7 @@ struct Modifier
 {
     uint32 m_auraname = 0;
     int32 m_amount = 0;
+    int32 m_miscvalue = 0;
 };
 
 class SpellAuraHolder
@@ -106,6 +152,17 @@ class SpellAuraHolder
 public:
     SpellEntry proto;
     ObjectGuid caster;
+    uint32 charges = 0;
+    uint32 stack = 1;
+    uint32 GetAuraCharges() const { return charges; }
+    bool ModStackAmount(int32 num)
+    {
+        int32 s = std::min<int32>(int32(stack) + num, 5);
+        stack = uint32(s);
+        return false;
+    }
+    void SetStackAmount(uint32 s) { stack = s; }
+    void Refresh(Unit* caster, Unit* target, SpellAuraHolder* with);
 };
 
 class Aura
@@ -120,7 +177,27 @@ public:
     Modifier const* GetModifier() const { return &mod; }
     ObjectGuid GetCasterGuid() const { return holder->caster; }
     SpellEntry const* GetSpellProto() const { return &holder->proto; }
+    SpellAuraHolder* GetHolder() const { return holder; }
+    uint32 GetStackAmount() const { return holder->stack; }
+    Unit* GetCaster() const { return nullptr; }
+    void ApplyModifier(bool, bool = false, bool = false) {}
+    void SetInUse(bool) {}
 };
+
+struct Spell
+{
+    SpellEntry const* m_spellInfo = nullptr;
+    int32 m_absorbed = 0;
+    int32 GetAbsorbedDamage() const { return m_absorbed; }
+    static uint32 CalculatePowerCost(SpellEntry const*, Unit const*) { return katPowerCost; }
+};
+
+struct CreatureInfo
+{
+    uint32 mechanic_immune_mask = 0;
+};
+class Player;
+class Creature;
 
 class Unit
 {
@@ -136,6 +213,33 @@ public:
     uint32 armorSeen = 100;
     std::set<uint32> auras;
     Unit* enemy = nullptr;
+    bool isPlayer = false;
+    bool isCreature = false;
+    CreatureInfo info;
+    uint32 powerType = POWER_MANA;
+    uint32 power = 0;
+    uint32 maxPower = 0;
+    uint32 createMana = 0;
+    uint32 createHealth = 0;
+    Spell* current = nullptr;
+    Aura* ignite = nullptr;
+
+    Player* ToPlayer() { return isPlayer ? reinterpret_cast<Player*>(this) : nullptr; }
+    Creature const* ToCreature() const { return isCreature ? reinterpret_cast<Creature const*>(this) : nullptr; }
+    Powers GetPowerType() const { return Powers(powerType); }
+    uint32 GetPower(Powers) const { return power; }
+    uint32 GetMaxPower(Powers) const { return maxPower; }
+    uint32 GetCreateMana() const { return createMana; }
+    uint32 GetCreateHealth() const { return createHealth; }
+    Spell* GetCurrentSpell(CurrentSpellTypes) const { return current; }
+    Aura* GetAura(uint32 id, SpellEffectIndex eff) const { return id == 12654 && eff == EFFECT_INDEX_0 ? ignite : nullptr; }
+    void RemoveAurasDueToSpell(uint32 id) { katOut += " remove:" + std::to_string(id); }
+    void RemoveAurasByCasterSpell(uint32 id, ObjectGuid caster) { katOut += " removecaster:" + std::to_string(id) + ":" + std::to_string(caster.raw); }
+    void ModifyPower(Powers p, int32 d) { katOut += " power:" + std::to_string(int(p)) + ":" + std::to_string(d); }
+    void CastCustomSpell(Unit* target, SpellEntry const* spell, int32 const* bp0, int32 const* bp1, int32 const* bp2, bool t, Item* item = nullptr, Aura* by = nullptr)
+    {
+        CastCustomSpell(target, spell->Id, bp0, bp1, bp2, t, item, by);
+    }
 
     bool IsAlive() const { return alive; }
     uint32 GetMaxHealth() const { return maxHealth; }
@@ -161,10 +265,18 @@ public:
     }
 };
 
-struct Spell
+
+class Player : public Unit {};
+class Creature : public Unit
 {
-    static uint32 CalculatePowerCost(SpellEntry const*, Unit const*) { return katPowerCost; }
+public:
+    CreatureInfo const* GetCreatureInfo() const { return &info; }
 };
+
+inline void SpellAuraHolder::Refresh(Unit*, Unit* target, SpellAuraHolder*)
+{
+    katOut += " stack:" + std::string(1, target->name) + ":" + std::to_string(proto.Id) + ":" + std::to_string(stack) + ":" + std::to_string(target->ignite ? target->ignite->GetModifier()->m_amount : 0);
+}
 
 struct AuraScript
 {

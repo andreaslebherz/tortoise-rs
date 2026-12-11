@@ -1,7 +1,8 @@
 /*!
  * @brief L1 proc script parity: `scripts::spells::{on_proc, on_check_proc}` give the same result, script state,
- * target search radius and casts as the reference scripts/spells hooks for 3000 generated cases
- * (tools/oracle/script_cases.py, answers in tests/script_cpp.txt from tools/oracle/script_kat.sh).
+ * target search radius, casts and world changes as the reference scripts/spells hooks for 6000 generated cases,
+ * some of several procs in a row (tools/oracle/script_cases.py, answers in tests/script_cpp.txt from
+ * tools/oracle/script_kat.sh).
  */
 
 use std::cell::Cell;
@@ -10,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use tw_common::rng::MtRand;
 use tw_game::proc_event::{ProcQuery, TriggerCheck};
 use tw_game::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
-use tw_game::scripts::spells::{self, ProcWorld};
+use tw_game::scripts::spells::{self, CurrentSpell, ProcWorld};
 use tw_game::spell::{SpellEntry, SpellStore};
 use tw_game::spell_maps::{ChainNode, SpellMaps};
 use tw_game::spell_rules::SpellRules;
@@ -22,6 +23,9 @@ struct Case {
     owner_auras: HashSet<u32>,
     victim_auras: HashSet<u32>,
     radius: Cell<f32>,
+    /** @brief The step's game time, ms time and cast. */
+    now: Cell<(i64, u32, Option<CurrentSpell>)>,
+    owner_state: Cell<[i64; 4]>,
 }
 
 impl Case {
@@ -87,48 +91,99 @@ impl ProcWorld for Case {
         let k = if guid.is_some() { "e_armor" } else { "v_armor" };
         self.keys.get(k).map_or(100, |v| v.parse().expect("armor"))
     }
+    fn owner_power_type(&self) -> u32 {
+        self.u("o_ptype")
+    }
+    fn owner_power(&self, _: u32) -> u32 {
+        self.u("o_power")
+    }
+    fn owner_max_power(&self, _: u32) -> u32 {
+        self.u("o_maxpower")
+    }
+    fn owner_create_mana(&self) -> u32 {
+        self.u("o_cmana")
+    }
+    fn owner_create_health(&self) -> u32 {
+        self.u("o_chp")
+    }
+    fn current_spell(&self) -> Option<CurrentSpell> {
+        self.now.get().2
+    }
+    fn aura_stack(&self, unit: ProcUnit, spell: u32, eff: usize) -> Option<(u32, i32)> {
+        if unit != ProcUnit::Victim || spell != 12654 || eff != 0 || self.s("victim") == "none" {
+            return None;
+        }
+        self.ignite()
+    }
+    fn game_time(&self) -> i64 {
+        self.now.get().0
+    }
+    fn ms_time(&self) -> u32 {
+        self.now.get().1
+    }
+    fn owner_state(&self, _: &'static str) -> [i64; 4] {
+        self.owner_state.get()
+    }
+    fn victim_creature_immune_mask(&self) -> Option<u32> {
+        (self.s("victim") != "none" && self.s("v_creature") == "1").then(|| self.u("v_immune"))
+    }
 }
 
-/** @brief The text script_kat writes for one cast. */
-fn action(a: &ProcAction) -> String {
+impl Case {
+    /** @brief The victim's Ignite: stack and amount. */
+    fn ignite(&self) -> Option<(u32, i32)> {
+        let (st, am) = self.keys.get("v_ign")?.split_once(':')?;
+        Some((st.parse().expect("stack"), am.parse().expect("amount")))
+    }
+}
+
+/** @brief The text script_kat writes for one cast or world change (None: not logged). */
+fn action(a: &ProcAction, c: &Case) -> Option<String> {
     let name = |u: ProcUnit| match u {
         ProcUnit::Owner => 'O',
         ProcUnit::Victim => 'V',
         ProcUnit::Unit(_) => 'E',
     };
-    match a {
-        ProcAction::Cast {
-            caster,
-            target,
-            spell,
-            by_spell,
-            ..
-        } => format!(
-            "cast:{}:{}:{spell}:{by_spell}",
-            name(*caster),
-            name(*target)
-        ),
-        ProcAction::CastCustom {
-            caster,
-            target,
-            spell,
-            bp,
-            by_spell,
-            ..
-        } => {
-            format!(
-                "custom:{}:{}:{spell}:{}:{by_spell}",
-                name(*caster),
-                name(*target),
-                bp[0]
-            )
+    Some(match a {
+        ProcAction::Cast { caster, target, spell, by_spell, .. } => format!("cast:{}:{}:{spell}:{by_spell}", name(*caster), name(*target)),
+        ProcAction::CastCustom { caster, target, spell, bp, by_spell, .. } => {
+            format!("custom:{}:{}:{spell}:{}:{by_spell}", name(*caster), name(*target), bp[0])
+        }
+        ProcAction::RemoveSpell { spell } => format!("remove:{spell}"),
+        ProcAction::RemoveByCasterSpell { spell, caster } => format!("removecaster:{spell}:{caster}"),
+        ProcAction::ModifyPower { power, delta } => format!("power:{power}:{delta}"),
+        ProcAction::StackAura { target, spell, stack, amount, .. } => {
+            let amount = amount.unwrap_or_else(|| c.ignite().map_or(0, |i| i.1));
+            format!("stack:{}:{spell}:{stack}:{amount}", name(*target))
+        }
+        ProcAction::OwnerState { state, .. } => {
+            c.owner_state.set(*state);
+            return None;
         }
         other => format!("{other:?}"),
-    }
+    })
 }
 
 /** @brief The case's Rust answer in script_kat's format. */
 fn answer(c: &Case) -> String {
+    let mut parts = Vec::new();
+    let mut state = c.u("state");
+    let mut rng = MtRand::from_seed(c.u("seed").max(1));
+    let mut serials: Vec<u64> = Vec::new();
+    for step in c.s("steps").split(',').filter(|x| !x.is_empty()) {
+        let f: Vec<&str> = step.split(':').collect();
+        let serial: u64 = f[2].parse().expect("serial");
+        let current = (serial != 0).then(|| CurrentSpell { spell: f[3].parse().expect("spell"), cast: serial, absorbed: c.u("absorbed") });
+        serials.push(serial);
+        c.now.set((f[0].parse().expect("gt"), f[1].parse().expect("ms"), current));
+        c.radius.set(0.0);
+        parts.push(answer_step(c, &mut state, &mut rng));
+    }
+    parts.join(" ;; ")
+}
+
+/** @brief One step of the case. */
+fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
     let script = c.s("script");
     let eff = c.u("eff") as usize;
     let mut aura_spell = SpellEntry {
@@ -137,12 +192,24 @@ fn answer(c: &Case) -> String {
         ..Default::default()
     };
     aura_spell.effect_trigger_spell[eff] = c.u("a_trig");
-    let proc_spell = c.keys.contains_key("p_id").then(|| SpellEntry {
-        id: c.u("p_id"),
-        spell_family_name: c.u("p_fam"),
-        spell_family_flags: u64::from_str_radix(c.s("p_ff"), 16).expect("p_ff"),
-        internal: c.u("p_int"),
-        ..Default::default()
+    let proc_spell = c.keys.contains_key("p_id").then(|| {
+        let mut emech = [0; 3];
+        for (i, m) in c.s("p_emech").split(':').filter(|x| !x.is_empty()).enumerate() {
+            emech[i] = m.parse().expect("emech");
+        }
+        SpellEntry {
+            id: c.u("p_id"),
+            spell_family_name: c.u("p_fam"),
+            spell_family_flags: u64::from_str_radix(c.s("p_ff"), 16).expect("p_ff"),
+            internal: c.u("p_int"),
+            school: c.u("p_school"),
+            mana_cost: c.u("p_mana"),
+            mana_cost_percentage: c.u("p_manapct"),
+            spell_visual: c.u("p_vis"),
+            mechanic: c.u("p_mech"),
+            effect_mechanic: emech,
+            ..Default::default()
+        }
     });
     let mut spells_vec = Vec::new();
     for (k, id) in [("r1", 45557), ("r2", 45558)] {
@@ -167,9 +234,8 @@ fn answer(c: &Case) -> String {
             },
         );
     }
-    let state = c.u("state");
     let mut texts = Vec::new();
-    let mut st = state;
+    let mut st = *state;
     let res = if c.s("hook") == "check" {
         let q = ProcQuery {
             aura_spell: &aura_spell,
@@ -180,10 +246,10 @@ fn answer(c: &Case) -> String {
             is_victim: false,
             triggered_by_aura_or_item: false,
         };
-        match spells::on_check_proc(&aura_spell, &q, state, &maps) {
+        match spells::on_check_proc(&aura_spell, &q, *state, &maps, c) {
             None => "none",
             Some((check, new)) => {
-                st = new.unwrap_or(state);
+                st = new.unwrap_or(*state);
                 match check {
                     TriggerCheck::Ok => "c_ok",
                     TriggerCheck::Failed => "c_failed",
@@ -204,9 +270,9 @@ fn answer(c: &Case) -> String {
             proc_extra: c.u("ex"),
             amount: c.u("damage"),
             original_amount: c.u("damage") as i32,
-            owner_is_player: true,
-            owner_is_creature: false,
-            owner_alive: true,
+            owner_is_player: c.s("o_player") == "1",
+            owner_is_creature: c.s("o_player") != "1",
+            owner_alive: c.s("o_alive") == "1",
             owner_level: 60,
             owner_uses_rage: false,
             owner_max_health: c.u("o_maxhp"),
@@ -222,7 +288,7 @@ fn answer(c: &Case) -> String {
         let aura = ProcAura {
             aura_type: c.u("atype"),
             amount: c.s("amount").parse().expect("amount"),
-            misc: 0,
+            misc: c.s("misc").parse().unwrap_or(0),
         };
         let mut auras = [None; 3];
         auras[eff] = Some(aura);
@@ -230,13 +296,13 @@ fn answer(c: &Case) -> String {
             spell: &aura_spell,
             caster: u64::from(c.u("caster")),
             cast_item: 0,
-            charges: 0,
+            charges: c.u("charges"),
             auras,
             event: None,
         };
         let mut out = Vec::new();
-        let r = spells::on_proc(&ctx, &h, eff, &aura, &mut MtRand::from_seed(1), &mut out);
-        texts = out.iter().map(action).collect();
+        let r = spells::on_proc(&ctx, &h, eff, &aura, rng, &mut out);
+        texts = out.iter().filter_map(|a| action(a, c)).collect();
         match r {
             None => "none",
             Some(ProcResult::Ok) => "ok",
@@ -251,6 +317,7 @@ fn answer(c: &Case) -> String {
     if c.radius.get() != 0.0 {
         head += &format!(" r={}", c.radius.get());
     }
+    *state = st;
     let body = if texts.is_empty() {
         " -".to_owned()
     } else {

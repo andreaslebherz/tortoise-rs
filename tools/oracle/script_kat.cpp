@@ -1,7 +1,9 @@
 /**
- * @brief L1 proc script parity: runs one reference scripts/spells proc hook (OnProc or OnCheckProc) per case.
- * Input, one case per line: key=value tokens (see script_cases.py). Output per line: the hook result, the
- * Book of Prayer state after the hook (st=), the search radius if a target was looked up (r=), then the casts.
+ * @brief L1 proc script parity: runs one reference scripts/spells proc hook (OnProc or OnCheckProc) per case,
+ * once per step (steps= game time:ms:cast serial:cast spell; per-owner script memory carries over).
+ * Input, one case per line: key=value tokens (see script_cases.py). Output per line, steps joined by " ;;":
+ * the hook result, the Book of Prayer state after the hook (st=), the search radius if a target was looked up
+ * (r=), then the casts and other world changes.
  */
 
 #include "script_ref.inc"
@@ -14,6 +16,10 @@ std::string katOut;
 float katRadius = 0.0f;
 uint32 katPowerCost = 0;
 SpellMgr sSpellMgr;
+MTRand* katRand = nullptr;
+uint32 katMs = 0;
+time_t katGameTime = 0;
+World sWorld;
 
 int main()
 {
@@ -29,7 +35,17 @@ int main()
         {"spell_priest_shadowguard", [] { return new spell_priest_shadowguard(); }},
         {"spell_priest_blessed_recovery", [] { return new spell_priest_blessed_recovery(); }},
         {"spell_priest_elunes_grace", [] { return new spell_priest_elunes_grace(); }},
+        {"spell_mage_magic_absorption", [] { return new spell_mage_magic_absorption(); }},
+        {"spell_mage_master_of_elements", [] { return new spell_mage_master_of_elements(); }},
+        {"spell_mage_ignite", [] { return new spell_mage_ignite(); }},
+        {"spell_mage_combustion", [] { return new spell_mage_combustion(); }},
+        {"spell_mage_resonance_cascade", [] { return new spell_mage_resonance_cascade(); }},
+        {"spell_mage_arcane_instability", [] { return new spell_mage_arcane_instability(); }},
+        {"spell_mage_improved_blizzard", [] { return new spell_mage_improved_blizzard(); }},
+        {"spell_mage_icicles_root", [] { return new spell_mage_icicles_root(); }},
+        {"spell_mage_flash_freeze", [] { return new spell_mage_flash_freeze(); }},
     };
+    uint64 caseNo = 0;
     std::string line;
     while (std::getline(std::cin, line))
     {
@@ -43,7 +59,9 @@ int main()
         owner.name = 'O';
         victim.name = 'V';
         enemy.name = 'E';
-        owner.guid.raw = 1;
+        // Static per-owner script memory (Resonance Cascade) starts empty for each case's owner.
+        owner.guid.raw = 1000 + ++caseNo;
+        owner.isPlayer = true;
         victim.guid.raw = 9;
         enemy.guid.raw = 77;
         bool hasEnemy = false, hasProc = false;
@@ -51,7 +69,13 @@ int main()
         Aura aura;
         aura.holder = &holder;
         SpellEntry proc;
-        uint32 flag = 0, ex = 0, damage = 0, state = 0;
+        uint32 flag = 0, ex = 0, damage = 0, state = 0, seed = 1;
+        std::string steps = "0:0:0:0";
+        SpellAuraHolder igniteHolder;
+        Aura igniteAura;
+        igniteAura.holder = &igniteHolder;
+        igniteHolder.proto.Id = 12654;
+        int32 absorbed = 0;
         while (in >> tok)
         {
             auto eq = tok.find('=');
@@ -70,6 +94,39 @@ int main()
             else if (k == "p_fam") proc.SpellFamilyName = u();
             else if (k == "p_ff") proc.SpellFamilyFlags = std::stoull(v, nullptr, 16);
             else if (k == "p_int") proc.Internal = u();
+            else if (k == "p_school") proc.School = u();
+            else if (k == "p_mana") proc.manaCost = u();
+            else if (k == "p_manapct") proc.ManaCostPercentage = u();
+            else if (k == "p_vis") proc.SpellVisual = u();
+            else if (k == "p_mech") proc.Mechanic = u();
+            else if (k == "p_emech")
+            {
+                std::istringstream m(v);
+                std::string x;
+                for (int e = 0; e < 3 && std::getline(m, x, ':'); ++e)
+                    proc.EffectMechanic[e] = std::stoul(x);
+            }
+            else if (k == "misc") aura.mod.m_miscvalue = i();
+            else if (k == "charges") holder.charges = u();
+            else if (k == "seed") seed = u();
+            else if (k == "steps") steps = v;
+            else if (k == "absorbed") absorbed = i();
+            else if (k == "o_player") owner.isPlayer = v == "1";
+            else if (k == "o_alive") owner.alive = v == "1";
+            else if (k == "o_ptype") owner.powerType = u();
+            else if (k == "o_power") owner.power = u();
+            else if (k == "o_maxpower") owner.maxPower = u();
+            else if (k == "o_cmana") owner.createMana = u();
+            else if (k == "o_chp") owner.createHealth = u();
+            else if (k == "v_creature") victim.isCreature = v == "1";
+            else if (k == "v_immune") victim.info.mechanic_immune_mask = u();
+            else if (k == "v_ign")
+            {
+                auto c = v.find(':');
+                igniteHolder.stack = std::stoul(v.substr(0, c));
+                igniteAura.mod.m_amount = std::stoi(v.substr(c + 1));
+                victim.ignite = &igniteAura;
+            }
             else if (k == "flag") flag = u();
             else if (k == "ex") ex = u();
             else if (k == "damage") damage = u();
@@ -106,26 +163,58 @@ int main()
         AuraScript* s = scripts.at(script)();
         if (auto* b = dynamic_cast<spell_priest_book_of_prayer*>(s))
             b->m_previousHealingSpell = state;
-        std::string res;
-        if (hook == "check")
+        MTRand rand(seed);
+        katRand = &rand;
+        std::map<uint64, Spell> casts;
+        SpellEntry otherSpell;
+        std::istringstream stepIn(steps);
+        std::string step, line;
+        while (std::getline(stepIn, step, ','))
         {
-            auto r = s->OnCheckProc(&owner, pVictim, &holder, procSpell, flag, ex, BASE_ATTACK, false);
-            res = !r ? "none" : *r == SPELL_PROC_TRIGGER_OK ? "c_ok" : *r == SPELL_PROC_TRIGGER_FAILED ? "c_failed" : "c_roll";
+            katOut.clear();
+            katRadius = 0.0f;
+            uint64 serial = 0;
+            uint32 castSpell = 0;
+            {
+                std::istringstream f(step);
+                std::string x;
+                std::getline(f, x, ':'); katGameTime = std::stoll(x);
+                std::getline(f, x, ':'); katMs = std::stoul(x);
+                std::getline(f, x, ':'); serial = std::stoull(x);
+                std::getline(f, x, ':'); castSpell = std::stoul(x);
+            }
+            owner.current = nullptr;
+            if (serial)
+            {
+                Spell& c = casts[serial];
+                c.m_spellInfo = hasProc && castSpell == proc.Id ? &proc : &otherSpell;
+                c.m_absorbed = absorbed;
+                owner.current = &c;
+            }
+            std::string res;
+            if (hook == "check")
+            {
+                auto r = s->OnCheckProc(&owner, pVictim, &holder, procSpell, flag, ex, BASE_ATTACK, false);
+                res = !r ? "none" : *r == SPELL_PROC_TRIGGER_OK ? "c_ok" : *r == SPELL_PROC_TRIGGER_FAILED ? "c_failed" : "c_roll";
+            }
+            else
+            {
+                auto r = s->OnProc(&owner, pVictim, damage, int32(damage), &aura, procSpell, flag, ex, 0);
+                res = !r ? "none" : *r == SPELL_AURA_PROC_OK ? "ok" : *r == SPELL_AURA_PROC_FAILED ? "failed" : "cant";
+            }
+            if (auto* b = dynamic_cast<spell_priest_book_of_prayer*>(s))
+                res += " st=" + std::to_string(b->m_previousHealingSpell);
+            if (katRadius != 0.0f)
+            {
+                std::ostringstream r;
+                r << katRadius;
+                res += " r=" + r.str();
+            }
+            if (!line.empty())
+                line += " ;; ";
+            line += res + " |" + (katOut.empty() ? " -" : katOut);
         }
-        else
-        {
-            auto r = s->OnProc(&owner, pVictim, damage, int32(damage), &aura, procSpell, flag, ex, 0);
-            res = !r ? "none" : *r == SPELL_AURA_PROC_OK ? "ok" : *r == SPELL_AURA_PROC_FAILED ? "failed" : "cant";
-        }
-        if (auto* b = dynamic_cast<spell_priest_book_of_prayer*>(s))
-            res += " st=" + std::to_string(b->m_previousHealingSpell);
-        if (katRadius != 0.0f)
-        {
-            std::ostringstream r;
-            r << katRadius;
-            res += " r=" + r.str();
-        }
-        std::cout << res << " |" << (katOut.empty() ? " -" : katOut) << "\n";
+        std::cout << line << "\n";
         delete s;
     }
 }
