@@ -469,7 +469,7 @@ fn fight(
             body.extend(w.into_bytes());
             world.send(op::CMSG_CAST_SPELL, body)?;
             for p in world.collect(Duration::from_secs(3)) {
-                if matches!(p.opcode, op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_PERIODICAURALOG) {
+                if matches!(p.opcode, op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_PERIODICAURALOG | op::SMSG_UPDATE_AURA_DURATION) {
                     let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
                     println!("{} {hex}", tw_proto::opcodes::name(p.opcode));
                 }

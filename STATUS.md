@@ -215,6 +215,11 @@ drawn in the world (keeps the base value), player creature type is always humano
 Found live: rogues had no combo points at all (`EffectAddComboPoints` missing) and `CalculateSpellDamage` ignored
 `EffectPointsPerComboPoint`, so no finisher scaled. Both ported (`effect_value_roll_on` with the combo target).
 Probe (Garric, rogue 60, borrowed): 3 Sinister Strikes, Rupture ticks 100 = 60 + 3 x 8 + AP x 3 / 100.
+`CalculateDuration` ported as `UnitAuras::calculate_duration` (combo points towards max duration, Rip script,
+caster's SPELLMOD_DURATION, Planning Ahead 5066): auras a player puts on others now take the caster's duration
+mods too (before: only own auras). Spells aimed at an enemy with `TARGET_UNIT_CASTER` aura effects apply those
+on the caster (TWoW Slice and Dice was a silent no-op). Probe: Slice and Dice with 3 points 21750 ms =
+(6000 + 15000 x 3/5) x 1.45 (Improved Blade Tactics 3).
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

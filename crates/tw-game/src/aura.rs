@@ -436,15 +436,68 @@ impl UnitAuras {
     }
 
     /** @brief `SpellAuraHolder` constructor: passive flag, duration with mods, charges. */
-    fn new_holder(&mut self, data: &AuraData, s: &SpellEntry, caster: u64, item: u64, caster_is_self: bool) -> Holder {
-        let passive = s.is_passive() || (s.attributes == SPELL_ATTR_HIDDEN_CLIENTSIDE && s.duration_index == 21);
+    /** @brief `SpellEntry::CalculateDuration` with this unit as the caster: combo points stretch the duration
+     * towards the max duration, then the Rip script, the duration spell mods and Planning Ahead. */
+    pub fn calculate_duration(&self, data: &AuraData, s: &SpellEntry) -> i32 {
         let mut duration = data.rules.duration(s);
-        if duration != -1 && caster_is_self && self.is_player {
+        let rip = s.script_name == "spell_druid_rip";
+        if duration == -1 {
+            if rip {
+                duration = self.rip_duration();
+            }
+            return duration;
+        }
+        let max = data.rules.max_duration(s);
+        if duration != max && self.is_player {
+            duration += (max - duration) * self.self_values.combo_points as i32 / 5;
+        }
+        if rip {
+            duration = self.rip_duration();
+        }
+        if self.is_player {
+            let before = duration;
             self.apply_spell_mod_i32(data, s, SPELLMOD_DURATION, &mut duration);
+            let dummy = self.holders.iter().any(|h| h.spell == 51578);
+            for h in &self.holders {
+                for a in h.auras.iter().flatten() {
+                    if a.aura_type != crate::defines::aura::SPELL_AURA_OVERRIDE_CLASS_SCRIPTS || a.misc != 5066 || dummy {
+                        continue;
+                    }
+                    // Aura::isAffectedOnSpell.
+                    let Some(owner) = data.spells.get(h.spell) else { continue };
+                    if owner.spell_family_name != s.spell_family_name || s.spell_family_flags & data.rules.affect_mask(owner, a.eff) == 0 {
+                        continue;
+                    }
+                    duration += (before as f32 * a.amount as f32 / 100.0) as i32;
+                }
+            }
             if duration < 0 {
                 duration = 0;
             }
         }
+        duration
+    }
+
+    /** @brief `spell_druid_rip::OnDurationCalculate`: 8 s + 2 s per combo point, 0 without points. */
+    fn rip_duration(&self) -> i32 {
+        if !self.is_player {
+            return 0;
+        }
+        let combo = self.self_values.combo_points.min(5) as i32;
+        if combo != 0 { 8000 + combo * 2000 } else { 0 }
+    }
+
+    fn new_holder(&mut self, data: &AuraData, s: &SpellEntry, caster: u64, item: u64, caster_is_self: bool) -> Holder {
+        let d = if caster_is_self { Some(self.calculate_duration(data, s)) } else { None };
+        self.new_holder_with(data, s, caster, item, caster_is_self, d)
+    }
+
+    /** @brief A holder whose `CalculateDuration` came from the caster (`None`: a caster without modifiers). */
+    fn new_holder_with(
+        &mut self, data: &AuraData, s: &SpellEntry, caster: u64, item: u64, caster_is_self: bool, cast_duration: Option<i32>,
+    ) -> Holder {
+        let passive = s.is_passive() || (s.attributes == SPELL_ATTR_HIDDEN_CLIENTSIDE && s.duration_index == 21);
+        let mut duration = cast_duration.unwrap_or_else(|| data.rules.duration(s));
         let mut max_duration = duration;
         if max_duration > 0 {
             let mechanics = mechanic_mask(s);
@@ -573,6 +626,13 @@ impl UnitAuras {
     /** @brief `cast_self` with custom base points (`CastCustomSpell`); None keeps the spell's own. */
     pub fn cast_self_custom(&mut self, data: &AuraData, spell: u32, item: u64, bp: [Option<i32>; MAX_EFFECT_INDEX]) {
         let Some(s) = data.spells.get(spell) else { return };
+        self.cast_self_masked(data, spell, item, bp, self_effect_mask(s));
+    }
+
+    /** @brief `cast_self_custom` limited to the effects in `mask` (the caster-targeted part of a spell aimed
+     * at someone else). */
+    pub fn cast_self_masked(&mut self, data: &AuraData, spell: u32, item: u64, bp: [Option<i32>; MAX_EFFECT_INDEX], mask: u32) {
+        let Some(s) = data.spells.get(spell) else { return };
         if !self.alive && !can_target_alive_state(s, false) && s.effect_implicit_target_a.iter().any(|&t| is_explicit_unit_target(t)) {
             return;
         }
@@ -580,7 +640,7 @@ impl UnitAuras {
             self.delayed.push((spell, item));
             return;
         }
-        let mask = self_effect_mask(s);
+
         for i in 0..MAX_EFFECT_INDEX {
             if mask & (1 << i) != 0 && self.is_player {
                 match s.effect[i] {
@@ -644,10 +704,12 @@ impl UnitAuras {
      * Returns false when the stacking rules refused it. */
     pub fn add_from_caster(
         &mut self, data: &AuraData, spell: u32, caster: u64, amounts: [Option<i32>; MAX_EFFECT_INDEX],
-        caster_values: Option<&crate::scripts::spells::ValueCaster>,
+        caster_values: Option<&crate::scripts::spells::ValueCaster>, cast_duration: Option<i32>,
     ) -> bool {
         let Some(s) = data.spells.get(spell) else { return false };
-        let mut h = self.new_holder(data, s, caster, 0, caster == self.guid);
+        let own = caster == self.guid;
+        let cast_duration = if own { Some(self.calculate_duration(data, s)) } else { cast_duration };
+        let mut h = self.new_holder_with(data, s, caster, 0, own, cast_duration);
         h.added_by_spell = true;
         for i in 0..MAX_EFFECT_INDEX {
             if !is_effect_applies_aura(s.effect[i]) || s.effect_apply_aura_name[i] == 0 || s.effect_implicit_target_a[i] == 1 {

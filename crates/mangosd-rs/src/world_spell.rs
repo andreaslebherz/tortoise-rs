@@ -279,6 +279,14 @@ impl World {
         };
     }
 
+    /** @brief `CalculateDuration` of `spell` with the player as the caster. */
+    pub(super) fn player_aura_duration(&self, account: u32, spell: u32) -> Option<i32> {
+        let game = &self.game;
+        let s = game.spells.get(spell)?;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        self.player(account).map(|p| p.auras.calculate_duration(&ad, s))
+    }
+
     /** @brief The player as the caster of an aura on a unit of `target_type_mask`, its values refreshed first. */
     pub(super) fn player_value_caster(&mut self, account: u32, target_type_mask: u32) -> Option<tw_game::scripts::spells::ValueCaster> {
         self.refresh_self_values(account);
@@ -295,6 +303,7 @@ impl World {
         }
         let guid = p.guid;
         let cv = self.player_value_caster(account, 1 << 6);
+        let cd = self.player_aura_duration(account, s.id);
         let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
         let game = &self.game;
         let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
@@ -303,7 +312,7 @@ impl World {
             tw_game::spell::is_effect_applies_aura(s.effect[i]).then(|| p.auras.effect_value_roll(&ad, s, i, None, &mut |lo, hi| rng.irand(lo, hi)))
         });
         let Some(t) = self.sessions.get_mut(&target_account).and_then(|x| x.player.as_mut()) else { return };
-        if !t.auras.add_from_caster(&ad, s.id, guid, amounts, cv.as_ref()) {
+        if !t.auras.add_from_caster(&ad, s.id, guid, amounts, cv.as_ref(), cd) {
             return;
         }
         let shield = t.auras.holders.iter().any(|h| h.spell == s.id && h.auras.iter().flatten().any(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_SCHOOL_ABSORB));
@@ -394,6 +403,7 @@ impl World {
     pub(super) fn creature_spell_aura(&mut self, account: u32, spell: u32, target: u64) {
         let Some(index) = self.creatures.index_of(target) else { return };
         let cv = self.player_value_caster(account, self.creature_type_mask(index));
+        let cd = self.player_aura_duration(account, spell);
         let game = &self.game;
         let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
         let caster = p.guid;
@@ -404,7 +414,7 @@ impl World {
         }
         let level = c.fields.get(UNIT_FIELD_LEVEL);
         let ua = c.auras.get_or_insert_with(|| tw_game::aura::UnitAuras::new(target, level, false));
-        ua.add_from_caster(&ad, spell, caster, [None; 3], cv.as_ref());
+        ua.add_from_caster(&ad, spell, caster, [None; 3], cv.as_ref(), cd);
         ua.events.clear();
         ua.packets.clear();
         let ua = c.auras.take().expect("auras");
@@ -433,6 +443,7 @@ impl World {
             return;
         }
         let cv = self.player_value_caster(h.account, self.creature_type_mask(index));
+        let cd = self.player_aura_duration(h.account, h.spell);
         let Some(p) = self.sessions.get(&h.account).and_then(|x| x.player.as_ref()) else { return };
         if p.combat.dead {
             return;
@@ -530,7 +541,7 @@ impl World {
         {
             let level = c.fields.get(UNIT_FIELD_LEVEL);
             let ua = c.auras.get_or_insert_with(|| tw_game::aura::UnitAuras::new(h.target, level, false));
-            ua.add_from_caster(&ad, s.id, caster, amounts, cv.as_ref());
+            ua.add_from_caster(&ad, s.id, caster, amounts, cv.as_ref(), cd);
             ua.events.clear();
             ua.packets.clear();
             let ua = c.auras.take().expect("auras");

@@ -38,6 +38,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | Cast and channel pushback | probe on port 8192, Greater Heal and Mind Flay under melee | delays 1000 + 800 ms; channel 3000 -> 1600 ms, 2 ticks |
 | S8g AuraScript value hooks (9 scripts) | same harness, new `value` hook | 2000 / 2000 new cases, 10 of 10 mutations caught |
 | Rogue combo points and finisher scaling | probe on port 8192, Garric | Rupture 100 per tick with 3 points |
+| CalculateDuration (combo, Rip, caster mods) | probe, Garric | Slice and Dice 3 points 21750 ms |
 
 Findings worth telling:
 

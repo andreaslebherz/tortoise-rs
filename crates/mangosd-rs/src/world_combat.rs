@@ -1080,7 +1080,7 @@ impl World {
         let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { return };
         let ad = tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
         // Amounts come from the target's own level here; exact for fixed-value auras like Dazed.
-        if !p.auras.add_from_caster(&ad, spell, caster, [None; 3], None) {
+        if !p.auras.add_from_caster(&ad, spell, caster, [None; 3], None, None) {
             return;
         }
         tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);

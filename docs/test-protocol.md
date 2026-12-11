@@ -115,6 +115,8 @@ items cannot be moved, equipped or deleted yet.
 | C24 | Let a mob hit you while channelling Mind Flay (or Arcane Missiles, Drain Life) | Channel bar shortens per hit and you get fewer ticks |
 | C25 | Rogue: Sinister Strike a mob three times | Three combo points show on the target frame (new 2026-12-11; combo points were never awarded before) |
 | C26 | Rogue: Eviscerate or Rupture with 1 and with 5 combo points | Damage grows with the points as the tooltip says; Rupture ticks also add a share of attack power (TWoW script) |
+| C27 | Rogue: Slice and Dice with 1 and with 5 combo points | Buff appears on you (was missing before 2026-12-11) and lasts longer with more points; Kidney Shot stun likewise longer |
+| C28 | Druid: Rip with 1 and 5 combo points | Rip lasts 10 s with 1 point, 18 s with 5 (TWoW script) |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
 procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in

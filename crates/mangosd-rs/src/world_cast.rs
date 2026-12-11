@@ -94,6 +94,11 @@ fn self_aura_only(s: &tw_game::spell::SpellEntry) -> bool {
     any
 }
 
+/** @brief The aura effects of a spell that land on the caster itself (`TARGET_UNIT_CASTER`). */
+fn caster_aura_mask(s: &tw_game::spell::SpellEntry) -> u32 {
+    (0..3).filter(|&i| s.effect[i] == SPELL_EFFECT_APPLY_AURA && s.effect_implicit_target_a[i] == TARGET_UNIT_CASTER).fold(0, |m, i| m | 1 << i)
+}
+
 /** @brief A friendly buff cast on oneself (target self or none): every effect applies an aura (plain or
  * area) on a target the caster stands for when alone (`self_effect_mask`). */
 fn self_buff(s: &tw_game::spell::SpellEntry, store: &tw_game::spell::SpellStore, target: u64, me: u64) -> bool {
@@ -621,6 +626,15 @@ impl World {
         if self_aura_only(&s) || self_buff(&s, &game.spells, c.targets.unit, guid) {
             let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
             p.auras.cast_self(&ad, s.id, 0);
+            tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
+            aura_packets = p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect();
+        } else if let caster_auras = caster_aura_mask(&s)
+            && caster_auras != 0
+        {
+            // A spell aimed at an enemy that also buffs its caster (TWoW Slice and Dice: a dummy on the
+            // combo target, the haste aura on the caster).
+            let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+            p.auras.cast_self_masked(&ad, s.id, 0, [None; 3], caster_auras);
             tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
             aura_packets = p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect();
         } else if rolled.is_none()
