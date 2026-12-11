@@ -71,6 +71,8 @@ PROC = {
     "spell_item_totemic_power": [28823],
     "spell_item_trifang_shredders": [58185],
     "spell_item_wild_regeneration": [44070],
+    "spell_item_impending_doom": [44080],
+    "spell_item_whispers_of_aln": [58231],
     "spell_loop_of_infused_renewal": [51022],
     "spell_warlock_cheat_death": [28845],
     "spell_warlock_felstone": [51697],
@@ -334,6 +336,23 @@ def shape(r, script, t):
         mx = r.choice([0, 100, r.randint(1, 10000)])
         put(t, "o_maxhp", mx)
         put(t, "o_hp", r.choice([0, mx * 35 // 100, mx * 35 // 100 + 1, r.randint(0, mx + 1)]))
+        if script == "spell_item_impending_doom":
+            put(t, "p_id", r.choice([44080, 133, 133, 133]))
+            put(t, "p_school", r.choice([5, 5, 0, 2]))
+            put(t, "amount", r.choice([-50, 0, r.randint(1, 3000), 1]))
+            put(t, "caster", r.choice([9, 5, 5, 3]))
+            put(t, "c_exists", r.choice([1, 1, 0]))
+            put(t, "absorb_resist", f"{r.choice([0, 0, r.randint(1, 4000)])}:{r.choice([0, 0, r.randint(-500, 500)])}")
+        if script == "spell_item_whispers_of_aln":
+            put(t, "o_alive", r.choice([1, 1, 1, 0]))
+            put(t, "p_school", r.choice([0, 0, 2]))
+            put(t, "amount", r.choice([-5, 0, r.randint(1, 100), r.randint(1, 100)]))
+            put(t, "a_misc", r.choice([0, -1, r.randint(1, 500), r.randint(500, 5000)]))
+            put(t, "flag", r.choice([4, 8, 0x10000, 0]))
+            put(t, "damage", r.choice([0, r.randint(1, 3000), r.randint(1, 3000), 3000000000]))
+            if r.random() < 0.4:
+                t[:] = [x for x in t if not x.startswith("p_")]
+            put(t, "state", r.choice([0, 0, r.randint(1, 400), (1 << 32) | r.randint(0, 400), 0xFFFFFF00]))
         want = {"spell_item_dreamwalker_regrowth": [(7, 1 << 6)], "spell_item_dreamwalker_rejuvenation": [(7, 1 << 4)],
                 "spell_loop_of_infused_renewal": [(7, 1 << 5), (6, 1 << 12), (11, 1 << 6), (10, 1 << 14), (10, 1 << 31)]}.get(script)
         if want and r.random() < 0.6:
@@ -429,7 +448,7 @@ def proc_spell(r, t):
 
 def steps(r, pid, script):
     """@brief World time steps: game seconds, ms, the owner's cast serial and spell (0 = not casting)."""
-    n = r.randint(2, 9) if script in ("spell_mage_resonance_cascade", "spell_hunter_experimental_ammunition", "spell_paladin_repent") else 1
+    n = r.randint(2, 9) if script in ("spell_mage_resonance_cascade", "spell_hunter_experimental_ammunition", "spell_paladin_repent", "spell_item_whispers_of_aln") else 1
     gt, ms, serial, out = r.randint(1000, 10**6), r.randint(0, 2**32 - 1), 0, []
     for _ in range(n):
         gt += r.choice([0, 0, 1, 2, 3, 4, r.randint(5, 20)])

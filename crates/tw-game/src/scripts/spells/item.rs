@@ -8,8 +8,14 @@ use super::{ProcWorld, cast, custom, float_to_int32};
 use crate::defines::effect::SPELL_EFFECT_HEAL;
 use crate::defines::internal::SPELL_INTERNAL_AOE;
 use crate::defines::powers::{POWER_ENERGY, POWER_MANA, POWER_RAGE};
+use crate::defines::proc_flag::{
+    PROC_FLAG_DEAL_MELEE_ABILITY, PROC_FLAG_DEAL_MELEE_SWING, PROC_FLAG_DEAL_RANGED_ABILITY,
+    PROC_FLAG_DEAL_RANGED_ATTACK, PROC_FLAG_TAKE_MELEE_ABILITY, PROC_FLAG_TAKE_MELEE_SWING,
+    PROC_FLAG_TAKE_RANGED_ABILITY, PROC_FLAG_TAKE_RANGED_ATTACK,
+};
+use crate::defines::school::{SPELL_SCHOOL_NORMAL, SPELL_SCHOOL_SHADOW};
 use crate::proc_event::{ProcQuery, TriggerCheck};
-use crate::proc_handler::{ProcAction, ProcContext, ProcHolder, ProcResult, ProcUnit};
+use crate::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
 use crate::spell::SpellEntry;
 
 const SPELLFAMILY_PRIEST: u32 = 6;
@@ -22,6 +28,16 @@ const CF_DRUID_REGROWTH: u64 = 1 << 6;
 const CF_PRIEST_GREATER_HEAL: u64 = 1 << 12;
 const CF_SHAMAN_HEALING_WAVE: u64 = 1 << 6;
 const CF_PALADIN_HOLY_LIGHT: u64 = (1 << 14) | (1 << 31);
+const IMPENDING_DOOM: u32 = 44080;
+const CACOPHONY_OF_KNOWLEDGE: u32 = 58232;
+const MELEE_BASED_TRIGGER_MASK: u32 = PROC_FLAG_DEAL_MELEE_SWING
+    | PROC_FLAG_TAKE_MELEE_SWING
+    | PROC_FLAG_DEAL_MELEE_ABILITY
+    | PROC_FLAG_TAKE_MELEE_ABILITY
+    | PROC_FLAG_DEAL_RANGED_ATTACK
+    | PROC_FLAG_TAKE_RANGED_ATTACK
+    | PROC_FLAG_DEAL_RANGED_ABILITY
+    | PROC_FLAG_TAKE_RANGED_ABILITY;
 
 /** @brief `IsFitToFamily<family, flags...>`. */
 fn fits(p: &SpellEntry, family: u32, flags: u64) -> bool {
@@ -147,6 +163,60 @@ pub(super) fn class_buff_proc(
     ProcResult::Ok
 }
 
+/** @brief `spell_item_impending_doom::OnProc`: a shadow hit on the owner detonates the doom for 120 % of its
+ * amount, dealt by the doom's caster. */
+pub(super) fn impending_doom(
+    ctx: &ProcContext,
+    h: &ProcHolder,
+    aura: &ProcAura,
+    out: &mut Vec<ProcAction>,
+) -> ProcResult {
+    let Some(p) = ctx.proc_spell else {
+        return ProcResult::Failed;
+    };
+    if ctx.amount == 0
+        || p.id == IMPENDING_DOOM
+        || (1 << p.school) & (1 << SPELL_SCHOOL_SHADOW) == 0
+    {
+        return ProcResult::Failed;
+    }
+    let caster = ProcUnit::Unit(h.caster);
+    if !ctx.world.unit_exists(caster) {
+        return ProcResult::Failed;
+    }
+    let damage = aura.amount.max(0).wrapping_mul(120).wrapping_div(100) as u32;
+    if damage == 0 {
+        return ProcResult::Failed;
+    }
+    let (absorb, resist) = ctx.world.owner_absorb_resist(caster, h.spell, damage);
+    let bonus = if resist < 0 { resist.unsigned_abs() } else { 0 };
+    let malus = if resist > 0 {
+        absorb.wrapping_add(resist as u32)
+    } else {
+        absorb
+    };
+    let dealt = if damage.wrapping_add(bonus) <= malus {
+        0
+    } else {
+        damage.wrapping_add(bonus).wrapping_sub(malus)
+    };
+    out.push(ProcAction::RemoveByCasterSpell {
+        spell: h.spell.id,
+        caster: h.caster,
+    });
+    out.push(ProcAction::SpellDamage {
+        caster,
+        target: ProcUnit::Owner,
+        spell: h.spell.id,
+        school_mask: 1 << h.spell.school,
+        damage,
+        absorb,
+        resist,
+        dealt,
+    });
+    ProcResult::Ok
+}
+
 /** @brief `spell_item_mana_surge::OnProc`: 35 % of the mana cost back. */
 pub(super) fn mana_surge(
     ctx: &ProcContext,
@@ -262,6 +332,56 @@ pub(super) fn wild_regeneration(ctx: &ProcContext) -> Option<ProcResult> {
         return Some(ProcResult::Failed);
     }
     None
+}
+
+/** @brief `spell_item_whispers_of_aln::OnProc`: stores a share of physical damage up to a cap; at the cap it is
+ * released once as Cacophony of Knowledge and the aura goes. State: accumulated damage (low 32 bits, signed)
+ * and the released flag (bit 32). */
+pub(super) fn whispers_of_aln(
+    ctx: &ProcContext,
+    h: &ProcHolder,
+    eff: usize,
+    aura: &ProcAura,
+    out: &mut Vec<ProcAction>,
+) -> ProcResult {
+    if !ctx.owner_alive || ctx.amount == 0 {
+        return ProcResult::Failed;
+    }
+    let physical = match ctx.proc_spell {
+        Some(p) => (1 << p.school) & (1 << SPELL_SCHOOL_NORMAL) != 0,
+        None => ctx.proc_flag & MELEE_BASED_TRIGGER_MASK != 0,
+    };
+    if !physical {
+        return ProcResult::Failed;
+    }
+    let percent = aura.amount;
+    let max = h.spell.effect_misc_value[eff];
+    if percent <= 0 || max <= 0 {
+        return ProcResult::Failed;
+    }
+    let mut accumulated = h.script_state as u32 as i32;
+    let mut released = h.script_state >> 32 & 1 != 0;
+    accumulated =
+        max.min(accumulated.wrapping_add((ctx.amount.wrapping_mul(percent as u32) / 100) as i32));
+    if accumulated >= max {
+        // Release: the aura's target is its owner, alive here.
+        if !released && accumulated > 0 {
+            released = true;
+            out.push(custom(
+                ProcUnit::Owner,
+                ProcUnit::Owner,
+                CACOPHONY_OF_KNOWLEDGE,
+                accumulated,
+                h,
+            ));
+            accumulated = 0;
+        }
+        out.push(ProcAction::RemoveSpell { spell: h.spell.id });
+    }
+    out.push(ProcAction::HolderState {
+        state: u64::from(accumulated as u32) | u64::from(released) << 32,
+    });
+    ProcResult::Ok
 }
 
 /** @brief The heal family a Loop of Infused Renewal spell belongs to, with its proc. */

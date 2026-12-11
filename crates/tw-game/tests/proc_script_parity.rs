@@ -277,6 +277,9 @@ impl ProcWorld for Case {
     fn owner_health(&self) -> u32 {
         self.u("o_hp")
     }
+    fn owner_absorb_resist(&self, _: ProcUnit, _: &SpellEntry, _: u32) -> (u32, i32) {
+        self.s("absorb_resist").split_once(':').map_or((0, 0), |(a, r)| (a.parse().expect("absorb"), r.parse().expect("resist")))
+    }
     fn victim_power_type(&self) -> u32 {
         if self.s("victim") == "none" { 0 } else { self.u("v_ptype") }
     }
@@ -338,6 +341,9 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
             format!("custom:{}:{}:{spell}:{}:{by_spell}", name(*caster), name(*target), bp[0])
         }
         ProcAction::RemoveSpell { spell } => format!("remove:{spell}"),
+        ProcAction::SpellDamage { caster, target, spell, school_mask, damage, absorb, resist, dealt } => {
+            format!("spelldmg:{}:{}:{spell}:{school_mask}:{damage}:{absorb}:{resist}:{dealt}", name(*caster), name(*target))
+        }
         ProcAction::RemoveByCasterSpell { spell, caster } => format!("removecaster:{spell}:{caster}"),
         ProcAction::ModifyPower { power, delta } => format!("power:{power}:{delta}"),
         ProcAction::StackAura { target, spell, stack, amount, .. } => {
@@ -374,7 +380,7 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
 /** @brief The case's Rust answer in script_kat's format. */
 fn answer(c: &Case) -> String {
     let mut parts = Vec::new();
-    let mut state = c.u("state");
+    let mut state: u64 = c.s("state").parse().unwrap_or(0);
     let mut rng = MtRand::from_seed(c.u("seed").max(1));
     let mut serials: Vec<u64> = Vec::new();
     for step in c.s("steps").split(',').filter(|x| !x.is_empty()) {
@@ -390,7 +396,7 @@ fn answer(c: &Case) -> String {
 }
 
 /** @brief One step of the case. */
-fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
+fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     let script = c.s("script");
     let eff = c.u("eff") as usize;
     let mut aura_spell = SpellEntry {
@@ -406,6 +412,7 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
     aura_spell.effect_base_dice[0] = c.u("a_dice0");
     aura_spell.effect_base_points[2] = c.s("a_bp2").parse().unwrap_or(0);
     aura_spell.school = c.u("a_school");
+    aura_spell.effect_misc_value = [c.s("a_misc").parse().unwrap_or(0); 3];
     let proc_spell = c.keys.contains_key("p_id").then(|| {
         let mut emech = [0; 3];
         for (i, m) in c.s("p_emech").split(':').filter(|x| !x.is_empty()).enumerate() {
@@ -545,7 +552,7 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
     if script == "spell_hunter_experimental_ammunition" && st == 0 {
         st = 58109;
     }
-    if ["spell_priest_book_of_prayer", "spell_hunter_experimental_ammunition", "spell_paladin_repent"].contains(&script) {
+    if ["spell_priest_book_of_prayer", "spell_hunter_experimental_ammunition", "spell_paladin_repent", "spell_item_whispers_of_aln"].contains(&script) {
         head += &format!(" st={st}");
     }
     if c.radius.get() != 0.0 {

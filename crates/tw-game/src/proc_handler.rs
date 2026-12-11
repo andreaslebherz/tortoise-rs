@@ -48,6 +48,9 @@ pub enum ProcAction {
     TriggerDamage { spell: u32, eff: usize },
     /** @brief `RemoveAurasByCasterSpell(spell, caster)` on the owner. */
     RemoveByCasterSpell { spell: u32, caster: u64 },
+    /** @brief `caster` hits `target` with `spell` outside the spell pipeline: the damage log shows `damage` with
+     * `absorb` and `resist`, `dealt` is what actually comes off. */
+    SpellDamage { caster: ProcUnit, target: ProcUnit, spell: u32, school_mask: u32, damage: u32, absorb: u32, resist: i32, dealt: u32 },
     /** @brief `RemoveAurasDueToSpell(spell)` on the owner. */
     RemoveSpell { spell: u32 },
     /** @brief `Player::RewardRage(amount, false)`. */
@@ -79,7 +82,7 @@ pub enum ProcAction {
     /** @brief `DealHeal(owner, amount)`: a direct heal of the owner without a spell cast. */
     Heal { amount: u32, spell: u32 },
     /** @brief The aura script's new member state for this holder. */
-    HolderState { state: u32 },
+    HolderState { state: u64 },
     /** @brief `ModifyPower(power, delta)` on the owner. */
     ModifyPower { power: u32, delta: i32 },
     /** @brief A script resizing an aura already on `target` (Ignite): `SetStackAmount(stack)`, the effect's
@@ -106,7 +109,7 @@ pub struct ProcHolder<'a> {
     pub auras: [Option<ProcAura>; MAX_EFFECT_INDEX],
     pub event: Option<&'a ProcEvent>,
     /** @brief The aura script's member state (`Holder::script_state`). */
-    pub script_state: u32,
+    pub script_state: u64,
 }
 
 /** @brief What the handlers know about the event and both units. */

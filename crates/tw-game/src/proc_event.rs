@@ -192,11 +192,11 @@ pub fn is_triggered_scripted(
     events: &ProcEvents,
     o: &ProcOwner,
     q: &ProcQuery,
-    state: u32,
+    state: u64,
     maps: &SpellMaps,
     world: &dyn crate::scripts::spells::ProcWorld,
     rng: &mut tw_common::rng::MtRand,
-) -> (TriggerCheck, Option<u32>) {
+) -> (TriggerCheck, Option<u64>) {
     let s = q.aura_spell;
     let flurry_extra = s.spell_icon_id == 108 && s.spell_visual == 2759 && o.extra_attacks;
     let blind = q.proc_spell.is_some_and(|p| p.id == 2094) && !matches!(s.id, 52535..=52537);

@@ -78,7 +78,7 @@ S=$CORE/src/scripts/spells
       spell_warlock_felstone spell_warlock_pyroclasm spell_warlock_shadow_vulnerability spell_warlock_unleashed_potential
   sed -n '/^enum ItemSpells/,/^};/p' "$S/spell_item.cpp"
   python3 -I "$HERE/extract_functions.py" "$S/spell_item.cpp" 'uint32 GetClassBuffForTarget('
-  python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_bonus_healing spell_item_corrupted_healing \
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_bonus_healing spell_item_corrupted_healing spell_item_impending_doom spell_item_whispers_of_aln \
       spell_item_dreamwalker_healing_touch spell_item_dreamwalker_regrowth spell_item_dreamwalker_rejuvenation \
       spell_item_greater_heal_t3 spell_item_healing_touch_refund spell_item_holy_power spell_item_lesser_healing_wave_relic \
       spell_item_mana_surge spell_item_oracle_healing_bonus spell_item_persistent_shield \

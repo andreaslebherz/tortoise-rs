@@ -237,7 +237,7 @@ pub(super) fn repent(
     out: &mut Vec<ProcAction>,
 ) -> ProcResult {
     let now = ctx.world.ms_time();
-    if h.script_state != 0 && ms_diff(h.script_state, now) < 500 {
+    if h.script_state != 0 && ms_diff(h.script_state as u32, now) < 500 {
         return ProcResult::Failed;
     }
     let caster = ProcUnit::Unit(h.caster);
@@ -255,7 +255,7 @@ pub(super) fn repent(
         by_spell: h.spell.id,
         original: caster,
     });
-    out.push(ProcAction::HolderState { state: now });
+    out.push(ProcAction::HolderState { state: now.into() });
     ProcResult::Ok
 }
 

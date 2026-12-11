@@ -68,7 +68,17 @@ enum Stats { STAT_STRENGTH = 0, STAT_AGILITY = 1 };
 enum Powers { POWER_MANA = 0, POWER_RAGE = 1, POWER_FOCUS = 2, POWER_ENERGY = 3 };
 enum CurrentSpellTypes { CURRENT_MELEE_SPELL = 0, CURRENT_GENERIC_SPELL = 1 };
 enum Mechanics { MECHANIC_ROOT = 7, MECHANIC_FREEZE = 13 };
-enum SpellSchoolMask { SPELL_SCHOOL_MASK_NONE = 0, SPELL_SCHOOL_MASK_ARCANE = 64 };
+enum SpellSchoolMask { SPELL_SCHOOL_MASK_NONE = 0, SPELL_SCHOOL_MASK_NORMAL = 1, SPELL_SCHOOL_MASK_SHADOW = 32, SPELL_SCHOOL_MASK_ARCANE = 64 };
+enum DamageEffectType { SPELL_DIRECT_DAMAGE = 2 };
+enum MeleeHitOutcome { MELEE_HIT_NORMAL = 5 };
+#define MELEE_BASED_TRIGGER_MASK 0x3FC
+extern uint32 katAbsorb;
+extern int32 katResist;
+extern std::string katDamageLog;
+struct CleanDamage
+{
+    CleanDamage(uint32, WeaponAttackType, MeleeHitOutcome, uint32, int32) {}
+};
 enum ShapeshiftForm { FORM_NONE = 0, FORM_CAT = 1 };
 enum SpellSchools { SPELL_SCHOOL_NORMAL = 0 };
 enum SpellEffects { SPELL_EFFECT_SCHOOL_DAMAGE = 2, SPELL_EFFECT_HEAL = 10, SPELL_EFFECT_ADD_COMBO_POINTS = 80 };
@@ -153,6 +163,7 @@ struct SpellEntry
     uint32 EffectTriggerSpell[3] = {};
     int32 EffectBasePoints[3] = {};
     int32 EffectDieSides[3] = {};
+    int32 EffectMiscValue[3] = {};
     bool IsDirectDamageSpell() const { return Internal & SPELL_INTERNAL_DIRECT_DAMAGE; }
     bool IsAreaOfEffectSpell() const { return Internal & SPELL_INTERNAL_AOE; }
     SpellSchoolMask GetSpellSchoolMask() const { return SpellSchoolMask(1u << School); }
@@ -405,6 +416,20 @@ public:
         return nullptr;
     }
     void RemoveAurasDueToSpell(uint32 id) { katOut += " remove:" + std::to_string(id); }
+    void CalculateDamageAbsorbAndResist(Unit*, SpellSchoolMask, DamageEffectType, uint32, uint32* absorb, int32* resist, SpellEntry const*)
+    {
+        *absorb = katAbsorb;
+        *resist = katResist;
+    }
+    void DealDamageMods(Unit*, uint32&, uint32*) {}
+    void SendSpellNonMeleeDamageLog(Unit* target, uint32 id, uint32 damage, SpellSchoolMask school, uint32 absorb, int32 resist, bool, uint32, bool)
+    {
+        katDamageLog = std::string(1, name) + ":" + std::string(1, target->name) + ":" + std::to_string(id) + ":" + std::to_string(school) + ":" + std::to_string(damage) + ":" + std::to_string(absorb) + ":" + std::to_string(resist);
+    }
+    void DealDamage(Unit*, uint32 damage, CleanDamage const*, DamageEffectType, SpellSchoolMask, SpellEntry const*, bool, void*, bool)
+    {
+        katOut += " spelldmg:" + katDamageLog + ":" + std::to_string(damage);
+    }
     void RemoveAurasDueToSpellByCancel(uint32 id) { katOut += " remove:" + std::to_string(id); }
     bool IsWithinDistInMap(Unit const*, float) const { return katNear; }
     SpellAuraHolder* GetSpellAuraHolder(uint32 id) const

@@ -374,6 +374,11 @@ impl ProcWorld for WorldView<'_> {
         self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_HEALTH))
     }
 
+    fn owner_absorb_resist(&self, _: ProcUnit, _: &tw_game::spell::SpellEntry, _: u32) -> (u32, i32) {
+        // Absorb auras and resist rolls for damage outside a spell hit come with S9.
+        (0, 0)
+    }
+
     fn victim_power_type(&self) -> u32 {
         self.other.and_then(|o| self.w.side_fields(o)).map_or(0, |f| f.get(UNIT_FIELD_BYTES_0) >> 24)
     }
@@ -629,7 +634,7 @@ impl World {
         hit: &ProcHit,
         rng: &mut tw_common::rng::MtRand,
         out: &mut Vec<Triggered>,
-        states: &mut Vec<(u64, u32)>,
+        states: &mut Vec<(u64, u64)>,
     ) -> Vec<(u32, u32)> {
         let mut failed = Vec::new();
         let Some(ua) = self.side_auras(owner) else { return failed };
@@ -889,6 +894,9 @@ impl World {
                 } else {
                     self.report_proc(spell, "triggered damage needs a creature caster or a player target (S9)");
                 }
+            }
+            ProcAction::SpellDamage { spell, .. } => {
+                self.report_proc(spell, "script damage from an aura caster needs creature spell damage (S9)");
             }
             ProcAction::RemoveSpell { spell } => {
                 self.with_auras(owner, |ua, ad| ua.remove_spell(ad, spell));

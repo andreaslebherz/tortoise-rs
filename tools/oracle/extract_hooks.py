@@ -7,6 +7,8 @@ import re
 import sys
 
 HOOKS = ("OnProc(", "OnCheckProc(")
+# Non-static members the hooks call (Whispers of Aln releases its damage from OnProc).
+HELPERS = ("void Release(",)
 
 
 def skip(text, i):
@@ -69,7 +71,7 @@ def main():
                 continue
             is_method = "(" in s.split("{")[0] and s.endswith("}")
             # Static member functions are the hooks' own pure helpers (GetRepentAura).
-            if not is_method or s.startswith("static ") or any(h in s.split("{")[0] for h in HOOKS):
+            if not is_method or s.startswith("static ") or any(h in s.split("{")[0] for h in HOOKS + HELPERS):
                 print("    " + s)
         print("};\n")
 

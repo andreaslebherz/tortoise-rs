@@ -26,6 +26,9 @@ uint64 katOwnerGuid = 0;
 int32 katDuration = 0;
 int32 katSpellPower = 0;
 int32 katChargesMod = 0;
+uint32 katAbsorb = 0;
+int32 katResist = 0;
+std::string katDamageLog;
 bool katAttackable = false;
 uint32 katBaseCost = 0;
 bool katNear = false;
@@ -94,6 +97,8 @@ int main()
         {"spell_warlock_pyroclasm", [] { return new spell_warlock_pyroclasm(); }},
         {"spell_warlock_shadow_vulnerability", [] { return new spell_warlock_shadow_vulnerability(); }},
         {"spell_warlock_unleashed_potential", [] { return new spell_warlock_unleashed_potential(); }},
+        {"spell_item_impending_doom", [] { return new spell_item_impending_doom(); }},
+        {"spell_item_whispers_of_aln", [] { return new spell_item_whispers_of_aln(); }},
         {"spell_item_bonus_healing", [] { return new spell_item_bonus_healing(); }},
         {"spell_item_corrupted_healing", [] { return new spell_item_corrupted_healing(); }},
         {"spell_item_dreamwalker_healing_touch", [] { return new spell_item_dreamwalker_healing_touch(); }},
@@ -139,6 +144,8 @@ int main()
         katDuration = 0;
         katSpellPower = 0;
         katChargesMod = 0;
+        katAbsorb = 0;
+        katResist = 0;
         katAttackable = false;
         katBaseCost = 0;
         katNear = false;
@@ -177,7 +184,8 @@ int main()
         Aura aura;
         aura.holder = &holder;
         SpellEntry proc;
-        uint32 flag = 0, ex = 0, damage = 0, state = 0, seed = 1;
+        uint32 flag = 0, ex = 0, damage = 0, seed = 1;
+        uint64 state = 0;
         WeaponAttackType att = BASE_ATTACK;
         std::string steps = "0:0:0:0";
         SpellAuraHolder igniteHolder;
@@ -226,6 +234,13 @@ int main()
             else if (k == "v_ptype") victim.powerType = u();
             else if (k == "v_class") victim.cls = uint8(u());
             else if (k == "o_xmute") owner.extraMute = v == "1";
+            else if (k == "absorb_resist")
+            {
+                auto c = v.find(':');
+                katAbsorb = std::stoul(v.substr(0, c));
+                katResist = std::stoi(v.substr(c + 1));
+            }
+            else if (k == "a_misc") holder.proto.EffectMiscValue[0] = holder.proto.EffectMiscValue[1] = holder.proto.EffectMiscValue[2] = i();
             else if (k == "p_e1") proc.Effect[1] = u();
             else if (k == "pet" || k == "charm")
             {
@@ -363,7 +378,7 @@ int main()
             else if (k == "flag") flag = u();
             else if (k == "ex") ex = u();
             else if (k == "damage") damage = u();
-            else if (k == "state") state = u();
+            else if (k == "state") state = std::stoull(v);
             else if (k == "first") sSpellMgr.first[proc.Id] = u();
             else if (k == "o_maxhp") owner.maxHealth = u();
             else if (k == "o_agi") owner.agility = std::stof(v);
@@ -402,6 +417,11 @@ int main()
                 e->m_nextState = state;
         if (auto* r = dynamic_cast<spell_paladin_repent*>(s))
             r->m_lastProcTime = state;
+        if (auto* w = dynamic_cast<spell_item_whispers_of_aln*>(s))
+        {
+            w->m_accumulatedDamage = int32(uint32(state));
+            w->m_released = (state >> 32) & 1;
+        }
         katAuraTarget = &owner;
         MTRand rand(seed);
         katRand = &rand;
@@ -455,6 +475,8 @@ int main()
                 res += " st=" + std::to_string(e->m_nextState);
             if (auto* r = dynamic_cast<spell_paladin_repent*>(s))
                 res += " st=" + std::to_string(r->m_lastProcTime);
+            if (auto* w = dynamic_cast<spell_item_whispers_of_aln*>(s))
+                res += " st=" + std::to_string(uint64(uint32(w->m_accumulatedDamage)) | uint64(w->m_released) << 32);
             if (katRadius != 0.0f)
             {
                 std::ostringstream r;

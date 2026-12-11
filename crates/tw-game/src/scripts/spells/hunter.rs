@@ -97,7 +97,7 @@ pub(super) fn experimental_ammunition(
     let mut next = if h.script_state == 0 {
         EXPLOSIVE_AMMUNITION
     } else {
-        h.script_state
+        h.script_state as u32
     };
     if w.has_aura(ProcUnit::Owner, EXPLOSIVE_AMMUNITION) {
         next = POISONOUS_AMMUNITION;
@@ -133,7 +133,7 @@ pub(super) fn experimental_ammunition(
         POISONOUS_AMMUNITION => ENCHANTED_AMMUNITION,
         _ => EXPLOSIVE_AMMUNITION,
     };
-    out.push(ProcAction::HolderState { state });
+    out.push(ProcAction::HolderState { state: state.into() });
     ProcResult::Ok
 }
 

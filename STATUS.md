@@ -100,7 +100,7 @@ per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spe
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT S8d item part 2 (Impending Doom damage, Whispers of Aln state)/special, creature casts (S9) and EventAI (step 6),
+NEXT S8d item part 2 mutation pass + more coverage (Impending Doom 7 hits, Whispers release 4), then special; item part 2 (Impending Doom `SpellDamage` intent, reported until S9; Whispers of Aln state in u64 `script_state`, OnAfterApply release on expiry not ported) parity 10000/10000, creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

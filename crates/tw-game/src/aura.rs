@@ -66,7 +66,7 @@ pub struct Holder {
     /** @brief Unique id, so a holder removed during a cascade can be told apart from a re-added one. */
     pub serial: u64,
     /** @brief State an aura script keeps between procs (Book of Prayer: the last heal's first rank). */
-    pub script_state: u32,
+    pub script_state: u64,
 }
 
 impl Holder {

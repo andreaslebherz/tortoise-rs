@@ -115,6 +115,8 @@ pub trait ProcWorld {
     fn owner_weapon_enchant(&self, offhand: bool) -> u32;
     /** @brief Whether the owner (a player) has a shield in the off hand. */
     fn owner_offhand_shield(&self) -> bool;
+    /** @brief `owner->CalculateDamageAbsorbAndResist(caster, ...)` for direct spell damage: (absorb, resist). */
+    fn owner_absorb_resist(&self, caster: ProcUnit, spell: &SpellEntry, damage: u32) -> (u32, i32);
     /** @brief `GetPowerType()` of the victim; mana without one. */
     fn victim_power_type(&self) -> u32;
     /** @brief `GetClass()` of the victim, 0 without one. */
@@ -313,6 +315,9 @@ impl ProcWorld for NoWorld {
     fn victim_power_type(&self) -> u32 {
         0
     }
+    fn owner_absorb_resist(&self, _: ProcUnit, _: &SpellEntry, _: u32) -> (u32, i32) {
+        (0, 0)
+    }
     fn victim_class(&self) -> u32 {
         0
     }
@@ -352,6 +357,8 @@ pub fn on_proc(
         "spell_item_lesser_healing_wave_relic" => item::self_cast(h, 28850, out),
         "spell_item_holy_power" => item::class_buff_proc(ctx, h, [28795, 28793, 28791, 28790], out),
         "spell_item_totemic_power" => item::class_buff_proc(ctx, h, [28824, 28825, 28826, 28827], out),
+        "spell_item_impending_doom" => item::impending_doom(ctx, h, aura, out),
+        "spell_item_whispers_of_aln" => item::whispers_of_aln(ctx, h, eff, aura, out),
         "spell_item_mana_surge" => item::mana_surge(ctx, h, out),
         "spell_item_oracle_healing_bonus" => item::oracle_healing_bonus(ctx, h, out),
         "spell_item_persistent_shield" => item::persistent_shield(ctx, h, out),
@@ -420,11 +427,11 @@ pub fn on_proc(
 pub fn on_check_proc(
     aura_spell: &SpellEntry,
     q: &ProcQuery,
-    state: u32,
+    state: u64,
     maps: &SpellMaps,
     world: &dyn ProcWorld,
     rng: &mut MtRand,
-) -> Option<(TriggerCheck, Option<u32>)> {
+) -> Option<(TriggerCheck, Option<u64>)> {
     match aura_spell.script_name.as_str() {
         "spell_rogue_setup" => Some((rogue::setup_check(aura_spell, q, world, rng), None)),
         "spell_druid_aessinas_bloom" => druid::aessinas_bloom_check(aura_spell, q, world).map(|c| (c, None)),
@@ -454,7 +461,10 @@ pub fn on_check_proc(
         "spell_hunter_swift_aspects" => hunter::swift_aspects_check(q, world).map(|c| (c, None)),
         "spell_mage_flash_freeze" => mage::flash_freeze_check(q, world).map(|c| (c, None)),
         "spell_priest_inspiration" => Some((priest::inspiration_check(q), None)),
-        "spell_priest_book_of_prayer" => Some(priest::book_of_prayer_check(q, state, maps)),
+        "spell_priest_book_of_prayer" => {
+            let (c, s) = priest::book_of_prayer_check(q, state as u32, maps);
+            Some((c, s.map(u64::from)))
+        }
         _ => None,
     }
 }
