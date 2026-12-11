@@ -1,0 +1,40 @@
+# M5, part 3: procs and the scripts behind them
+
+Procs are the "when X happens, maybe do Y" layer: Flurry after a crit, Shield Specialization after a block,
+Retaliation when struck. In the C++ server, each hit asks both units' auras whether they fire
+(`IsTriggeredAtSpellProcEvent`), then runs a handler per aura type (`AuraProcHandler`, 227 entries). A few
+spells need more than a table can say, so a spell script (`AuraScript::OnProc` / `OnCheckProc`, bound by
+`spell_template.script_name`) answers first.
+
+| Slice | Check | Result |
+|---|---|---|
+| S8a proc events (`spell_proc_event`, chances, masks) | L1 vs the C++ check, 4000 cases | 4000 / 4000 |
+| S8b proc handlers (`HandleTriggers` + the handler table) | L1 vs the C++ handlers copied verbatim, 4000 cases | 4000 / 4000 |
+| S8c procs in the world (swings, spell hits, misses) | live, Ragebot vs a mob on port 8192 | Defensive State and Shield Specialization fire |
+| S8d spell scripts, warrior + priest (11 hooks) | L1 vs the C++ hooks copied verbatim, 3000 cases | 3000 / 3000, mutation-checked |
+
+Findings worth telling:
+
+- **Handlers return intents, the world applies them.** A ported handler never touches the world; it returns
+  `Cast`, `CastCustom`, `RemoveFromStack`, `RewardRage`... That made the handlers testable without a world and
+  kept the borrow checker quiet: the world lends its auras, takes back a list, then acts.
+- **"That feels like AI slop."** The user's reaction to the first cut of the script layer, and partly fair. The
+  code was a real port, but it was one big file keyed by strings, not laid out like the C++, and only checked by
+  unit tests whose expected values I had worked out myself. The fix: one Rust module per `spell_<class>.cpp`,
+  one function per C++ struct, named after it; and the same proof the rest of the pipeline has.
+- **Copying class members out of C++.** The scripts are structs with many hooks (apply, threat, cast) that
+  drag in half the server. A 70-line Python tool keeps only `OnProc`, `OnCheckProc` and data members and
+  drops the rest, so the original bodies compile against 200 lines of stub units. Book of Prayer remembers the
+  last heal in a private member; the harness gets at it with `#define private public`. Ugly, and fine for a
+  test harness.
+- **Does the test bite?** It passed 3000 / 3000 at the first run, which is suspicious. Moving Execute's
+  "20 % health" check from `<=` to `<` made 2 cases fail, so the generator does hit the edges.
+- **Small things the comparison is good at:** unsigned vs signed arithmetic (`damage * 100 / armor` is
+  `uint32` in C++), the search radius (5 yards, 8 for Whirlwind), whether a cast carries its source aura
+  (Elune's Grace does not).
+- **What the stubs cannot prove.** The world side (who counts as a nearby enemy, facing, crowd control) is
+  answered by the stubs, not checked. Reading `UNIT_STAT_CAN_NOT_REACT` while writing the stub showed that the
+  world forgot feign death.
+
+Also this week: a Windows update rebooted the machine mid-session and killed the shell. Nothing was lost (the
+work is committed per slice), but the dev servers needed a manual restart.
