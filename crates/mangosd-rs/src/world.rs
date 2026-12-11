@@ -42,6 +42,8 @@ mod auras;
 mod spell;
 #[path = "world_items.rs"]
 mod items;
+#[path = "world_proc.rs"]
+mod proc;
 pub use loot::CorpseDecay;
 
 /** @brief Length of one world tick. */
@@ -160,6 +162,10 @@ pub struct World {
     pending_values: BTreeSet<usize>,
     /** @brief Spells on their way to their targets. */
     pending_hits: Vec<spell::PendingHit>,
+    /** @brief Proc cooldowns of creatures: (creature index, spell) -> end in unix seconds. */
+    creature_proc_cooldowns: std::collections::HashMap<(usize, u32), i64>,
+    /** @brief Proc spells reported once as not runnable yet. */
+    proc_reported: BTreeSet<u32>,
     /** @brief Creature stats before other units' auras changed them, by spawn index. */
     creature_base: std::collections::HashMap<usize, spell::CreatureBase>,
     /** @brief Last item low GUID handed out (`GenerateItemLowGuid`). */
@@ -238,6 +244,8 @@ impl World {
             combat_rates: setup.combat_rates,
             pending_values: BTreeSet::new(),
             pending_hits: Vec::new(),
+            creature_proc_cooldowns: std::collections::HashMap::new(),
+            proc_reported: BTreeSet::new(),
             next_item_guid,
             creature_base: std::collections::HashMap::new(),
             corpse_counter: 0,

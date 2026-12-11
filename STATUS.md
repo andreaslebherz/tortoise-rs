@@ -50,8 +50,19 @@ handler table by aura type, charge drop; handlers return `ProcAction` intents: c
 remove aura, unstack, rage, cooldown, add-to-current-spell, despawn) = 4000/4000 vs verbatim C++ (`trigger_kat.sh`,
 `tests/trigger_parity.rs`); found: id special cases only for SPELLFAMILY_GENERIC auras, null victim falls back to
 positivity targeting, Holy Nova test is flags only. Not ported: aura scripts `OnProc` (80 class procs in
-scripts/spells/*.cpp = S8d), Viscidus Freeze (boss), SPELLMOD_PROC_COOLDOWN (caller applies). NEXT S8c wire `ProcDamageAndSpellFor` (Unit.cpp:9442)
-into melee swings and spell hits on both sides (the skill/aura-state part already exists in world_combat), creature casts (S9) and EventAI (step 6),
+scripts/spells/*.cpp = S8d), Viscidus Freeze (boss), SPELLMOD_PROC_COOLDOWN (caller applies). S8c DONE 2026-12-11:
+`mangosd-rs/src/world_proc.rs` = `ProcDamageAndSpell` (attacker then victim holders in spell id order, sitting victim
+loses crit on white hits, PROC_COOLDOWN_ON_FAILURE, spell-mod charge holders skipped, `HandleTriggers` with charge
+drop and removal of spent holders, sync of fields/stats); wired into player and creature white swings (before the
+damage) and player spell hits on creatures (miss, aura-only with amount 1 for DoT/HoT/absorb, damage with
+TAKEN_ANY_DAMAGE); `proc_event::{spell_can_trigger, spell_proc_masks, spell_proc_ex}` = PrepareDataForTriggerSystem /
+CreateProcExtendMask (not L1-checked yet). Actions: player self casts (aura, heal, energize), player casts on
+creatures (own hit roll + SPELL_GO), triggered damage (PendingHit.trigger_eff, no procs), aura removal/unstack, rage,
+cooldowns (creatures in World.creature_proc_cooldowns), despawn; creature casts and player-to-player casts are
+logged once (S9). Live (8192, `TWRS_TRACE_PROCS=1`): Ragebot hit -> Defensive State 5301 casts 5302; block ->
+Shield Specialization 12727 casts 23602. Open: procs on heals and buffs on players, periodic ticks, kill procs, the
+weapon skill/aura state part runs before the aura part for creature attackers (C++: after the attacker's auras),
+outdoors always true, no extra attacks. NEXT S8d aura scripts `OnProc` (class procs, scripts/spells/*.cpp), creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

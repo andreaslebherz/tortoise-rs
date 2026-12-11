@@ -376,8 +376,9 @@ fn fight(
     println!("fighting {:#x} (level {}, health {}) {:.1} yards away", target.0, target.2, target.4, d(target.1));
     let pos = [target.1[0] + 1.5, target.1[1], target.1[2], std::f32::consts::PI];
     world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(pos))?;
-    // PROBE_FIGHT_SELF=<spell>: cast it on oneself before the fight (shields, buffs).
-    if let Some(spell) = std::env::var("PROBE_FIGHT_SELF").ok().and_then(|v| v.parse::<u32>().ok()) {
+    // PROBE_FIGHT_SELF=<spell>[,<spell>...]: cast them on oneself before the fight (stances, shields, buffs).
+    let selves: Vec<u32> = std::env::var("PROBE_FIGHT_SELF").map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
+    for spell in selves {
         let mut body = spell.to_le_bytes().to_vec();
         body.extend_from_slice(&0u16.to_le_bytes());
         world.send(op::CMSG_CAST_SPELL, body)?;

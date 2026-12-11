@@ -421,7 +421,7 @@ impl SpellEntry {
     }
 
     /** @brief `SpellInternal::IsHealSpell`. */
-    fn is_heal_spell(&self) -> bool {
+    pub fn is_heal_spell(&self) -> bool {
         if self.spell_family_name == SPELLFAMILY_PALADIN
             && self.spell_family_flags & (cf(CF_PALADIN_FLASH_OF_LIGHT2) | cf(CF_PALADIN_HOLY_LIGHT2)) != 0
         {

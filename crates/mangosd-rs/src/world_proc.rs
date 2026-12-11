@@ -1,0 +1,517 @@
+/*!
+ * @brief Procs in the world (spell pipeline slice S8c): `WorldObject::ProcDamageAndSpell` after a hit. The
+ * attacker's auras (`ProcDamageAndSpellFor(false)`) and then the victim's (`ProcDamageAndSpellFor(true)`) are
+ * checked in spell id order (`is_triggered`), then every triggered holder runs its handlers (`handle_holder`)
+ * and its actions are applied here, charges dropped, and holders out of charges removed.
+ * Triggered casts work for a player on itself or on a creature; creature-owned procs only drop charges,
+ * remove auras and despawn until creatures cast (S9). Aura scripts (class procs) are S8d.
+ */
+
+use tw_game::aura::{AuraData, UnitAuras};
+use tw_game::defines::attr_ex2::SPELL_ATTR_EX2_PROC_COOLDOWN_ON_FAILURE;
+use tw_game::defines::aura::SPELL_AURA_MOD_MANA_REGEN_INTERRUPT;
+use tw_game::defines::proc_ex::PROC_EX_CRITICAL_HIT;
+use tw_game::defines::spellmod::{SPELLMOD_CHANCE_OF_SUCCESS, SPELLMOD_PROC_COOLDOWN};
+use tw_game::proc_event::{self, ProcOwner, ProcQuery, TriggerCheck};
+use tw_game::proc_handler::{self, ProcAction, ProcAura, ProcContext, ProcHolder, ProcUnit};
+use tw_proto::update_fields::unit::*;
+
+use super::combat::Fs;
+use super::spell::creature_aura_fields;
+use super::*;
+
+/** @brief A unit taking part in a proc. */
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ProcSide {
+    Player(u32),
+    Creature(usize),
+}
+
+/** @brief The event of `ProcDamageAndSpell`. */
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct ProcHit {
+    pub proc_attacker: u32,
+    pub proc_victim: u32,
+    pub proc_ex: u32,
+    pub amount: u32,
+    pub original: i32,
+    pub att: usize,
+    pub spell: Option<u32>,
+    /** @brief The spell was triggered by an aura or an item (`IsTriggeredByAura`, or triggered from an item). */
+    pub from_proc: bool,
+}
+
+impl ProcHit {
+    /** @brief The event of a white swing (`CalculateMeleeDamage` proc flags, absorb included). */
+    pub(super) fn swing(r: &tw_game::melee::SwingResult, att: usize) -> Self {
+        use tw_game::defines::proc_ex::PROC_EX_ABSORB;
+        use tw_game::defines::proc_flag::*;
+        let hand = if att == 1 { PROC_FLAG_OFF_HAND_WEAPON_SWING } else { PROC_FLAG_MAIN_HAND_WEAPON_SWING };
+        let original = (r.damage + r.absorb) as i32 + r.resist;
+        ProcHit {
+            proc_attacker: PROC_FLAG_DEAL_MELEE_SWING | hand,
+            proc_victim: PROC_FLAG_TAKE_MELEE_SWING | if original > 0 { PROC_FLAG_TAKEN_ANY_DAMAGE } else { 0 },
+            proc_ex: tw_game::swing::proc_ex(r) | if r.absorb != 0 { PROC_EX_ABSORB } else { 0 },
+            amount: r.damage,
+            original,
+            att,
+            spell: None,
+            from_proc: false,
+        }
+    }
+}
+
+/** @brief One holder that passed `is_triggered`. */
+struct Triggered {
+    owner: ProcSide,
+    other: Option<ProcSide>,
+    serial: u64,
+    flag: u32,
+}
+
+/** @brief `AURA_STATE_HEALTHLESS_20_PERCENT` as a field bit. */
+const AURASTATE_HEALTHLESS_20: u32 = 1 << 1;
+/** @brief `CF_MAGE_MAGE_ARMOR`. */
+const CF_MAGE_MAGE_ARMOR: u32 = 28;
+/** @brief `SPELLFAMILY_MAGE`. */
+const SPELLFAMILY_MAGE: u32 = 3;
+/** @brief `POWER_RAGE` in the power type byte. */
+const POWER_RAGE_TYPE: u32 = 1;
+
+/** @brief `TWRS_TRACE_PROCS=1`: log every proc that fires. */
+fn trace_procs() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("TWRS_TRACE_PROCS").is_some())
+}
+
+impl World {
+    /** @brief The unit's auras, if it has any. */
+    fn side_auras(&self, side: ProcSide) -> Option<&UnitAuras> {
+        match side {
+            ProcSide::Player(a) => self.sessions.get(&a)?.player.as_ref().map(|p| &p.auras),
+            ProcSide::Creature(i) => self.creatures.unit(i)?.auras.as_ref(),
+        }
+    }
+
+    /** @brief The unit's auras for a change. */
+    fn side_auras_mut(&mut self, side: ProcSide) -> Option<&mut UnitAuras> {
+        match side {
+            ProcSide::Player(a) => self.sessions.get_mut(&a)?.player.as_mut().map(|p| &mut p.auras),
+            ProcSide::Creature(i) => self.creatures.unit_mut(i)?.auras.as_mut(),
+        }
+    }
+
+    /** @brief The unit's fields. */
+    fn side_fields(&self, side: ProcSide) -> Option<&tw_kernel::fields::Fields> {
+        match side {
+            ProcSide::Player(a) => self.sessions.get(&a)?.player.as_ref().map(|p| &p.fields),
+            ProcSide::Creature(i) => self.creatures.unit(i).map(|c| &c.fields),
+        }
+    }
+
+    /** @brief Alive (`IsAlive`). */
+    fn side_alive(&self, side: ProcSide) -> bool {
+        match side {
+            ProcSide::Player(a) => self.sessions.get(&a).and_then(|s| s.player.as_ref()).is_some_and(|p| !p.combat.dead),
+            ProcSide::Creature(i) => self.creatures.unit(i).is_some_and(|c| c.died_at.is_none()),
+        }
+    }
+
+    /** @brief `HasSpellCooldown` for proc cooldowns. */
+    fn side_has_cooldown(&self, side: ProcSide, spell: u32) -> bool {
+        let now = unix_now();
+        match side {
+            ProcSide::Player(a) => {
+                self.sessions.get(&a).and_then(|s| s.player.as_ref()).is_some_and(|p| p.casting.cooldowns.get(&spell).is_some_and(|c| c.0 > now))
+            }
+            ProcSide::Creature(i) => self.creature_proc_cooldowns.get(&(i, spell)).is_some_and(|&t| t > now),
+        }
+    }
+
+    /** @brief `AddSpellCooldown(spell, 0, now + seconds)`. */
+    fn side_add_cooldown(&mut self, side: ProcSide, spell: u32, seconds: u32) {
+        let end = unix_now() + i64::from(seconds);
+        match side {
+            ProcSide::Player(a) => {
+                if let Some(p) = self.player_mut(a) {
+                    p.casting.cooldowns.insert(spell, (end, 0, 0));
+                }
+            }
+            ProcSide::Creature(i) => {
+                self.creature_proc_cooldowns.insert((i, spell), end);
+            }
+        }
+    }
+
+    /** @brief `WorldObject::ProcDamageAndSpell` of a unit attacker. */
+    pub(super) fn proc_damage_and_spell(&mut self, attacker: ProcSide, victim: Option<ProcSide>, hit: ProcHit) {
+        let mut list = Vec::new();
+        if hit.proc_attacker != 0 {
+            self.proc_for(attacker, victim, false, hit.proc_attacker, hit.proc_ex, &hit, &mut list);
+        }
+        if let Some(v) = victim
+            && self.side_alive(v)
+            && hit.proc_victim != 0
+        {
+            // A sitting victim of white hits procs no crit charges.
+            let standing = self.side_fields(v).is_some_and(|f| f.get(UNIT_FIELD_BYTES_1) & 0xFF == 0);
+            let ex = if hit.spell.is_none() && !standing { hit.proc_ex & !PROC_EX_CRITICAL_HIT } else { hit.proc_ex };
+            self.proc_for(v, Some(attacker), true, hit.proc_victim, ex, &hit, &mut list);
+        }
+        self.handle_triggers(&hit, list);
+    }
+
+    /** @brief `Unit::ProcDamageAndSpellFor` (aura part): the owner's holders the event triggers. */
+    #[allow(clippy::too_many_arguments)]
+    fn proc_for(&mut self, owner: ProcSide, other: Option<ProcSide>, is_victim: bool, flag: u32, ex: u32, hit: &ProcHit, out: &mut Vec<Triggered>) {
+        let mut rng = std::mem::replace(&mut self.rng, tw_common::rng::MtRand::from_seed(0));
+        let failed = self.proc_checks(owner, other, is_victim, flag, ex, hit, &mut rng, out);
+        self.rng = rng;
+        for (spell, seconds) in failed {
+            self.side_add_cooldown(owner, spell, seconds);
+        }
+    }
+
+    /** @brief The checks of `proc_for`; returns the cooldowns of failed rolls (`PROC_COOLDOWN_ON_FAILURE`). */
+    #[allow(clippy::too_many_arguments)]
+    fn proc_checks(
+        &self,
+        owner: ProcSide,
+        other: Option<ProcSide>,
+        is_victim: bool,
+        flag: u32,
+        ex: u32,
+        hit: &ProcHit,
+        rng: &mut tw_common::rng::MtRand,
+        out: &mut Vec<Triggered>,
+    ) -> Vec<(u32, u32)> {
+        let mut failed = Vec::new();
+        let Some(ua) = self.side_auras(owner) else { return failed };
+        let mut holders: Vec<&tw_game::aura::Holder> = ua.holders.iter().collect();
+        // The holder map is ordered by spell id.
+        holders.sort_by_key(|h| h.spell);
+        let game = &self.game;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let owner_info = self.proc_owner(owner, other, hit.att);
+        for h in holders {
+            if hit.spell == Some(h.spell) {
+                continue;
+            }
+            let Some(s) = game.spells.get(h.spell) else { continue };
+            if s.attributes_ex2 & SPELL_ATTR_EX2_PROC_COOLDOWN_ON_FAILURE != 0 && self.side_has_cooldown(owner, h.spell) {
+                continue;
+            }
+            // Spell mods with charges are used up by the spells they modify.
+            if h.auras.iter().flatten().any(|a| a.spell_mod.as_ref().is_some_and(|m| m.charges > 0)) {
+                continue;
+            }
+            let chance_mod = |v: &mut f32| ua.apply_spell_mod_f32(&ad, s, SPELLMOD_CHANCE_OF_SUCCESS, v);
+            let o = ProcOwner { chance_mod: ua.is_player.then_some(&chance_mod as &dyn Fn(&mut f32)), ..owner_info };
+            let q = ProcQuery {
+                aura_spell: s,
+                aura_on_caster: h.caster == ua.guid,
+                proc_spell: hit.spell.and_then(|id| game.spells.get(id)),
+                proc_flag: flag,
+                proc_extra: ex,
+                is_victim,
+                triggered_by_aura_or_item: hit.from_proc,
+            };
+            match proc_event::is_triggered(&game.procs, &o, &q, rng) {
+                TriggerCheck::Ok => out.push(Triggered { owner, other, serial: h.serial, flag }),
+                TriggerCheck::RollFailed => {
+                    let cooldown = game.procs.get(h.spell).map_or(0, |e| e.cooldown);
+                    if s.attributes_ex2 & SPELL_ATTR_EX2_PROC_COOLDOWN_ON_FAILURE != 0 && cooldown != 0 {
+                        failed.push((h.spell, cooldown));
+                    }
+                }
+                TriggerCheck::Failed => {}
+            }
+        }
+        failed
+    }
+
+    /** @brief What `IsTriggeredAtSpellProcEvent` asks of the owner (without the chance mod). */
+    fn proc_owner(&self, owner: ProcSide, other: Option<ProcSide>, att: usize) -> ProcOwner<'static> {
+        let fields = self.side_fields(owner);
+        let attack_time = fields.map_or(2000, |f| f32::from_bits(f.get(UNIT_FIELD_BASEATTACKTIME + att.min(1) as u16)) as u32);
+        let mut o = ProcOwner {
+            is_player: false,
+            extra_attacks: false,
+            attack_time,
+            weapon: None,
+            can_use_weapon: false,
+            shield: None,
+            outdoors: true,
+            honor_or_xp_target: false,
+            chance_mod: None,
+        };
+        if let ProcSide::Player(a) = owner
+            && let Some(p) = self.sessions.get(&a).and_then(|s| s.player.as_ref())
+        {
+            let item = |i: Option<tw_game::stats::EquippedItem>| i.map(|w| (w.class as i32, w.subclass, w.broken));
+            o.is_player = true;
+            o.weapon = item(p.stats.weapons[att.min(2)]);
+            o.can_use_weapon = p.stats.can_use_weapon(&Fs(&p.fields), att.min(2));
+            o.shield = item(p.stats.offhand_item);
+            let level = p.fields.get(UNIT_FIELD_LEVEL);
+            o.honor_or_xp_target = match other {
+                Some(ProcSide::Creature(i)) => self.creatures.unit(i).is_some_and(|c| c.fields.get(UNIT_FIELD_LEVEL) > tw_game::xp::gray_level(level)),
+                Some(ProcSide::Player(_)) => true,
+                None => false,
+            };
+        }
+        o
+    }
+
+    /** @brief `Unit::HandleTriggers`: handlers of every triggered holder, charges, removal of spent holders. */
+    fn handle_triggers(&mut self, hit: &ProcHit, list: Vec<Triggered>) {
+        let mut removed: Vec<(u32, ProcSide)> = Vec::new();
+        let mut touched: Vec<ProcSide> = Vec::new();
+        for t in list {
+            let mut rng = std::mem::replace(&mut self.rng, tw_common::rng::MtRand::from_seed(0));
+            let result = self.run_holder(&t, hit, &mut rng);
+            self.rng = rng;
+            let Some((spell, out)) = result else { continue };
+            if trace_procs() {
+                eprintln!("mangosd-rs: proc {spell} of {:?} (flag {:#x}, ex {:#x}): {:?}, charge {}", t.owner, t.flag, hit.proc_ex, out.actions, out.drop_charge);
+            }
+            for a in &out.actions {
+                self.apply_proc_action(t.owner, t.other, a);
+            }
+            if out.drop_charge && self.side_auras_mut(t.owner).is_some_and(|ua| ua.drop_charge(t.serial)) {
+                removed.push((spell, t.owner));
+            }
+            touched.push(t.owner);
+        }
+        removed.sort_by_key(|&(spell, _)| spell);
+        removed.dedup();
+        for (spell, side) in removed {
+            self.with_auras(side, |ua, ad| ua.remove_spell(ad, spell));
+        }
+        touched.dedup();
+        for side in touched {
+            self.sync_side_auras(side);
+        }
+    }
+
+    /** @brief The handlers of one triggered holder (still there): its spell and outcome. */
+    fn run_holder(&self, t: &Triggered, hit: &ProcHit, rng: &mut tw_common::rng::MtRand) -> Option<(u32, proc_handler::HolderOutcome)> {
+        let ua = self.side_auras(t.owner)?;
+        let h = ua.holders.iter().find(|h| h.serial == t.serial)?;
+        let game = &self.game;
+        let s = game.spells.get(h.spell)?;
+        let event = game.procs.get(h.spell);
+        let mut cooldown = event.map_or(0, |e| e.cooldown) as i32;
+        if cooldown != 0 && ua.is_player {
+            let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+            ua.apply_spell_mod_i32(&ad, s, SPELLMOD_PROC_COOLDOWN, &mut cooldown);
+        }
+        let holder = ProcHolder {
+            spell: s,
+            caster: h.caster,
+            cast_item: h.cast_item,
+            charges: h.charges,
+            auras: std::array::from_fn(|i| h.auras[i].as_ref().map(|a| ProcAura { aura_type: a.aura_type, amount: a.amount, misc: a.misc })),
+            event,
+        };
+        let has_cooldown = |id: u32| self.side_has_cooldown(t.owner, id);
+        let proc_spell = hit.spell.and_then(|id| game.spells.get(id));
+        let ctx = ProcContext {
+            proc_spell,
+            proc_cast_time: proc_spell.map_or(0, |p| Self::spell_timing(game, p).cast),
+            proc_flag: t.flag,
+            proc_extra: hit.proc_ex,
+            amount: hit.amount,
+            original_amount: hit.original,
+            ..self.proc_context_units(t.owner, t.other, &has_cooldown)
+        };
+        Some((s.id, proc_handler::handle_holder(&ctx, &holder, cooldown.max(0) as u32, rng)))
+    }
+
+    /** @brief The unit part of the handler context (the event part is filled by the caller). */
+    fn proc_context_units<'a>(&'a self, owner: ProcSide, other: Option<ProcSide>, has_cooldown: &'a dyn Fn(u32) -> bool) -> ProcContext<'a> {
+        let f = self.side_fields(owner);
+        let ua = self.side_auras(owner);
+        let mage_armor = ua.is_some_and(|ua| {
+            ua.holders.iter().any(|h| {
+                h.auras.iter().flatten().any(|a| a.aura_type == SPELL_AURA_MOD_MANA_REGEN_INTERRUPT)
+                    && self.game.spells.get(h.spell).is_some_and(|s| s.spell_family_name == SPELLFAMILY_MAGE && s.spell_family_flags & (1 << CF_MAGE_MAGE_ARMOR) != 0)
+            })
+        });
+        let other_fields = other.and_then(|o| self.side_fields(o));
+        ProcContext {
+            spells: &self.game.spells,
+            rules: &self.game.rules,
+            proc_spell: None,
+            proc_cast_time: 0,
+            proc_flag: 0,
+            proc_extra: 0,
+            amount: 0,
+            original_amount: 0,
+            owner_is_player: matches!(owner, ProcSide::Player(_)),
+            owner_is_creature: matches!(owner, ProcSide::Creature(_)),
+            owner_alive: self.side_alive(owner),
+            owner_level: f.map_or(1, |f| f.get(UNIT_FIELD_LEVEL)),
+            owner_uses_rage: f.is_some_and(|f| (f.get(UNIT_FIELD_BYTES_0) >> 24) == POWER_RAGE_TYPE),
+            owner_max_health: f.map_or(0, |f| f.get(UNIT_FIELD_MAXHEALTH)),
+            owner_has_mage_armor: mage_armor,
+            owner_casting: match owner {
+                ProcSide::Player(a) => self.sessions.get(&a).and_then(|s| s.player.as_ref()).is_some_and(|p| p.casting.current.is_some()),
+                ProcSide::Creature(_) => false,
+            },
+            victim_exists: other.is_some(),
+            victim_alive: other.is_some_and(|o| self.side_alive(o)),
+            victim_is_owner: other == Some(owner),
+            target_healthless_20: other_fields.is_some_and(|f| f.get(UNIT_FIELD_AURASTATE) & AURASTATE_HEALTHLESS_20 != 0),
+            has_cooldown,
+        }
+    }
+
+    /** @brief Runs `f` on the unit's auras with the aura data (split borrow of the world). */
+    fn with_auras(&mut self, side: ProcSide, f: impl FnOnce(&mut UnitAuras, &AuraData)) {
+        let game = &self.game;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let ua = match side {
+            ProcSide::Player(a) => self.sessions.get_mut(&a).and_then(|s| s.player.as_mut()).map(|p| &mut p.auras),
+            ProcSide::Creature(i) => self.creatures.unit_mut(i).and_then(|c| c.auras.as_mut()),
+        };
+        if let Some(ua) = ua {
+            f(ua, &ad);
+        }
+    }
+
+    /** @brief Fields, stats and slots of the unit after its auras changed. */
+    fn sync_side_auras(&mut self, side: ProcSide) {
+        match side {
+            ProcSide::Player(a) => {
+                let game = &self.game;
+                let Some(p) = self.sessions.get_mut(&a).and_then(|s| s.player.as_mut()) else { return };
+                tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
+                p.auras.packets.clear();
+            }
+            ProcSide::Creature(i) => {
+                let Some(c) = self.creatures.unit_mut(i) else { return };
+                let Some(mut ua) = c.auras.take() else { return };
+                ua.events.clear();
+                ua.packets.clear();
+                creature_aura_fields(&mut c.fields, &ua);
+                c.auras = Some(ua);
+                self.pending_values.insert(i);
+                self.recalc_creature_stats(i);
+            }
+        }
+    }
+
+    /** @brief One handler action in the world. */
+    fn apply_proc_action(&mut self, owner: ProcSide, other: Option<ProcSide>, a: &ProcAction) {
+        let unit = |u: ProcUnit| if u == ProcUnit::Owner { Some(owner) } else { other };
+        match *a {
+            ProcAction::Cast { caster, target, spell, cast_item, .. } => self.proc_cast(unit(caster), unit(target), spell, None, cast_item),
+            ProcAction::CastCustom { target, spell, bp, cast_item, .. } => self.proc_cast(Some(owner), unit(target), spell, Some(bp[0]), cast_item),
+            ProcAction::TriggerDamage { spell, eff } => {
+                if let (ProcSide::Player(account), Some(ProcSide::Creature(i))) = (owner, other) {
+                    let Some(s) = self.game.spells.get(spell).cloned() else { return };
+                    let Some(guid) = self.creatures.unit(i).map(|_| tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))) else { return };
+                    let Some((_, miss)) = self.roll_spell_target(account, &s, guid) else { return };
+                    let hit = spell::PendingHit { due_ms: 0, account, spell, target: guid, crit: false, miss, bp0: None, trigger_eff: Some(eff), from_proc: true };
+                    self.apply_spell_hit(&hit);
+                } else {
+                    self.report_proc(spell, "triggered damage needs a creature caster or a player target (S9)");
+                }
+            }
+            ProcAction::RemoveSpell { spell } => {
+                self.with_auras(owner, |ua, ad| ua.remove_spell(ad, spell));
+            }
+            ProcAction::RemoveByCasterSpell { spell, caster } => {
+                self.with_auras(owner, |ua, ad| ua.remove_spell_by_caster(ad, spell, caster));
+            }
+            ProcAction::RemoveFromStack { spell } => {
+                self.with_auras(owner, |ua, ad| ua.remove_from_stack(ad, spell));
+            }
+            ProcAction::RewardRage { amount } => {
+                if let ProcSide::Player(account) = owner {
+                    self.reward_rage(account, amount, false);
+                }
+            }
+            ProcAction::Cooldown { spell, seconds } => self.side_add_cooldown(owner, spell, seconds),
+            ProcAction::AddToCurrentSpell { spell } => self.report_proc(spell, "combo points after the finisher are not ported"),
+            ProcAction::Despawn => {
+                if let ProcSide::Creature(i) = owner {
+                    self.creatures.despawn(i, unix_now());
+                    self.refresh_views();
+                }
+            }
+        }
+    }
+
+    /** @brief A triggered cast of a proc: a player on itself (auras, heals, energize) or on a creature (the
+     * creature spell hit path with its own hit roll). */
+    fn proc_cast(&mut self, caster: Option<ProcSide>, target: Option<ProcSide>, spell: u32, bp0: Option<i32>, cast_item: u64) {
+        let Some(s) = self.game.spells.get(spell).cloned() else { return };
+        match (caster, target) {
+            (Some(ProcSide::Player(account)), Some(ProcSide::Player(t))) if account == t => {
+                use tw_game::defines::effect::{SPELL_EFFECT_ENERGIZE, SPELL_EFFECT_HEAL};
+                if s.effect.contains(&SPELL_EFFECT_HEAL) {
+                    self.heal_player(account, &s, account);
+                } else if s.effect.contains(&SPELL_EFFECT_ENERGIZE) {
+                    self.self_energize(account, &s);
+                } else {
+                    let game = &self.game;
+                    let Some(p) = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()) else { return };
+                    let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+                    p.auras.cast_self(&ad, spell, cast_item);
+                    self.sync_side_auras(ProcSide::Player(account));
+                }
+            }
+            (Some(ProcSide::Player(account)), Some(ProcSide::Creature(i))) => {
+                let Some(guid) = self.creatures.unit(i).map(|_| tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))) else { return };
+                let Some((crit, miss)) = self.roll_spell_target(account, &s, guid) else { return };
+                let me = self.player_mut(account).map_or(0, |p| p.guid);
+                let (hits, misses): (Vec<u64>, Vec<(u64, u8)>) = if miss == 0 { (vec![guid], vec![]) } else { (vec![], vec![(guid, miss)]) };
+                let t = tw_game::cast::CastTargets { mask: tw_game::defines::target_flag::TARGET_FLAG_UNIT, unit: guid, ..Default::default() };
+                let go = Packet::new(op::SMSG_SPELL_GO, tw_game::cast::spell_go(me, spell, 0, &hits, &misses, &t));
+                self.send_to_viewers(me, &go);
+                let hit = spell::PendingHit { due_ms: 0, account, spell, target: guid, crit, miss, bp0, trigger_eff: None, from_proc: true };
+                self.apply_spell_hit(&hit);
+            }
+            _ => self.report_proc(spell, "triggered cast between these units needs creature casts or player targets (S9)"),
+        }
+    }
+
+    /** @brief The proc part of `Spell::DoAllEffectOnTarget` for a player's spell on a creature:
+     * `m_canTrigger`, the spell's proc masks (`TAKEN_ANY_DAMAGE` on damage), suppress attributes. */
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn spell_hit_procs(&mut self, account: u32, index: usize, s: &tw_game::spell::SpellEntry, from_proc: bool, ex: u32, amount: u32, original: i32, damaged: bool) {
+        use tw_game::defines::attr::{SPELL_ATTR_ON_NEXT_SWING_1, SPELL_ATTR_ON_NEXT_SWING_2};
+        use tw_game::defines::attr_ex3::{SPELL_ATTR_EX3_SUPPRESS_CASTER_PROCS, SPELL_ATTR_EX3_SUPPRESS_TARGET_PROCS};
+        let kind = proc_event::SpellCastKind { triggered: from_proc, triggered_by_aura: from_proc, ..Default::default() };
+        if !proc_event::spell_can_trigger(s, &self.game.spells, kind) {
+            return;
+        }
+        let irritating = self.side_auras(ProcSide::Player(account)).is_some_and(|ua| ua.holders.iter().any(|h| (52535..=52537).contains(&h.spell)));
+        let att = if s.dmg_class == tw_game::spell_damage::SPELL_DAMAGE_CLASS_RANGED { 2 } else { 0 };
+        let next_swing = s.attributes & (SPELL_ATTR_ON_NEXT_SWING_1 | SPELL_ATTR_ON_NEXT_SWING_2) != 0;
+        let (mut attacker, mut victim) = proc_event::spell_proc_masks(s, &self.game.spells, att, next_swing, irritating);
+        if damaged {
+            victim |= tw_game::defines::proc_flag::PROC_FLAG_TAKEN_ANY_DAMAGE;
+        }
+        if s.attributes_ex3 & SPELL_ATTR_EX3_SUPPRESS_CASTER_PROCS != 0 {
+            attacker = 0;
+        }
+        if s.attributes_ex3 & SPELL_ATTR_EX3_SUPPRESS_TARGET_PROCS != 0 {
+            victim = 0;
+        }
+        if !damaged && attacker == 0 && victim == 0 {
+            return;
+        }
+        let hit = ProcHit { proc_attacker: attacker, proc_victim: victim, proc_ex: ex, amount, original, att, spell: Some(s.id), from_proc };
+        self.proc_damage_and_spell(ProcSide::Player(account), Some(ProcSide::Creature(index)), hit);
+    }
+
+    /** @brief Logs a proc effect the port cannot run yet, once per spell. */
+    fn report_proc(&mut self, spell: u32, why: &str) {
+        if self.proc_reported.insert(spell) {
+            eprintln!("mangosd-rs: proc spell {spell}: {why}");
+        }
+    }
+}

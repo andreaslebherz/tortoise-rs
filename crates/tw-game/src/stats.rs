@@ -242,7 +242,7 @@ impl PlayerStats {
     }
 
     /** @brief `Unit::CanUseEquippedWeapon`. */
-    fn can_use_weapon(&self, fs: &dyn FieldStore, att: usize) -> bool {
+    pub fn can_use_weapon(&self, fs: &dyn FieldStore, att: usize) -> bool {
         if self.feral() {
             return false;
         }

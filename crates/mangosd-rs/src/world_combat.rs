@@ -882,6 +882,11 @@ impl World {
             if r.outcome == melee::Outcome::Dodge && self.player_mut(account).is_some_and(|p| p.class == 1) {
                 self.add_combo_points(account, victim.guid, 1);
             }
+            // ProcDamageAndSpell: aura procs of both sides, before the damage lands.
+            self.proc_damage_and_spell(proc::ProcSide::Player(account), Some(proc::ProcSide::Creature(index)), proc::ProcHit::swing(&r, melee::BASE_ATTACK));
+            if self.creatures.unit(index).is_none_or(|c| c.died_at.is_some()) {
+                continue;
+            }
             // DealMeleeDamage: the creature's parry haste, then DealDamage.
             if r.outcome == melee::Outcome::Parry
                 && let Some(f) = self.creatures.unit_mut(index).and_then(|cm| cm.fight.as_mut())
@@ -1004,6 +1009,8 @@ impl World {
                     self.set_defense_state(account);
                 }
             }
+            // ProcDamageAndSpell: aura procs of both sides, before the damage lands.
+            self.proc_damage_and_spell(proc::ProcSide::Creature(index), Some(proc::ProcSide::Player(account)), proc::ProcHit::swing(&r, melee::BASE_ATTACK));
             // DealMeleeDamage: the player's parry haste, then DealDamage (rage taken, durability).
             if r.outcome == melee::Outcome::Parry
                 && let Some(p) = self.player_mut(account)
@@ -1108,7 +1115,7 @@ impl World {
     }
 
     /** @brief `RewardRage` for a rage user: dealt (`attacker`) or taken damage, `ModifyPower` capped at max. */
-    fn reward_rage(&mut self, account: u32, damage: u32, attacker: bool) {
+    pub(super) fn reward_rage(&mut self, account: u32, damage: u32, attacker: bool) {
         let rate = self.combat_rates.rage_income;
         let Some(p) = self.player_mut(account) else { return };
         if (p.fields.get(UNIT_FIELD_BYTES_0) >> 24) != POWER_RAGE {
@@ -1460,7 +1467,7 @@ impl World {
     }
 
     /** @brief Forces every player's view to be recomputed (spawns appeared or vanished). */
-    fn refresh_views(&mut self) {
+    pub(super) fn refresh_views(&mut self) {
         for s in self.sessions.values_mut() {
             if let Some(p) = s.player.as_mut() {
                 p.seen_from = None;

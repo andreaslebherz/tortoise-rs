@@ -36,6 +36,10 @@ pub struct PendingHit {
     pub miss: u8,
     /** @brief Custom base points of effect 0 (`CastCustomSpell`). */
     pub bp0: Option<i32>,
+    /** @brief `HandleProcTriggerDamageAuraProc`: this effect of the (aura) spell is the school damage. */
+    pub trigger_eff: Option<usize>,
+    /** @brief Cast by a proc (triggered by an aura): procs only with `NOT_A_PROC` and the family exceptions. */
+    pub from_proc: bool,
 }
 
 /** @brief The effect applies an aura to the unit target (not to the caster). */
@@ -92,7 +96,7 @@ pub(super) fn creature_aura_fields(f: &mut tw_kernel::fields::Fields, ua: &tw_ga
 impl World {
     /** @brief `GetCastTime(nullptr)` (no caster: rank 0, no spell mods, no haste) and `GetDuration()` of a
      * spell: the inputs of its bonus coefficient. */
-    fn spell_timing(game: &tw_game::data::GameData, s: &tw_game::spell::SpellEntry) -> SpellTiming {
+    pub(super) fn spell_timing(game: &tw_game::data::GameData, s: &tw_game::spell::SpellEntry) -> SpellTiming {
         let inputs = tw_game::cast::CastTimeInputs {
             spell_rank: 0,
             cast_speed: 1.0,
@@ -162,7 +166,7 @@ impl World {
                 delay = (d / s.speed * 1000.0).floor() as u64;
             }
         }
-        let hit = PendingHit { due_ms: u64::from(self.world_ms()) + delay, account, spell: s.id, target, crit, miss, bp0: None };
+        let hit = PendingHit { due_ms: u64::from(self.world_ms()) + delay, account, spell: s.id, target, crit, miss, bp0: None, trigger_eff: None, from_proc: false };
         if delay == 0 {
             self.apply_spell_hit(&hit);
         } else {
@@ -325,7 +329,7 @@ impl World {
         let t = tw_game::cast::CastTargets { mask: tw_game::defines::target_flag::TARGET_FLAG_UNIT, unit: target, ..Default::default() };
         let go = Packet::new(op::SMSG_SPELL_GO, tw_game::cast::spell_go(guid, EXECUTE_TRIGGER, 0, &hits, &misses, &t));
         self.send_to_viewers(guid, &go);
-        let hit = PendingHit { due_ms: 0, account, spell: EXECUTE_TRIGGER, target, crit, miss, bp0: Some(bp0) };
+        let hit = PendingHit { due_ms: 0, account, spell: EXECUTE_TRIGGER, target, crit, miss, bp0: Some(bp0), trigger_eff: None, from_proc: false };
         self.apply_spell_hit(&hit);
     }
 
@@ -364,7 +368,7 @@ impl World {
     }
 
     /** @brief `DoAllEffectOnTarget` on a creature for the damage effects. */
-    fn apply_spell_hit(&mut self, h: &PendingHit) {
+    pub(super) fn apply_spell_hit(&mut self, h: &PendingHit) {
         let now = unix_now();
         let Some(s) = self.game.spells.get(h.spell).cloned() else { return };
         let Some(index) = self.creatures.index_of(h.target) else { return };
@@ -381,6 +385,10 @@ impl World {
             return;
         }
         if h.miss != sd::SPELL_MISS_NONE {
+            if h.trigger_eff.is_none() {
+                let ex = tw_game::proc_event::spell_proc_ex(h.miss, Some(Default::default()));
+                self.spell_hit_procs(h.account, index, &s, h.from_proc, ex, 0, 0, false);
+            }
             self.spell_aggro(index, caster, now);
             return;
         }
@@ -400,11 +408,11 @@ impl World {
         let mut first_eff = None;
         let mut amounts: [Option<i32>; 3] = [None; 3];
         for i in 0..3 {
-            if s.effect[i] == SPELL_EFFECT_SCHOOL_DAMAGE {
+            if s.effect[i] == SPELL_EFFECT_SCHOOL_DAMAGE || h.trigger_eff == Some(i) {
                 first_eff.get_or_insert(i);
                 let bp = if i == 0 { h.bp0 } else { None };
                 damage += auras.effect_value_roll(&ad, &s, i, bp, &mut |lo, hi| rng.irand(lo, hi));
-            } else if target_aura_effect(&s, i) {
+            } else if h.trigger_eff.is_none() && target_aura_effect(&s, i) {
                 let mut v_amount = auras.effect_value_roll(&ad, &s, i, None, &mut |lo, hi| rng.irand(lo, hi));
                 if s.effect_apply_aura_name[i] == SPELL_AURA_PERIODIC_DAMAGE && s.dmg_class <= sd::SPELL_DAMAGE_CLASS_MAGIC {
                     v_amount = sd::bonus_done(&a, Some(&x), &v, &s, &game.spells, timing, i, v_amount.max(0) as u32, 1.0, true) as i32;
@@ -413,7 +421,7 @@ impl World {
             }
         }
         // EffectWeaponDmg (at the last weapon effect): effect bonuses, weapon percent, then the weapon roll.
-        if s.effect.iter().any(|&e| is_weapon_effect(e)) {
+        if h.trigger_eff.is_none() && s.effect.iter().any(|&e| is_weapon_effect(e)) {
             use tw_game::defines::effect::*;
             let (mut bonus, mut pct, mut normalized) = (0i32, 1.0f32, false);
             for j in 0..3 {
@@ -473,10 +481,30 @@ impl World {
         }
         let Some(first_eff) = first_eff else {
             self.recalc_creature_stats(index);
+            // Auras that deal or heal over time proc at once (amount 1), others with amount 0.
+            use tw_game::defines::aura::*;
+            let dot = s.effect_apply_aura_name.iter().any(|&t| {
+                matches!(
+                    t,
+                    SPELL_AURA_PERIODIC_DAMAGE
+                        | SPELL_AURA_PERIODIC_DAMAGE_PERCENT
+                        | SPELL_AURA_PERIODIC_LEECH
+                        | SPELL_AURA_PERIODIC_HEALTH_FUNNEL
+                        | SPELL_AURA_PERIODIC_HEAL
+                        | SPELL_AURA_OBS_MOD_HEALTH
+                        | SPELL_AURA_POWER_BURN_MANA
+                        | SPELL_AURA_SCHOOL_ABSORB
+                )
+            });
+            let arcane_projectile = s.spell_family_name == tw_game::defines::family::SPELLFAMILY_MAGE && s.spell_family_flags == 0x40800;
+            let amount = u32::from(dot || arcane_projectile);
+            let ex = tw_game::proc_event::spell_proc_ex(sd::SPELL_MISS_NONE, Some(Default::default()));
+            self.spell_hit_procs(h.account, index, &s, h.from_proc, ex, amount, amount as i32, false);
             self.spell_aggro(index, caster, now);
             return;
         };
         let (mut dealt, hit_info) = sd::calculate(&a, Some(&x), &v, None, &s, &game.spells, timing, first_eff, damage, h.crit, 1.0, false);
+        let original = dealt;
         // CalculateAbsorbResistBlock: partial resist of non-binary magic.
         let mask = sd::school_mask(&s);
         let mut resist = 0i32;
@@ -499,6 +527,15 @@ impl World {
         self.send_to_viewers(caster, &log);
         if stats_changed {
             self.recalc_creature_stats(index);
+        }
+        // Procs before the damage lands; the triggered damage of a proc aura procs nothing.
+        if h.trigger_eff.is_none() {
+            let d = tw_game::proc_event::SpellDamageEx { resist: resist.max(0) as u32, damage: dealt, crit: hit_info & sd::SPELL_HIT_TYPE_CRIT != 0, ..Default::default() };
+            let ex = tw_game::proc_event::spell_proc_ex(sd::SPELL_MISS_NONE, Some(d));
+            self.spell_hit_procs(h.account, index, &s, h.from_proc, ex, dealt, original as i32, true);
+            if self.creatures.unit(index).is_none_or(|c| c.died_at.is_some()) {
+                return;
+            }
         }
         // DealDamage.
         let Some(c) = self.creatures.unit_mut(index) else { return };

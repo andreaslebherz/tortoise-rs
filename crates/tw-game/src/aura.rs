@@ -938,6 +938,40 @@ impl UnitAuras {
         }
     }
 
+    /** @brief `SpellAuraHolder::DropAuraCharge`; true when the last charge dropped. */
+    pub fn drop_charge(&mut self, serial: u64) -> bool {
+        let Some(idx) = self.holder_index(serial) else { return false };
+        if self.holders[idx].charges == 0 {
+            return false;
+        }
+        self.holders[idx].charges -= 1;
+        self.update_application(idx);
+        self.holders[idx].charges == 0
+    }
+
+    /** @brief `RemoveAuraHolderFromStack(spell, 1)`: every holder of the spell loses a stack (amounts are
+     * per stack), until one runs out and is removed. */
+    pub fn remove_from_stack(&mut self, data: &AuraData, spell: u32) {
+        let serials: Vec<u64> = self.holders.iter().filter(|h| h.spell == spell).map(|h| h.serial).collect();
+        for serial in serials {
+            let Some(idx) = self.holder_index(serial) else { continue };
+            let stack = self.holders[idx].stack;
+            if stack <= 1 {
+                self.remove_holder(data, serial);
+                return;
+            }
+            self.apply_modifiers(data, serial, false);
+            let idx = self.holder_index(serial).expect("holder");
+            let h = &mut self.holders[idx];
+            h.stack = stack - 1;
+            for a in h.auras.iter_mut().flatten() {
+                a.amount = a.amount / stack as i32 * (stack - 1) as i32;
+            }
+            self.update_application(idx);
+            self.apply_modifiers(data, serial, true);
+        }
+    }
+
     /** @brief The school absorb part of `CalculateDamageAbsorbAndResist`: shields of the damage school soak
      * `remaining` in holder order, a shield whose last charge drops is emptied, and empty shields are removed
      * (`AURA_REMOVE_BY_SHIELD_BREAK`). Returns the absorbed amount. */
@@ -987,7 +1021,7 @@ impl UnitAuras {
     }
 
     /** @brief `RemoveAurasByCasterSpell`. */
-    fn remove_spell_by_caster(&mut self, data: &AuraData, spell: u32, caster: u64) {
+    pub fn remove_spell_by_caster(&mut self, data: &AuraData, spell: u32, caster: u64) {
         let serials: Vec<u64> =
             self.holders.iter().filter(|h| h.spell == spell && h.caster == caster).map(|h| h.serial).collect();
         for s in serials {

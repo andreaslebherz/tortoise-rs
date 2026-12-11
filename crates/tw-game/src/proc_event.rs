@@ -261,3 +261,144 @@ pub fn is_triggered(events: &ProcEvents, o: &ProcOwner, q: &ProcQuery, rng: &mut
     }
     if f64::from(chance) > rng.rand_chance() { TriggerCheck::Ok } else { TriggerCheck::RollFailed }
 }
+
+/** @brief How a spell was cast, for `m_canTrigger`. */
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SpellCastKind {
+    pub by_item: bool,
+    pub triggered: bool,
+    pub triggered_by_aura: bool,
+    pub by_game_object: bool,
+}
+
+/** @brief `Spell::PrepareDataForTriggerSystem`, the `m_canTrigger` part. */
+pub fn spell_can_trigger(s: &SpellEntry, store: &SpellStore, k: SpellCastKind) -> bool {
+    use crate::defines::attr_ex3::*;
+    use crate::defines::family::*;
+    let can = if s.attributes_ex3 & SPELL_ATTR_EX3_SUPPRESS_CASTER_PROCS != 0 && s.attributes_ex3 & SPELL_ATTR_EX3_SUPPRESS_TARGET_PROCS != 0 {
+        false
+    } else if k.by_item {
+        // Negative item effects proc (Vengeance, Force Reactive Disk; Flash Bomb removes Fear Ward).
+        !s.is_positive_spell(store)
+    } else if k.by_game_object {
+        false
+    } else {
+        !k.triggered || !k.triggered_by_aura || s.attributes_ex3 & SPELL_ATTR_EX3_NOT_A_PROC != 0
+    };
+    if can {
+        return true;
+    }
+    let ff = s.spell_family_flags;
+    let bit = |b: u32| ff & (1u64 << b) != 0;
+    match s.spell_family_name {
+        // Arcane Missiles and Blizzard ticks.
+        SPELLFAMILY_MAGE => ff & 0x0000_0000_0020_0080 != 0,
+        // Rain of Fire, Hellfire.
+        SPELLFAMILY_WARLOCK => bit(5) || bit(6),
+        // Immolation, Explosive and Frost Trap effects.
+        SPELLFAMILY_HUNTER => bit(2) || bit(4),
+        // Seal of Command, Seal of Righteousness, Holy Shock, Eye for an Eye.
+        SPELLFAMILY_PALADIN => s.id == 20424 || (ff == 0 && s.spell_icon_id == 25) || bit(21) || s.id == 25997,
+        // Touch of Weakness, Devouring Plague.
+        SPELLFAMILY_PRIEST => bit(19) || bit(25),
+        // Retaliation.
+        SPELLFAMILY_WARRIOR => bit(31),
+        _ => false,
+    }
+}
+
+/** @brief `Spell::PrepareDataForTriggerSystem`, the `m_procAttacker` / `m_procVictim` part, without spell
+ * scripts; `att` is the attack type, `irritating_agent` whether the caster has 52535..52537 (Blind). */
+pub fn spell_proc_masks(s: &SpellEntry, store: &SpellStore, att: usize, next_melee_swing: bool, irritating_agent: bool) -> (u32, u32) {
+    use crate::defines::attr_ex2::SPELL_ATTR_EX2_AUTOREPEAT_FLAG;
+    use crate::defines::attr_ex3::SPELL_ATTR_EX3_TREAT_AS_PERIODIC;
+    use crate::defines::family::*;
+    use crate::spell_damage::{SPELL_DAMAGE_CLASS_MAGIC, SPELL_DAMAGE_CLASS_MELEE, SPELL_DAMAGE_CLASS_RANGED};
+    let autorepeat = s.attributes_ex2 & SPELL_ATTR_EX2_AUTOREPEAT_FLAG != 0;
+    let (mut attacker, victim) = match s.dmg_class {
+        SPELL_DAMAGE_CLASS_MELEE => {
+            let mut a = PROC_FLAG_DEAL_MELEE_ABILITY;
+            let mut v = PROC_FLAG_TAKE_MELEE_ABILITY;
+            a |= match att {
+                0 => PROC_FLAG_MAIN_HAND_WEAPON_SWING,
+                1 => PROC_FLAG_OFF_HAND_WEAPON_SWING,
+                _ => 0,
+            };
+            if next_melee_swing {
+                a |= PROC_FLAG_DEAL_MELEE_SWING;
+                v |= PROC_FLAG_TAKE_MELEE_SWING;
+            }
+            (a, v)
+        }
+        SPELL_DAMAGE_CLASS_RANGED if autorepeat => (PROC_FLAG_DEAL_RANGED_ATTACK, PROC_FLAG_TAKE_RANGED_ATTACK),
+        // Blind procs Irritating Agent only.
+        SPELL_DAMAGE_CLASS_RANGED if s.id == 2094 => (if irritating_agent { PROC_FLAG_DEAL_HARMFUL_ABILITY } else { PROC_FLAG_NONE }, PROC_FLAG_NONE),
+        // Expose Weakness procs nothing.
+        SPELL_DAMAGE_CLASS_RANGED if s.id == 23577 => (PROC_FLAG_NONE, PROC_FLAG_NONE),
+        SPELL_DAMAGE_CLASS_RANGED => (PROC_FLAG_DEAL_RANGED_ABILITY, PROC_FLAG_TAKE_RANGED_ABILITY),
+        _ => {
+            if s.is_positive_spell(store) {
+                if s.is_heal_spell() {
+                    (PROC_FLAG_DEAL_HELPFUL_SPELL, PROC_FLAG_TAKE_HELPFUL_SPELL)
+                } else {
+                    (PROC_FLAG_DEAL_HELPFUL_ABILITY, PROC_FLAG_TAKE_HELPFUL_ABILITY)
+                }
+            } else if autorepeat {
+                (PROC_FLAG_DEAL_RANGED_ATTACK, PROC_FLAG_TAKE_RANGED_ATTACK)
+            } else if s.attributes_ex3 & SPELL_ATTR_EX3_TREAT_AS_PERIODIC != 0 {
+                (PROC_FLAG_DEAL_HARMFUL_PERIODIC, PROC_FLAG_TAKE_HARMFUL_PERIODIC)
+            } else if s.dmg_class == SPELL_DAMAGE_CLASS_MAGIC {
+                (PROC_FLAG_DEAL_HARMFUL_SPELL, PROC_FLAG_TAKE_HARMFUL_SPELL)
+            } else {
+                (PROC_FLAG_DEAL_HARMFUL_ABILITY, PROC_FLAG_TAKE_HARMFUL_ABILITY)
+            }
+        }
+    };
+    // Explosive and Immolation Trap: Entrapment.
+    if s.spell_family_name == SPELLFAMILY_HUNTER && s.spell_family_flags & 0x4 != 0 {
+        attacker |= PROC_FLAG_ON_TRAP_ACTIVATION;
+    }
+    (attacker, victim)
+}
+
+/** @brief The damage parts `CreateProcExtendMask` reads. */
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SpellDamageEx {
+    pub blocked: u32,
+    pub absorb: u32,
+    pub resist: u32,
+    pub damage: u32,
+    pub crit: bool,
+}
+
+/** @brief `CreateProcExtendMask`: `miss` is the `SpellMissInfo`; `damage` is set for a hit with a damage struct. */
+pub fn spell_proc_ex(miss: u8, damage: Option<SpellDamageEx>) -> u32 {
+    let mut ex = match miss {
+        1 => PROC_EX_MISS,
+        2 => PROC_EX_RESIST,
+        3 => PROC_EX_DODGE,
+        4 => PROC_EX_PARRY,
+        5 => PROC_EX_BLOCK,
+        6 => PROC_EX_EVADE,
+        7 | 8 => PROC_EX_IMMUNE,
+        9 => PROC_EX_DEFLECT,
+        10 => PROC_EX_ABSORB,
+        11 => PROC_EX_REFLECT,
+        _ => PROC_EX_NONE,
+    };
+    if (miss == 0 || miss == 11)
+        && let Some(d) = damage
+    {
+        if d.blocked != 0 {
+            ex |= PROC_EX_BLOCK;
+        }
+        if d.absorb != 0 {
+            ex |= PROC_EX_ABSORB;
+        }
+        if d.resist > 0 && d.damage > 0 {
+            ex |= PROC_EX_PARTIAL_RESIST;
+        }
+        ex |= if d.crit { PROC_EX_CRITICAL_HIT } else { PROC_EX_NORMAL_HIT };
+    }
+    ex
+}
