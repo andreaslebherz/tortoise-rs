@@ -27,6 +27,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8e stat hooks (Improved Water Shield regen, Ghost Wolf talent, Spirit Armor) | same harness, new `regen` hook kind | 10000 / 10000, 8 of 8 mutations caught |
 | S8f periodic framework (`Aura::Update` timers, one tick loop for players and creatures, trigger spells) | live, Renew and Shadow Word: Pain on port 8192 | 4 ticks each, as before |
 | S8f periodic scripts, part 1 (Arcane Meditation, Improved Devotion Aura, Calming River, 4 `OnAuraInit`) | same harness, new `init` and `periodic` hook kinds | 10000 / 10000, 8 of 8 mutations caught |
+| S8f periodic scripts, part 2 (Arcane Power: mana drain + death under 10 %) | same harness, new `pamount` hook kind | 10000 / 10000, 4 of 4 mutations caught |
 
 Findings worth telling:
 

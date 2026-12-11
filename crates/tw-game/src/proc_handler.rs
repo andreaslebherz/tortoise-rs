@@ -89,6 +89,8 @@ pub enum ProcAction {
     /** @brief `GetModifier()->m_amount = amount` of the owner's first holder of `spell` without reapplying it
      * (the stat code reads the amount live). */
     ModifyAuraAmount { spell: u32, eff: usize, amount: i32 },
+    /** @brief `Unit::Kill(unit, spell)`: the unit dies at once (no damage, no durability loss). */
+    Kill { unit: ProcUnit, spell: u32 },
     /** @brief `RemoveSpellCooldown(spell)` of the owner. */
     ClearCooldown { spell: u32 },
     /** @brief `DealHeal(owner, amount)`: a direct heal of the owner without a spell cast. */

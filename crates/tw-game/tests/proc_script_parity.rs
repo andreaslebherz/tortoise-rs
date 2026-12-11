@@ -363,6 +363,7 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
         }
         ProcAction::RemoveSpell { spell } => format!("remove:{spell}"),
         ProcAction::ModifyAuraAmount { spell, eff, amount } => format!("amount:{spell}:{eff}:{amount}"),
+        ProcAction::Kill { unit, spell } => format!("kill:{}:{spell}", name(*unit)),
         ProcAction::RemoveAuras { unit, spell, caster, mode } => {
             let on = if name(*unit) == 'O' { String::new() } else { format!("{}:", name(*unit)) };
             match caster {
@@ -616,6 +617,26 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
         };
         spells::on_aura_init(&aura_spell, &mut a);
         init_text = format!("init p={}:{}:{} pos={}", u8::from(a.is_periodic), a.tick_timer, a.periodic, u8::from(a.positive));
+        &init_text
+    } else if c.s("hook") == "pamount" {
+        let hk = spells::AuraHook {
+            spell: &aura_spell,
+            eff,
+            apply: true,
+            remove_mode: 0,
+            caster: 0,
+            stack: 1,
+            duration: 0,
+            aura_type: 0,
+            amount: 0,
+            misc: 0,
+            period: 0,
+            script_state: *state,
+            tick: 0,
+        };
+        let mut amount: f32 = c.s("famount").parse().expect("famount");
+        spells::on_periodic_calculate_amount(&hk, c, &mut amount);
+        init_text = format!("pamount {:08x}", amount.to_bits());
         &init_text
     } else if c.s("hook") == "periodic" {
         let hk = spells::AuraHook {

@@ -38,6 +38,7 @@ impl World {
                     self.player_periodic_restore(account, t)
                 }
                 (ProcSide::Player(account), SPELL_AURA_MOD_POWER_REGEN) => self.player_power_regen_tick(account, t),
+                (ProcSide::Player(account), SPELL_AURA_PERIODIC_MANA_LEECH) => self.player_power_leech(account, t),
                 (ProcSide::Creature(i), SPELL_AURA_PERIODIC_DAMAGE) => self.periodic_damage(i, t.caster, t.spell, t.eff, t.amount, now),
                 (_, SPELL_AURA_PERIODIC_TRIGGER_SPELL | SPELL_AURA_PERIODIC_TRIGGER_SPELL2) => self.periodic_trigger(side, t),
                 (_, SPELL_AURA_DUMMY) => self.periodic_hook(side, t, PeriodicHook::Dummy),
@@ -115,6 +116,84 @@ impl World {
             let heal = if t.aura_type == SPELL_AURA_OBS_MOD_HEALTH { max * amount / 100 } else { amount };
             p.fields.set(UNIT_FIELD_HEALTH, (p.fields.get(UNIT_FIELD_HEALTH) + heal).min(max));
             body.extend_from_slice(&heal.to_le_bytes());
+        }
+        self.send_to_viewers(guid, &Packet::new(op::SMSG_PERIODICAURALOG, body));
+    }
+
+    /**
+     * @brief `PERIODIC_MANA_LEECH` on a player: the power of the aura's misc value drains by the amount (after
+     * `OnPeriodicCalculateAmount`, dithered), the caster gains it times the effect's multiplier. Creature casters
+     * gain nothing yet (no creature power), and there is no threat or damage-interrupt yet.
+     */
+    fn player_power_leech(&mut self, account: u32, t: &PeriodicTick) {
+        let Some(s) = self.game.spells.get(t.spell).cloned() else { return };
+        let Some(p) = self.player(account) else { return };
+        let power_type = p.fields.get(UNIT_FIELD_BYTES_0) >> 24 & 0xff;
+        if p.combat.dead || !(0..5).contains(&t.misc) || power_type as i32 != t.misc {
+            return;
+        }
+        let guid = p.guid;
+        let caster = if t.caster == guid { Some(ProcSide::Player(account)) } else { self.side_of(t.caster) };
+        let caster_alive = match caster {
+            Some(ProcSide::Player(a)) => self.player(a).is_some_and(|c| !c.combat.dead),
+            Some(ProcSide::Creature(i)) => self.creatures.unit(i).is_some_and(|c| c.died_at.is_none()),
+            None => false,
+        };
+        if !caster_alive {
+            return;
+        }
+        let mut amount = t.amount.max(0) as f32;
+        if !s.script_name.is_empty()
+            && let Some(h) = self.side_auras(ProcSide::Player(account)).and_then(|ua| ua.holders.iter().find(|h| h.serial == t.serial))
+            && let Some(a) = h.auras[t.eff].as_ref()
+        {
+            let hk = spells::AuraHook {
+                spell: &s,
+                eff: t.eff,
+                apply: true,
+                remove_mode: 0,
+                caster: h.caster,
+                stack: h.stack,
+                duration: h.duration,
+                aura_type: a.aura_type,
+                amount: a.amount,
+                misc: a.misc,
+                period: a.periodic,
+                script_state: h.script_state,
+                tick: a.periodic_tick,
+            };
+            spells::on_periodic_calculate_amount(&hk, &WorldView { w: self, owner: ProcSide::Player(account), other: None }, &mut amount);
+        }
+        // dither(): floor(v + frand(0, 1)).
+        let pdamage = (amount.max(0.0) + self.rng.frand(0.0, 1.0)).floor() as u32;
+        let game = &self.game;
+        let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { return };
+        let i = UNIT_FIELD_POWER1 + t.misc as u16;
+        let drain = p.fields.get(i).min(pdamage);
+        p.fields.set(i, p.fields.get(i) - drain);
+        let mut multiplier = 0.0f32;
+        let caster_max = match caster {
+            Some(ProcSide::Player(a)) if a == account => p.fields.get(UNIT_FIELD_MAXPOWER1 + t.misc as u16),
+            _ => 0,
+        };
+        if caster_max > 0 {
+            multiplier = s.effect_multiple_value[t.eff];
+            let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+            p.auras.apply_spell_mod_f32(&ad, &s, tw_game::defines::spellmod::SPELLMOD_MULTIPLE_VALUE, &mut multiplier);
+        }
+        let mut body = Vec::new();
+        tw_game::spell_damage::pack_guid(&mut body, guid);
+        tw_game::spell_damage::pack_guid(&mut body, t.caster);
+        body.extend_from_slice(&t.spell.to_le_bytes());
+        body.extend_from_slice(&1u32.to_le_bytes());
+        body.extend_from_slice(&t.aura_type.to_le_bytes());
+        body.extend_from_slice(&(t.misc as u32).to_le_bytes());
+        body.extend_from_slice(&drain.to_le_bytes());
+        body.extend_from_slice(&multiplier.to_le_bytes());
+        let gain = (drain as f32 * multiplier) as i32;
+        if gain != 0 && caster == Some(ProcSide::Player(account)) {
+            let max = p.fields.get(UNIT_FIELD_MAXPOWER1 + t.misc as u16) as i32;
+            p.fields.set(i, (p.fields.get(i) as i32 + gain).clamp(0, max) as u32);
         }
         self.send_to_viewers(guid, &Packet::new(op::SMSG_PERIODICAURALOG, body));
     }

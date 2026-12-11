@@ -950,6 +950,10 @@ impl World {
     }
 
     /** @brief The character an account plays, if any. */
+    fn player(&self, account: u32) -> Option<&InWorld> {
+        self.sessions.get(&account).and_then(|s| s.player.as_ref())
+    }
+
     fn player_mut(&mut self, account: u32) -> Option<&mut InWorld> {
         self.sessions
             .get_mut(&account)

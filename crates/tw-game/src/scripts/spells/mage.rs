@@ -426,3 +426,25 @@ pub(super) fn arcane_meditation_dummy(hk: &AuraHook, world: &dyn ProcWorld, out:
     }
 }
 
+/** @brief `spell_mage_arcane_power::OnPeriodicCalculateAmount`: the mana drain of effect 1 is a percent of max
+ * mana. */
+pub(super) fn arcane_power_calculate_amount(hk: &AuraHook, world: &dyn ProcWorld, amount: &mut f32) {
+    if hk.eff != 1 {
+        return;
+    }
+    *amount = world.owner_max_power(crate::defines::powers::POWER_MANA) as f32 * *amount / 100.0;
+}
+
+/** @brief `spell_mage_arcane_power::OnPeriodicTickEnd`: below 10 % mana the mage dies. */
+pub(super) fn arcane_power_tick_end(hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) {
+    use crate::defines::powers::POWER_MANA;
+    if hk.eff != 1 || !world.unit_alive(ProcUnit::Owner) {
+        return;
+    }
+    let max_mana = world.owner_max_power(POWER_MANA);
+    if max_mana == 0 || u64::from(world.owner_power(POWER_MANA)) * 10 >= u64::from(max_mana) {
+        return;
+    }
+    out.push(ProcAction::Kill { unit: ProcUnit::Owner, spell: hk.spell.id });
+}
+

@@ -64,7 +64,8 @@ def main():
         modes = extra.split("+")
         hooks = HOOKS + (("OnBeforeApply(", "OnAfterApply(") if "apply" in modes else ())
         hooks += ("OnManaRegenCalculate(",) if "regen" in modes else ()
-        hooks += ("OnAuraInit(", "OnPeriodicTick(", "OnPeriodicDummy(", "OnPeriodicTickEnd(") if "periodic" in modes else ()
+        hooks += ("OnAuraInit(", "OnPeriodicTick(", "OnPeriodicDummy(", "OnPeriodicTickEnd(", "OnPeriodicCalculateAmount(") \
+            if "periodic" in modes else ()
         m = re.search(rf"^struct {name} : public AuraScript\s*\n", text, re.M)
         if not m:
             sys.exit(f"extract_hooks: struct {name} not found")

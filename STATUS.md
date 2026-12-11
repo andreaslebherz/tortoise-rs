@@ -131,8 +131,13 @@ caught; new harness hook kinds `init` and `periodic`, `sib=` aura of the hook's 
 Devotion Aura 1 s, Calming River 5 s, Amplify/Dampen Magic positive flag); Arcane Meditation apply + dummy
 (regen-while-casting triples below the mana threshold; new intent `ModifyAuraAmount`, no reapply), Improved
 Devotion Aura dummy (45073 follows Devotion Aura), Calming River dummy. C++ finding: Calming River's auras are
-type 107, C++ only calls `OnPeriodicDummy` for DUMMY auras, so its hook never runs (same in Rust). Not yet: Alone
-Against the World dummy (needs pet + applied-state), the other periodic hook kinds. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+type 107, C++ only calls `OnPeriodicDummy` for DUMMY auras, so its hook never runs (same in Rust). Arcane Power (part 2, L1
+10000/10000, 4 of 4 mutations caught, new hook kind `pamount`): player PERIODIC_MANA_LEECH tick (misc power, power
+type check, caster alive, `OnPeriodicCalculateAmount`, `dither`, drain capped at current power, gain times
+`EffectMultipleValue` + SPELLMOD_MULTIPLE_VALUE for a self-caster, log with the multiplier), Arcane Power's drain
+= 1 % max mana per s and its `OnPeriodicTickEnd` kill below 10 % mana (new intent `Kill`, players only). Not yet:
+Alone Against the World dummy (needs pet + applied-state), leech threat, AURA_INTERRUPT_FLAG_DAMAGE removal on
+leech ticks, creature power, SPELLMOD_ACTIVATION_TIME on periods (`CalculatePeriodic`). `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:

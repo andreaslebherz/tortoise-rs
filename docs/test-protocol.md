@@ -128,6 +128,7 @@ Procs only fire for talents and items the character has; rows for talents a char
 | F5 | Warrior with Flurry talent (Bimsy 60, account RSTEST2): fight until Flurry procs | Flurry buff, faster swings for 3 swings, no error; Slam tooltip/cast a bit faster while it is up |
 | F6 | Mage with Arcane Meditation (talent rank 3), mana above 35 %: cast until mana is below 35 %, stop and stand | Mana regen while casting/after casting jumps up (3x the talent's percent) once you drop under the threshold; back to normal above it |
 | F7 | Paladin with Improved Devotion Aura talent: Devotion Aura on, then off | Within 1 s an extra buff (45073, damage reduction) appears; gone within 1 s after Devotion Aura ends |
+| F8 | Mage with Arcane Power (talent): cast it at full mana, then spam spells | Mana drops by 1 % of max every second on top of the casts (combat log shows the drain); if mana falls under 10 % while it is up you die (TWoW design, as on the C++ server) |
 | F3 | Any buff with a timer (Battle Shout, Inner Fire): let it run out | It disappears at 0, server stays up (scripts now run on expiry) |
 
 Known missing in E/F: pets and demons (Felstone, Unleashed Potential, Eyes of the Beast do nothing), item procs

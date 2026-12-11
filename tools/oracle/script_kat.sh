@@ -95,7 +95,8 @@ S=$CORE/src/scripts/spells
   python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_endless_bond_target:apply spell_discombobulate:apply
   python3 -I "$HERE/extract_functions.py" "$S/spell_mage.cpp" 'bool IsArcaneMeditationSpell(' 'void UpdateArcaneMeditationManaRegen('
   python3 -I "$HERE/extract_hooks.py" "$S/spell_mage.cpp" spell_mage_icicles_aura:apply spell_mage_arcane_rupture_buff:apply \
-      spell_mage_magic_attunement:apply spell_mage_arcane_meditation:apply+periodic spell_mage_amplify_dampen_magic_aura:periodic
+      spell_mage_magic_attunement:apply spell_mage_arcane_meditation:apply+periodic spell_mage_amplify_dampen_magic_aura:periodic \
+      spell_mage_arcane_power:periodic
   python3 -I "$HERE/extract_hooks.py" "$S/spell_paladin.cpp" spell_paladin_improved_devotion_aura:apply+periodic
   python3 -I "$HERE/extract_hooks.py" "$S/spell_special.cpp" spell_shadowmeld:apply spell_dust_of_disappearance:apply \
       spell_wisdom_of_the_makaru:apply spell_frostfire:apply

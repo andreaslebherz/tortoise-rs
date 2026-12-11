@@ -123,6 +123,7 @@ int main()
         {"spell_mage_magic_attunement", [] { return new spell_mage_magic_attunement(); }},
         {"spell_paladin_improved_devotion_aura", [] { return new spell_paladin_improved_devotion_aura(); }},
         {"spell_mage_arcane_meditation", [] { return new spell_mage_arcane_meditation(); }},
+        {"spell_mage_arcane_power", [] { return new spell_mage_arcane_power(); }},
         {"spell_mage_amplify_dampen_magic_aura", [] { return new spell_mage_amplify_dampen_magic_aura(); }},
         {"spell_shaman_calming_river", [] { return new spell_shaman_calming_river(); }},
         {"spell_shadowmeld", [] { return new spell_shadowmeld(); }},
@@ -170,7 +171,7 @@ int main()
     while (std::getline(std::cin, line))
     {
         std::istringstream in(line);
-        std::string tok, script, hook, pkind, victimState = "none";
+        std::string tok, script, hook, pkind, keys_famount = "0", victimState = "none";
         sSpellMgr = SpellMgr();
         katOut.clear();
         katRadius = 0.0f;
@@ -239,6 +240,7 @@ int main()
             auto i = [&] { return int32(std::stol(v)); };
             if (k == "hook") hook = v;
             else if (k == "pkind") pkind = v;
+            else if (k == "famount") keys_famount = v;
             else if (k == "pinit") aura.positive = std::stoi(v);
             else if (k == "script") script = v;
             else if (k == "a_id") holder.proto.Id = u();
@@ -554,6 +556,16 @@ int main()
                 s->OnAuraInit(&aura);
                 res = "init p=" + std::to_string(aura.isPeriodic) + ":" + std::to_string(aura.periodicTimer) + ":" +
                     std::to_string(int32(aura.mod.periodictime)) + " pos=" + std::to_string(aura.positive);
+            }
+            else if (hook == "pamount")
+            {
+                float amount = std::stof(keys_famount);
+                s->OnPeriodicCalculateAmount(&aura, amount);
+                uint32 b;
+                memcpy(&b, &amount, 4);
+                char t[32];
+                snprintf(t, sizeof(t), "pamount %08x", b);
+                res = t;
             }
             else if (hook == "periodic")
             {

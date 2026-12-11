@@ -1103,6 +1103,14 @@ impl World {
                 });
                 self.sync_side_auras(owner);
             }
+            ProcAction::Kill { unit: u, spell } => match unit(u) {
+                Some(ProcSide::Player(account)) => {
+                    if self.player(account).is_some_and(|p| !p.combat.dead) {
+                        self.kill_player(account);
+                    }
+                }
+                _ => self.report_proc(spell, "Kill of a creature by a script is not ported yet"),
+            },
             // Regen is worked out from the auras every tick, so the new amount needs no reapply.
             ProcAction::ModifyAuraAmount { spell, eff, amount } => {
                 if let Some(a) = self

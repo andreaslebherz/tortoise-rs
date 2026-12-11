@@ -568,6 +568,7 @@ public:
     }
 
     bool IsAlive() const { return alive; }
+    void Kill(Unit* victim, SpellEntry const* spell, bool) { katOut += std::string(" kill:") + victim->name + ":" + std::to_string(spell->Id); }
     uint32 GetMaxHealth() const { return maxHealth; }
     float GetHealthPercent() const { return healthPct; }
     bool HasAura(uint32 id) const
@@ -653,6 +654,7 @@ struct AuraScript
     virtual void OnAfterApply(Aura*, bool) {}
     virtual void OnManaRegenCalculate(Aura*, float&, float&) {}
     virtual void OnAuraInit(Aura*) {}
+    virtual void OnPeriodicCalculateAmount(Aura*, float&) {}
     virtual void OnPeriodicTick(Aura*) {}
     virtual void OnPeriodicDummy(Aura*) {}
     virtual void OnPeriodicTickEnd(Aura*) {}

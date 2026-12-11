@@ -564,6 +564,7 @@ PERIODIC = {
     "spell_mage_arcane_meditation": [18462, 18463, 18464],
     "spell_paladin_improved_devotion_aura": [27850],
     "spell_shaman_calming_river": [47357],
+    "spell_mage_arcane_power": [12042],
 }
 INIT = {
     "spell_mage_arcane_meditation": [18462, 18463, 18464, 18465],
@@ -581,6 +582,17 @@ def init_case(r):
     t.append(f"atype={r.choice([4, 107, 134, 87])}")
     t.append(f"period={r.choice([0, 0, 1000, r.randint(1, 10000)])}")
     t.append(f"pinit={r.choice([0, 1])}")
+    t.append("victim=none")
+    t.append(f"seed={r.randint(1, 2**31)}")
+    t.append("steps=1000:1000:0:0")
+    return t
+
+
+def pamount_case(r):
+    """@brief One OnPeriodicCalculateAmount call (Arcane Power's percent-of-max-mana drain)."""
+    t = ["hook=pamount", "script=spell_mage_arcane_power", f"a_id={r.choice([12042, 12042, 1])}", f"eff={r.choice([1, 1, 0, 2])}"]
+    t.append(f"famount={r.choice([1.0, 0.0, r.uniform(0, 5), r.uniform(-5, 1000)]):.4f}")
+    t.append(f"o_maxpower={r.choice([0, r.randint(1, 20000), 2**32 - 1])}")
     t.append("victim=none")
     t.append(f"seed={r.randint(1, 2**31)}")
     t.append("steps=1000:1000:0:0")
@@ -621,6 +633,13 @@ def periodic_case(r):
         put(t, "o_power", mx * 34 // 100)
         put(t, "a_bp1", 34)
         put(t, "a_dice1", 0)
+    if script == "spell_mage_arcane_power":
+        put(t, "pkind", r.choice(["tickend", "tickend", "dummy"]))
+        t.append(f"o_alive={r.choice([1, 1, 1, 0])}")
+        if r.random() < 0.4:
+            mx = 10 * r.randint(1, 2000)
+            put(t, "o_maxpower", mx)
+            put(t, "o_power", r.choice([mx // 10, mx // 10 - 1, mx // 10 + 1]))
     if script == "spell_shaman_calming_river" and r.random() < 0.7:
         put(t, "pkind", "dummy")
         t.append("o_aura=45527")
@@ -735,7 +754,8 @@ def main():
             print(" ".join(regen_case(r)))
             continue
         if r.random() < 0.08:
-            print(" ".join(init_case(r) if r.random() < 0.3 else periodic_case(r)))
+            x = r.random()
+            print(" ".join(init_case(r) if x < 0.25 else pamount_case(r) if x < 0.4 else periodic_case(r)))
             continue
         check = r.random() < 0.2
         script = r.choice(list(CHECK if check else PROC))

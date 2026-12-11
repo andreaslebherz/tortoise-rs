@@ -382,7 +382,15 @@ pub fn on_periodic(kind: PeriodicHook, hk: &AuraHook, world: &dyn ProcWorld, out
         (PeriodicHook::Dummy, "spell_paladin_improved_devotion_aura") => paladin::improved_devotion_aura_dummy(hk, world, out),
         (PeriodicHook::Dummy, "spell_shaman_calming_river") => shaman::calming_river_dummy(hk, world, out),
         (PeriodicHook::Dummy, "spell_mage_arcane_meditation") => mage::arcane_meditation_dummy(hk, world, out),
+        (PeriodicHook::TickEnd, "spell_mage_arcane_power") => mage::arcane_power_tick_end(hk, world, out),
         _ => {}
+    }
+}
+
+/** @brief `OnPeriodicCalculateAmount`: a script rescales the amount of a periodic tick before it is dealt. */
+pub fn on_periodic_calculate_amount(hk: &AuraHook, world: &dyn ProcWorld, amount: &mut f32) {
+    if hk.spell.script_name == "spell_mage_arcane_power" {
+        mage::arcane_power_calculate_amount(hk, world, amount);
     }
 }
 
