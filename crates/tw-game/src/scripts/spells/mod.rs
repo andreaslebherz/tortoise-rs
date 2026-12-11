@@ -717,6 +717,80 @@ fn ms_diff(old: u32, new: u32) -> u32 {
     if old > new { (u32::MAX - old).wrapping_add(new).min(old - new) } else { new - old }
 }
 
+/** @brief The caster as `OnAuraValueCalculate` sees it, read by the world before the aura is built. */
+#[derive(Clone, Debug, Default)]
+pub struct ValueCaster {
+    pub is_player: bool,
+    /** @brief `GetTotalAttackPowerValue(BASE_ATTACK)`. */
+    pub attack_power: f32,
+    /** @brief `GetTotalAuraModifierByMiscMask(SPELL_AURA_MOD_MELEE_ATTACK_POWER_VERSUS, target creature type mask)`. */
+    pub ap_versus_target: i32,
+    pub combo_points: u32,
+    /** @brief The caster's auras: (spell, effect, amount). */
+    pub auras: Vec<(u32, usize, i32)>,
+    pub max_health: u32,
+    /** @brief `GetStat(STAT_SPIRIT)`. */
+    pub spirit: f32,
+    /** @brief UNIT_MOD_CAST_SPEED. */
+    pub cast_speed_mod: f32,
+    /** @brief Aura spells of `GetSpellModOwner()`; None when there is none (creatures). */
+    pub mod_owner_auras: Option<Vec<u32>>,
+    /** @brief `SpellBaseDamageBonusDone` for fire and shadow. */
+    pub spell_power: [i32; 2],
+}
+
+/** @brief Everything the value hooks read besides the spell (`Aura` constructor and `SetStackAmount`). */
+#[derive(Clone, Debug, Default)]
+pub struct AuraValueCtx {
+    /** @brief None: no caster (loaded auras). */
+    pub caster: Option<ValueCaster>,
+    /** @brief Aura spells of the target (the aura's owner). */
+    pub target_auras: Vec<u32>,
+    /** @brief UNIT_MOD_CAST_SPEED of the target. */
+    pub target_cast_speed_mod: f32,
+    /** @brief `SpellBaseDamageBonusDone` (fire, shadow) of the target's controlling player, else the caster player. */
+    pub owner_spell_power: Option<[i32; 2]>,
+    /** @brief `urand(100, 500)` drawn by the world for the Gnomish Death Ray tick aura. */
+    pub death_ray_roll: u32,
+}
+
+/** @brief The script has an `OnAuraValueCalculate` hook. */
+pub fn has_value_hook(name: &str) -> bool {
+    matches!(
+        name,
+        "spell_item_gnomish_death_ray_periodic"
+            | "spell_rogue_exploit_vulnerability"
+            | "spell_rogue_rupture"
+            | "spell_rogue_cloaked_in_shadows"
+            | "spell_warlock_rapid_deterioration"
+            | "spell_warlock_unleashed_potential_effect"
+            | "spell_druid_tree_of_life_aura"
+            | "spell_paladin_vengeance"
+            | "spell_shaman_stoneskin"
+    )
+}
+
+/**
+ * @brief `AuraScript::OnAuraValueCalculate`: the amount of effect `eff` of a new aura (or a restacked one), after the
+ * caster's value times the stack. `added_by_spell` is `SpellAuraHolder::IsAddedBySpell`.
+ */
+pub fn on_aura_value_calculate(
+    s: &SpellEntry, eff: usize, stack: u32, added_by_spell: bool, ctx: &AuraValueCtx, spells: &crate::spell::SpellStore, value: i32,
+) -> i32 {
+    match s.script_name.as_str() {
+        "spell_item_gnomish_death_ray_periodic" => ctx.death_ray_roll as i32,
+        "spell_rogue_exploit_vulnerability" => rogue::exploit_vulnerability_value(ctx, eff, value),
+        "spell_rogue_rupture" => rogue::rupture_value(s, ctx, eff, value),
+        "spell_rogue_cloaked_in_shadows" => rogue::cloaked_in_shadows_value(ctx, eff, value),
+        "spell_warlock_rapid_deterioration" => warlock::rapid_deterioration_value(s, ctx, eff, value),
+        "spell_warlock_unleashed_potential_effect" => warlock::unleashed_potential_effect_value(s, ctx, eff, stack, value),
+        "spell_druid_tree_of_life_aura" => druid::tree_of_life_value(ctx, added_by_spell, value),
+        "spell_paladin_vengeance" => paladin::vengeance_value(s, ctx, eff, value),
+        "spell_shaman_stoneskin" => shaman::stoneskin_value(ctx, spells, eff, value),
+        _ => value,
+    }
+}
+
 /** @brief C++ `int32(float)` on x86 (cvttss2si): out of range or NaN gives `INT32_MIN`, where Rust `as` saturates. */
 fn float_to_int32(v: f32) -> i32 {
     if v.is_nan() || v >= 2_147_483_648.0 || v < -2_147_483_648.0 { i32::MIN } else { v as i32 }

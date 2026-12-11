@@ -475,3 +475,14 @@ pub(super) fn improved_devotion_aura_dummy(hk: &super::AuraHook, world: &dyn Pro
     }
 }
 
+
+/** @brief `spell_paladin_vengeance::OnAuraValueCalculate`: no threat bonus from the helper ranks under Righteous Fury. */
+pub(super) fn vengeance_value(s: &SpellEntry, ctx: &super::AuraValueCtx, eff: usize, value: i32) -> i32 {
+    if ctx.target_auras.contains(&25780)
+        && s.effect_apply_aura_name[eff] == crate::defines::aura::SPELL_AURA_MOD_THREAT
+        && matches!(s.id, 20050 | 20052 | 20053 | 20054 | 20055)
+    {
+        return 0;
+    }
+    value
+}

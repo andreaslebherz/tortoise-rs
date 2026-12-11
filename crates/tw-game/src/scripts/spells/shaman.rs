@@ -580,3 +580,21 @@ pub(super) fn mana_tide_trigger(hk: &super::AuraHook, out: &mut Vec<ProcAction>)
     false
 }
 
+
+/** @brief `spell_shaman_stoneskin::OnAuraValueCalculate`: Enhancing Totems raises effects 0 and 1 by its percent. */
+pub(super) fn stoneskin_value(ctx: &super::AuraValueCtx, spells: &crate::spell::SpellStore, eff: usize, value: i32) -> i32 {
+    if eff > 1 {
+        return value;
+    }
+    // GetEnhancingTotemsStoneskinPct of the caster's spell mod owner.
+    let Some(owner) = ctx.caster.as_ref().and_then(|c| c.mod_owner_auras.as_ref()) else { return value };
+    let pct = [16295u32, 16259]
+        .into_iter()
+        .find(|t| owner.contains(t))
+        .and_then(|t| spells.get(t))
+        .map_or(0, |t| t.simple_value(1));
+    if pct <= 0 {
+        return value;
+    }
+    value.wrapping_mul(100 + pct) / 100
+}

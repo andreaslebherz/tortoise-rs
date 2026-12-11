@@ -204,6 +204,17 @@ interrupt, 1000/800/600/400/200 ms, capped at the cast time, SMSG_SPELL_DELAYED)
 target auras' duration with skipped time, so fewer ticks, MSG_CHANNEL_UPDATE), channel break on damage flags, the
 resist roll (SPELLMOD_NOT_LOSE_CASTING_TIME, SPELL_AURA_RESIST_PUSHBACK). Probe: Greater Heal 2 delays (+1.8 s),
 Mind Flay 3000 -> 1600 ms and 2 ticks. Only creature melee deals damage to players yet, so that is the only caller.
+AuraScript value hooks (`OnAuraValueCalculate`, 9 scripts: Gnomish Death Ray tick, Exploit Vulnerability, Rupture,
+Cloaked in Shadows, Rapid Deterioration, Unleashed Potential, Tree of Life, Vengeance, Stoneskin): L1 2000 new cases
+(script_kat `value` hook, own RNG so the 10000 older cases stay byte-equal), 10 of 10 mutations caught. World:
+`UnitAuras::self_values` (AP, combo, max health, spirit, cast speed, fire/shadow spell power, creature type mask,
+combo target), refreshed before a player's casts, proc casts and spell hits; `value_caster` snapshots a caster for
+`add_from_caster`; hooks run in `cast_self_custom` / `add_from_caster` (added by spell) / `add_aura` and on stack
+growth (SetStackAmount). Gaps: loaded auras skip the hook (C++ runs it with no caster), Death Ray's urand roll not
+drawn in the world (keeps the base value), player creature type is always humanoid (forms ignored).
+Found live: rogues had no combo points at all (`EffectAddComboPoints` missing) and `CalculateSpellDamage` ignored
+`EffectPointsPerComboPoint`, so no finisher scaled. Both ported (`effect_value_roll_on` with the combo target).
+Probe (Garric, rogue 60, borrowed): 3 Sinister Strikes, Rupture ticks 100 = 60 + 3 x 8 + AP x 3 / 100.
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

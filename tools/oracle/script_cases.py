@@ -938,4 +938,66 @@ def main():
         print(" ".join(t))
 
 
+VALUE = {
+    "spell_item_gnomish_death_ray_periodic": [13493],
+    "spell_rogue_exploit_vulnerability": [52539],
+    "spell_rogue_rupture": [1943, 8639, 11275],
+    "spell_rogue_cloaked_in_shadows": [52708],
+    "spell_warlock_rapid_deterioration": [52555, 52556],
+    "spell_warlock_unleashed_potential_effect": [51718, 51719, 51720],
+    "spell_druid_tree_of_life_aura": [45707],
+    "spell_paladin_vengeance": [20050, 20052, 20053, 20054, 20055],
+    "spell_shaman_stoneskin": [8072, 10405],
+}
+
+
+def value_case(r):
+    """@brief One OnAuraValueCalculate call: the caster (owner, victim or none) and the target's state around it."""
+    script = r.choice(list(VALUE))
+    t = ["hook=value", f"script={script}"]
+    t.append(f"a_id={r.choice(VALUE[script] + [r.randint(1, 60000)])}")
+    eff = r.choice([0, 0, 1, 2])
+    t.append(f"eff={eff}")
+    t.append(f"a_an={eff}:{r.choice([3, 10, 3, 10, r.randint(0, 200)])}")
+    t.append(f"value={r.choice([0, r.randint(-50, 50), r.randint(1, 3000), r.randint(-2**31, 2**31 - 1)])}")
+    t.append(f"a_stack={r.choice([1, 1, 2, 5, r.randint(0, 255)])}")
+    t.append(f"added={r.choice([1, 1, 0])}")
+    for k in ("a_bp0", "a_bp1"):
+        t.append(f"{k}={r.choice([5, 10, 25, -1, r.randint(-100, 300), r.randint(-2**31, 2**31 - 1000)])}")
+    for k in ("a_dice0", "a_dice1"):
+        t.append(f"{k}={r.choice([0, 1, 1, r.randint(0, 20)])}")
+    victim = r.choice(["alive", "alive", "none"])
+    t.append(f"victim={victim}")
+    t.append(f"caster={r.choice([1, 1, 9, 3]) if victim != 'none' else r.choice([1, 1, 3])}")
+    for p in ("o_", "v_"):
+        t.append(f"{p}player={r.choice([1, 1, 0])}")
+        t.append(f"{p}ap={r.choice([0.0, r.uniform(0, 3000), r.uniform(0, 3000), r.uniform(1e8, 1e10), -r.uniform(0, 500)]):.3f}")
+        t.append(f"{p}apvs={r.choice([0, 0, r.randint(1, 200), r.randint(-100, 0)])}")
+        t.append(f"{p}spirit={r.choice([0.0, r.uniform(0, 600), r.uniform(1e7, 1e9)]):.3f}")
+        t.append(f"{p}cs={r.choice([1.0, 0.8, 0.5, 1.25, 0.0, -0.2, r.uniform(0.01, 3)]):.4f}")
+        t.append(f"{p}maxhp={r.choice([r.randint(1, 9000), r.randint(10**6, 3 * 10**9)])}")
+        unit = p[0].upper()
+        for a in r.sample([25780, 16295, 16259, 999], r.randint(0, 2)):
+            t.append(f"{p}aura={a}")
+        for _ in range(r.randint(0, 2)):
+            sid = r.choice([52707, 52709, 52709, 999])
+            amount = r.choice([10, 20, 30, r.randint(-50, 200), r.randint(-2**31, 2**31 - 1)])
+            t.append(f"aura={unit}:{sid}:8:0:0:{unit}:4:{amount}:0:1:0:0:{r.choice([0, 0, 1])}")
+    t.append(f"combo={r.choice([0, 1, 3, 5, r.randint(0, 255)])}")
+    t.append(f"v_combo={r.choice([0, 2, 5])}")
+    t.append(f"o_ctmask={r.choice([0, 1, 32, r.getrandbits(12)])}")
+    t.append(f"spower={r.choice([0, r.randint(1, 800), r.randint(-200, 0), r.randint(10**6, 2**31 - 1)])}")
+    if r.random() < 0.6:
+        t.append(f"spshadow={r.choice([0, r.randint(1, 800), r.randint(-200, 0), r.randint(10**6, 2**31 - 1)])}")
+    for tid in (16295, 16259):
+        if r.random() < 0.85:
+            t.append(f"t1spell={tid}:{r.choice([9, 19, -1, -150, r.randint(-200, 400)])}:{r.choice([0, 1])}")
+    t.append(f"seed={r.randint(1, 2**31)}")
+    t.append("steps=1000:1000:0:0")
+    return t
+
+
 main()
+r2 = random.Random(20261212)
+for _ in range(2000):
+    print(" ".join(value_case(r2)))

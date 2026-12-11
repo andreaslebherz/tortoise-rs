@@ -453,10 +453,15 @@ fn fight(
             println!("stepped back {yards} yards to ({:.1}, {:.1}, {:.1})", back[0], back[1], back[2]);
         }
     }
-    // PROBE_FIGHT_CAST=<spell>: cast it on the target every 3 s during the fight (abilities, next-swing spells).
-    if let Some(spell) = std::env::var("PROBE_FIGHT_CAST").ok().and_then(|v| v.parse::<u32>().ok()) {
+    // PROBE_FIGHT_CAST=<spell>[,<spell>...]: cast them in turn on the target every 3 s during the fight
+    // (abilities, next-swing spells; e.g. three Sinister Strikes, then Rupture).
+    let list: Vec<u32> = std::env::var("PROBE_FIGHT_CAST").map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
+    if !list.is_empty() {
         let end = std::time::Instant::now() + Duration::from_secs(seconds);
+        let mut turn = 0usize;
         while std::time::Instant::now() < end {
+            let spell = list[turn % list.len()];
+            turn += 1;
             let mut body = spell.to_le_bytes().to_vec();
             body.extend_from_slice(&0x0002u16.to_le_bytes());
             let mut w = tw_proto::Writer::new();
@@ -464,7 +469,7 @@ fn fight(
             body.extend(w.into_bytes());
             world.send(op::CMSG_CAST_SPELL, body)?;
             for p in world.collect(Duration::from_secs(3)) {
-                if matches!(p.opcode, op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELLNONMELEEDAMAGELOG) {
+                if matches!(p.opcode, op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_PERIODICAURALOG) {
                     let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
                     println!("{} {hex}", tw_proto::opcodes::name(p.opcode));
                 }

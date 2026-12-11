@@ -244,6 +244,47 @@ impl World {
         }
     }
 
+    /** @brief `EffectAddComboPoints`: a positive value adds that many points on the target. */
+    fn effect_add_combo_points(&mut self, account: u32, target: u64, gain: i32) {
+        if gain > 0 {
+            self.add_combo_points(account, target, gain.min(i32::from(i8::MAX)) as u8);
+        }
+    }
+
+    /** @brief `GetCreatureTypeMask` of a creature (0 without a type). */
+    pub(super) fn creature_type_mask(&self, index: usize) -> u32 {
+        let t = self.creatures.unit(index).and_then(|c| self.creatures.data().template(c.entry)).map_or(0, |t| t.creature_type);
+        if t == 0 { 0 } else { 1 << (t - 1) }
+    }
+
+    /** @brief Refreshes a player's own values for aura value hooks (`SelfValues`) from its fields and auras. */
+    pub(super) fn refresh_self_values(&mut self, account: u32) {
+        let game = &self.game;
+        let Some(p) = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()) else { return };
+        let a = Self::player_combatant(game, p);
+        let fs = super::combat::Fs(&p.fields);
+        p.auras.self_values = tw_game::aura::SelfValues {
+            attack_power: tw_game::stats::PlayerStats::total_attack_power(&fs, tw_game::melee::BASE_ATTACK),
+            combo_points: u32::from(p.combat.combo_points),
+            max_health: p.fields.get(UNIT_FIELD_MAXHEALTH),
+            spirit: a.spirit,
+            cast_speed_mod: f32::from_bits(p.fields.get(UNIT_MOD_CAST_SPEED)),
+            spell_power: [
+                tw_game::spell_damage::base_damage_done(&a, &game.spells, 1 << 2),
+                tw_game::spell_damage::base_damage_done(&a, &game.spells, 1 << 5),
+            ],
+            // CREATURE_TYPE_HUMANOID; forms with their own creature type are not modelled.
+            creature_type_mask: 1 << 6,
+            combo_target: p.combat.combo_target,
+        };
+    }
+
+    /** @brief The player as the caster of an aura on a unit of `target_type_mask`, its values refreshed first. */
+    pub(super) fn player_value_caster(&mut self, account: u32, target_type_mask: u32) -> Option<tw_game::scripts::spells::ValueCaster> {
+        self.refresh_self_values(account);
+        self.player(account).map(|p| p.auras.value_caster(target_type_mask))
+    }
+
     /** @brief `EffectApplyAura` of a friendly spell from a player on another player: amounts from the caster's
      * effect values, one holder through the target's aura engine, stats and fields synced, aura packets to the
      * target. */
@@ -253,6 +294,8 @@ impl World {
             return;
         }
         let guid = p.guid;
+        let cv = self.player_value_caster(account, 1 << 6);
+        let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
         let game = &self.game;
         let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
         let rng = &mut self.rng;
@@ -260,7 +303,7 @@ impl World {
             tw_game::spell::is_effect_applies_aura(s.effect[i]).then(|| p.auras.effect_value_roll(&ad, s, i, None, &mut |lo, hi| rng.irand(lo, hi)))
         });
         let Some(t) = self.sessions.get_mut(&target_account).and_then(|x| x.player.as_mut()) else { return };
-        if !t.auras.add_from_caster(&ad, s.id, guid, amounts) {
+        if !t.auras.add_from_caster(&ad, s.id, guid, amounts, cv.as_ref()) {
             return;
         }
         let shield = t.auras.holders.iter().any(|h| h.spell == s.id && h.auras.iter().flatten().any(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_SCHOOL_ABSORB));
@@ -350,6 +393,7 @@ impl World {
      * the like land), e.g. Charge Stun. */
     pub(super) fn creature_spell_aura(&mut self, account: u32, spell: u32, target: u64) {
         let Some(index) = self.creatures.index_of(target) else { return };
+        let cv = self.player_value_caster(account, self.creature_type_mask(index));
         let game = &self.game;
         let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
         let caster = p.guid;
@@ -360,7 +404,7 @@ impl World {
         }
         let level = c.fields.get(UNIT_FIELD_LEVEL);
         let ua = c.auras.get_or_insert_with(|| tw_game::aura::UnitAuras::new(target, level, false));
-        ua.add_from_caster(&ad, spell, caster, [None; 3]);
+        ua.add_from_caster(&ad, spell, caster, [None; 3], cv.as_ref());
         ua.events.clear();
         ua.packets.clear();
         let ua = c.auras.take().expect("auras");
@@ -388,6 +432,7 @@ impl World {
         if self.creatures.unit(index).is_none_or(|c| c.died_at.is_some()) {
             return;
         }
+        let cv = self.player_value_caster(h.account, self.creature_type_mask(index));
         let Some(p) = self.sessions.get(&h.account).and_then(|x| x.player.as_ref()) else { return };
         if p.combat.dead {
             return;
@@ -420,12 +465,15 @@ impl World {
         let mut damage = 0i32;
         let mut first_eff = None;
         let mut amounts: [Option<i32>; 3] = [None; 3];
+        let mut combo_gain = 0i32;
         for i in 0..3 {
             if s.effect[i] == SPELL_EFFECT_SCHOOL_DAMAGE || h.trigger_eff == Some(i) {
                 first_eff.get_or_insert(i);
-                damage += auras.effect_value_roll(&ad, &s, i, h.bp[i], &mut |lo, hi| rng.irand(lo, hi));
+                damage += auras.effect_value_roll_on(&ad, &s, i, h.bp[i], h.target, &mut |lo, hi| rng.irand(lo, hi));
+            } else if h.trigger_eff.is_none() && s.effect[i] == tw_game::defines::effect::SPELL_EFFECT_ADD_COMBO_POINTS {
+                combo_gain += auras.effect_value_roll_on(&ad, &s, i, h.bp[i], h.target, &mut |lo, hi| rng.irand(lo, hi));
             } else if h.trigger_eff.is_none() && target_aura_effect(&s, i) {
-                let mut v_amount = auras.effect_value_roll(&ad, &s, i, h.bp[i], &mut |lo, hi| rng.irand(lo, hi));
+                let mut v_amount = auras.effect_value_roll_on(&ad, &s, i, h.bp[i], h.target, &mut |lo, hi| rng.irand(lo, hi));
                 if s.effect_apply_aura_name[i] == SPELL_AURA_PERIODIC_DAMAGE && s.dmg_class <= sd::SPELL_DAMAGE_CLASS_MAGIC {
                     v_amount = sd::bonus_done(&a, Some(&x), &v, &s, &game.spells, timing, i, v_amount.max(0) as u32, 1.0, true) as i32;
                 }
@@ -482,7 +530,7 @@ impl World {
         {
             let level = c.fields.get(UNIT_FIELD_LEVEL);
             let ua = c.auras.get_or_insert_with(|| tw_game::aura::UnitAuras::new(h.target, level, false));
-            ua.add_from_caster(&ad, s.id, caster, amounts);
+            ua.add_from_caster(&ad, s.id, caster, amounts, cv.as_ref());
             ua.events.clear();
             ua.packets.clear();
             let ua = c.auras.take().expect("auras");
@@ -492,6 +540,7 @@ impl World {
             stats_changed = true;
         }
         let Some(first_eff) = first_eff else {
+            self.effect_add_combo_points(h.account, h.target, combo_gain);
             self.recalc_creature_stats(index);
             // Auras that deal or heal over time proc at once (amount 1), others with amount 0.
             use tw_game::defines::aura::*;
@@ -537,6 +586,7 @@ impl World {
             sd::damage_log(h.target, caster, s.id, dealt, s.school as u8, 0, resist, hit_info),
         );
         self.send_to_viewers(caster, &log);
+        self.effect_add_combo_points(h.account, h.target, combo_gain);
         if stats_changed {
             self.recalc_creature_stats(index);
         }

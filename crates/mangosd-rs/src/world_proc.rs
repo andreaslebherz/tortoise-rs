@@ -1193,6 +1193,9 @@ impl World {
      * creature spell hit path with its own hit roll). */
     pub(super) fn proc_cast(&mut self, caster: Option<ProcSide>, target: Option<ProcSide>, spell: u32, bp: [Option<i32>; 3], cast_item: u64) {
         let Some(s) = self.game.spells.get(spell).cloned() else { return };
+        if let Some(ProcSide::Player(account)) = caster {
+            self.refresh_self_values(account);
+        }
         match (caster, target) {
             (Some(ProcSide::Player(account)), Some(ProcSide::Player(t))) if account == t => {
                 use tw_game::defines::effect::{SPELL_EFFECT_ENERGIZE, SPELL_EFFECT_HEAL};

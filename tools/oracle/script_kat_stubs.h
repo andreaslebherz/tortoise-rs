@@ -65,12 +65,12 @@ enum SpellFamily { SPELLFAMILY_GENERIC = 0, SPELLFAMILY_MAGE = 3, SPELLFAMILY_WA
                    SPELLFAMILY_PALADIN = 10, SPELLFAMILY_SHAMAN = 11 };
 enum SpellEffectIndex { EFFECT_INDEX_0 = 0, EFFECT_INDEX_1 = 1, EFFECT_INDEX_2 = 2 };
 enum WeaponAttackType { BASE_ATTACK = 0, OFF_ATTACK = 1, RANGED_ATTACK = 2 };
-enum Stats { STAT_STRENGTH = 0, STAT_AGILITY = 1, STAT_STAMINA = 2 };
+enum Stats { STAT_STRENGTH = 0, STAT_AGILITY = 1, STAT_STAMINA = 2, STAT_INTELLECT = 3, STAT_SPIRIT = 4 };
 class WorldObject;
 enum Powers { POWER_MANA = 0, POWER_RAGE = 1, POWER_FOCUS = 2, POWER_ENERGY = 3 };
 enum CurrentSpellTypes { CURRENT_MELEE_SPELL = 0, CURRENT_GENERIC_SPELL = 1 };
 enum Mechanics { MECHANIC_ROOT = 7, MECHANIC_FREEZE = 13 };
-enum SpellSchoolMask { SPELL_SCHOOL_MASK_NONE = 0, SPELL_SCHOOL_MASK_NORMAL = 1, SPELL_SCHOOL_MASK_SHADOW = 32, SPELL_SCHOOL_MASK_ARCANE = 64 };
+enum SpellSchoolMask { SPELL_SCHOOL_MASK_NONE = 0, SPELL_SCHOOL_MASK_NORMAL = 1, SPELL_SCHOOL_MASK_FIRE = 4, SPELL_SCHOOL_MASK_SHADOW = 32, SPELL_SCHOOL_MASK_ARCANE = 64 };
 enum DamageEffectType { SPELL_DIRECT_DAMAGE = 2 };
 enum MeleeHitOutcome { MELEE_HIT_NORMAL = 5 };
 #define MELEE_BASED_TRIGGER_MASK 0x3FC
@@ -88,6 +88,9 @@ enum Classes { CLASS_WARRIOR = 1, CLASS_PALADIN = 2, CLASS_HUNTER = 3, CLASS_ROG
                CLASS_MAGE = 8, CLASS_WARLOCK = 9, CLASS_DRUID = 11 };
 #define SPELL_INTERNAL_AOE 0x080
 #define SPELL_AURA_PERIODIC_DAMAGE 3
+#define SPELL_AURA_MOD_THREAT 10
+#define SPELL_AURA_MOD_MELEE_ATTACK_POWER_VERSUS 102
+#define UNIT_MOD_CAST_SPEED 0x0090
 #define SPELL_AURA_PERIODIC_HEAL 8
 #define SPELL_AURA_DAMAGE_SHIELD 15
 #define MAX_SPELL_SCHOOL 7
@@ -107,6 +110,9 @@ enum Classes { CLASS_WARRIOR = 1, CLASS_PALADIN = 2, CLASS_HUNTER = 3, CLASS_ROG
 #define INVENTORY_SLOT_BAG_0 255
 #define EQUIPMENT_SLOT_MAINHAND 15
 extern int32 katSpellPower;
+/** @brief Shadow spell power when a case sets it apart from the rest (Unleashed Potential). */
+extern int32 katSpellPowerShadow;
+extern bool katShadowSet;
 extern int32 katChargesMod;
 extern bool katAttackable;
 #define SPELLMOD_CHARGES 4
@@ -158,6 +164,7 @@ struct SpellEntry
     bool IsPositiveSpell() const { return positive; }
     uint32 DmgClass = 0;
     uint32 EffectBaseDice[3] = {};
+    uint32 EffectApplyAuraName[3] = {};
     uint32 EffectAmplitude[3] = {};
     template <typename A, typename B>
     int32 CalculateDuration(A const*, B const*) const { return katDuration; }
@@ -361,6 +368,8 @@ public:
     void SetStackAmount(uint32 s) { stack = s; }
     void Refresh(Unit* caster, Unit* target, SpellAuraHolder* with);
     uint32 GetStackAmount() const { return stack; }
+    bool addedBySpell = false;
+    bool IsAddedBySpell() const { return addedBySpell; }
     Aura* GetAuraByEffectIndex(SpellEffectIndex eff) const;
     void RefreshHolder() { katOut += " refresh:" + std::string(1, targetName) + ":" + std::to_string(proto.Id) + ":" + std::string(1, katName(caster)); }
 };
@@ -430,6 +439,11 @@ public:
     uint32 maxHealth = 0;
     float healthPct = 100.0f;
     float agility = 0.0f;
+    float spirit = 0.0f;
+    float attackPower = 0.0f;
+    int32 apVersus = 0;
+    uint32 creatureTypeMask = 0;
+    float castSpeed = 1.0f;
     bool facing = true;
     bool cantReact = false;
     uint32 armorSeen = 100;
@@ -590,7 +604,12 @@ public:
     bool HasInArc(Unit const*) const { return facing; }
     bool HasUnitState(uint32 f) const { return (f & UNIT_STAT_CAN_NOT_REACT) && cantReact; }
     ObjectGuid GetObjectGuid() const { return guid; }
-    float GetStat(Stats) const { return agility; }
+    float GetStat(Stats s) const { return s == STAT_SPIRIT ? spirit : agility; }
+    float GetTotalAttackPowerValue(WeaponAttackType) const { return attackPower; }
+    int32 GetTotalAuraModifierByMiscMask(uint32, uint32) const { return apVersus; }
+    uint32 GetCreatureTypeMask() const { return creatureTypeMask; }
+    float GetFloatValue(uint32) const { return castSpeed; }
+    Player* GetCharmerOrOwnerPlayer() const { return nullptr; }
     uint32 CalcArmorReducedDamage(Unit* v, uint32) const { return v->armorSeen; }
     Unit* SelectRandomUnfriendlyTarget(Unit*, float radius, bool, bool, bool) const
     {
@@ -618,7 +637,7 @@ public:
         return cdMap;
     }
     Item* mainhand = nullptr;
-    int32 SpellBaseDamageBonusDone(SpellSchoolMask) const { return katSpellPower; }
+    int32 SpellBaseDamageBonusDone(SpellSchoolMask m) const { return katShadowSet && m == SPELL_SCHOOL_MASK_SHADOW ? katSpellPowerShadow : katSpellPower; }
     /** @brief A base point pointer as text; `-` for null (spell default). */
     static std::string Bp(int32 const* bp) { return bp ? std::to_string(*bp) : "-"; }
     void CastCustomSpell(Unit* target, uint32 id, int32 const* bp0, int32 const* bp1, int32 const* bp2, bool, Item* = nullptr, Aura* by = nullptr)
@@ -672,6 +691,7 @@ struct AuraScript
     virtual void OnPeriodicTick(Aura*) {}
     virtual void OnPeriodicDummy(Aura*) {}
     virtual void OnPeriodicTickEnd(Aura*) {}
+    virtual int32 OnAuraValueCalculate(Aura*, Unit*, Unit*, SpellEntry const*, SpellEffectIndex, Item*, int32 value) { return value; }
     virtual std::optional<SpellProcEventTriggerCheck> OnCheckProc(Unit const*, Unit*, SpellAuraHolder*, SpellEntry const*, uint32, uint32, WeaponAttackType, bool) { return std::nullopt; }
 };
 

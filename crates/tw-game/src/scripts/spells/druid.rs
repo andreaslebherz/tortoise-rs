@@ -367,3 +367,12 @@ pub(super) fn frenzied_regeneration_trigger(hk: &super::AuraHook, world: &dyn Pr
     false
 }
 
+
+/** @brief `spell_druid_tree_of_life_aura::OnAuraValueCalculate`: value % of the caster's Spirit, for holders a spell added. */
+pub(super) fn tree_of_life_value(ctx: &super::AuraValueCtx, added_by_spell: bool, value: i32) -> i32 {
+    let Some(c) = &ctx.caster else { return value };
+    if !added_by_spell {
+        return value;
+    }
+    super::float_to_int32(c.spirit * (value as f32 / 100.0))
+}

@@ -91,6 +91,8 @@ pub struct Holder {
     pub script_state: u64,
     /** @brief `m_skippedTime`: duration lost to channel pushback (fewer catch-up ticks). */
     pub skipped: i32,
+    /** @brief `IsAddedBySpell`: made by a spell hit, not by `AddAura` or loading. */
+    pub added_by_spell: bool,
 }
 
 impl Holder {
@@ -205,7 +207,32 @@ pub struct UnitAuras {
     pub alive: bool,
     /** @brief The unit's power type (UNIT_FIELD_BYTES_0 byte 3); regen auras pick their tick from it. */
     pub power_type: u32,
+    /** @brief The unit's own values for aura value hooks, refreshed by the world before its casts. */
+    pub self_values: SelfValues,
     next_serial: u64,
+}
+
+/** @brief A unit's own values that `OnAuraValueCalculate` hooks read when it is the caster. */
+#[derive(Clone, Debug)]
+pub struct SelfValues {
+    pub attack_power: f32,
+    pub combo_points: u32,
+    pub max_health: u32,
+    pub spirit: f32,
+    /** @brief UNIT_MOD_CAST_SPEED. */
+    pub cast_speed_mod: f32,
+    /** @brief `SpellBaseDamageBonusDone` for fire and shadow. */
+    pub spell_power: [i32; 2],
+    /** @brief `GetCreatureTypeMask`. */
+    pub creature_type_mask: u32,
+    /** @brief `GetComboTargetGuid` (players). */
+    pub combo_target: u64,
+}
+
+impl Default for SelfValues {
+    fn default() -> Self {
+        Self { attack_power: 0.0, combo_points: 0, max_health: 0, spirit: 0.0, cast_speed_mod: 1.0, spell_power: [0; 2], creature_type_mask: 0, combo_target: 0 }
+    }
 }
 
 /** @brief Static data for the aura code. */
@@ -241,6 +268,7 @@ impl UnitAuras {
             remove_mode: AURA_REMOVE_BY_DEFAULT,
             delayed: Vec::new(),
             power_type: 0,
+            self_values: SelfValues::default(),
             alive: true,
             packets: Vec::new(),
             weapon_proficiency: 0,
@@ -335,13 +363,26 @@ impl UnitAuras {
         self.effect_value_roll(data, s, i, base_points, &mut |lo, _| lo)
     }
 
-    /** @brief `CalculateSpellDamage` with the dice roll (`roll(min, max)`, the C++ `irand`). */
+    /** @brief `CalculateSpellDamage` with the dice roll (`roll(min, max)`, the C++ `irand`), no target. */
     pub fn effect_value_roll(
         &self,
         data: &AuraData,
         s: &SpellEntry,
         i: usize,
         base_points: Option<i32>,
+        roll: &mut dyn FnMut(i32, i32) -> i32,
+    ) -> i32 {
+        self.effect_value_roll_on(data, s, i, base_points, 0, roll)
+    }
+
+    /** @brief `CalculateSpellDamage` on `target`: a player's combo points count when it is the combo target. */
+    pub fn effect_value_roll_on(
+        &self,
+        data: &AuraData,
+        s: &SpellEntry,
+        i: usize,
+        base_points: Option<i32>,
+        target: u64,
         roll: &mut dyn FnMut(i32, i32) -> i32,
     ) -> i32 {
         let mut level = self.level as i32;
@@ -363,6 +404,10 @@ impl UnitAuras {
             _ => base += roll(base_dice.min(random), base_dice.max(random)),
         }
         let mut value = base;
+        let combo_damage = s.effect_points_per_combo_point[i];
+        if combo_damage != 0.0 && self.is_player && target != 0 && target == self.self_values.combo_target {
+            value = value.wrapping_add((combo_damage * f32::from(self.self_values.combo_points as u8)) as i32);
+        }
         if self.is_player {
             self.apply_spell_mod_i32(data, s, SPELLMOD_ALL_EFFECTS, &mut value);
             if i == 2 && s.fits_family(SPELLFAMILY_ROGUE, 1u64 << CF_ROGUE_HEMORRHAGE) {
@@ -447,6 +492,52 @@ impl UnitAuras {
             serial: self.serial(),
             script_state: 0,
             skipped: 0,
+            added_by_spell: false,
+        }
+    }
+
+    /** @brief This unit as the caster of an aura on a target with `target_type_mask` (value hooks). */
+    pub fn value_caster(&self, target_type_mask: u32) -> crate::scripts::spells::ValueCaster {
+        let v = &self.self_values;
+        let all = || self.holders.iter().flat_map(|h| h.auras.iter().flatten().map(move |a| (h.spell, a)));
+        crate::scripts::spells::ValueCaster {
+            is_player: self.is_player,
+            attack_power: v.attack_power,
+            ap_versus_target: all()
+                .filter(|(_, a)| a.aura_type == SPELL_AURA_MOD_MELEE_ATTACK_POWER_VERSUS && a.misc as u32 & target_type_mask != 0)
+                .map(|(_, a)| a.amount)
+                .fold(0i32, i32::wrapping_add),
+            combo_points: v.combo_points,
+            auras: all().map(|(s, a)| (s, a.eff, a.amount)).collect(),
+            max_health: v.max_health,
+            spirit: v.spirit,
+            cast_speed_mod: v.cast_speed_mod,
+            mod_owner_auras: self.is_player.then(|| self.holders.iter().map(|h| h.spell).collect()),
+            spell_power: v.spell_power,
+        }
+    }
+
+    /** @brief The value hook context of an aura from `caster` (None: no caster) on this unit. */
+    fn value_ctx(&self, caster: Option<&crate::scripts::spells::ValueCaster>) -> crate::scripts::spells::AuraValueCtx {
+        crate::scripts::spells::AuraValueCtx {
+            caster: caster.cloned(),
+            target_auras: self.holders.iter().map(|h| h.spell).collect(),
+            target_cast_speed_mod: self.self_values.cast_speed_mod,
+            // No pets yet: the controlling player is the caster when it is one.
+            owner_spell_power: caster.filter(|c| c.is_player).map(|c| c.spell_power),
+            death_ray_roll: 0,
+        }
+    }
+
+    /** @brief Runs the spell's `OnAuraValueCalculate` over the amounts of a new holder (`Aura` constructor). */
+    fn apply_value_hooks(&self, data: &AuraData, s: &SpellEntry, h: &mut Holder, caster: Option<&crate::scripts::spells::ValueCaster>) {
+        if !crate::scripts::spells::has_value_hook(&s.script_name) {
+            return;
+        }
+        let ctx = self.value_ctx(caster);
+        let (stack, added) = (h.stack, h.added_by_spell);
+        for a in h.auras.iter_mut().flatten() {
+            a.amount = crate::scripts::spells::on_aura_value_calculate(s, a.eff, stack, added, &ctx, data.spells, a.amount);
         }
     }
 
@@ -522,6 +613,7 @@ impl UnitAuras {
             return;
         }
         let mut h = self.new_holder(data, s, self.guid, item, true);
+        h.added_by_spell = true;
         for i in 0..MAX_EFFECT_INDEX {
             if mask & (1 << i) == 0 || !is_effect_applies_aura(s.effect[i]) || s.effect_apply_aura_name[i] == 0 {
                 continue;
@@ -541,6 +633,8 @@ impl UnitAuras {
             h.auras[i] = Some(a);
         }
         if !h.is_empty() {
+            let me = self.value_caster(self.self_values.creature_type_mask);
+            self.apply_value_hooks(data, s, &mut h, Some(&me));
             self.add_holder(data, h);
         }
     }
@@ -548,9 +642,13 @@ impl UnitAuras {
     /** @brief `EffectApplyAura` from another unit's cast: one holder with the aura effects that target this
      * unit (not the caster's own), amounts computed by the caster (`amounts`, None keeps the own value).
      * Returns false when the stacking rules refused it. */
-    pub fn add_from_caster(&mut self, data: &AuraData, spell: u32, caster: u64, amounts: [Option<i32>; MAX_EFFECT_INDEX]) -> bool {
+    pub fn add_from_caster(
+        &mut self, data: &AuraData, spell: u32, caster: u64, amounts: [Option<i32>; MAX_EFFECT_INDEX],
+        caster_values: Option<&crate::scripts::spells::ValueCaster>,
+    ) -> bool {
         let Some(s) = data.spells.get(spell) else { return false };
         let mut h = self.new_holder(data, s, caster, 0, caster == self.guid);
+        h.added_by_spell = true;
         for i in 0..MAX_EFFECT_INDEX {
             if !is_effect_applies_aura(s.effect[i]) || s.effect_apply_aura_name[i] == 0 || s.effect_implicit_target_a[i] == 1 {
                 continue;
@@ -564,6 +662,9 @@ impl UnitAuras {
         if h.is_empty() {
             return false;
         }
+        // The caster's values before the hook: SetStackAmount recomputes from them.
+        let raw = h.auras.clone();
+        self.apply_value_hooks(data, s, &mut h, caster_values);
         // SetStackAmount with the caster present: a stacking aura of the same caster grows by one stack,
         // its amounts become stack x value (modifiers reapplied) and its duration refreshes.
         if s.stack_amount != 0
@@ -577,8 +678,17 @@ impl UnitAuras {
                 let old = &mut self.holders[idx];
                 old.stack = stack;
                 for i in 0..MAX_EFFECT_INDEX {
-                    if let (Some(a), Some(n)) = (old.auras[i].as_mut(), h.auras[i].as_ref()) {
+                    if let (Some(a), Some(n)) = (old.auras[i].as_mut(), raw[i].as_ref()) {
                         a.amount = n.amount.wrapping_mul(stack as i32);
+                    }
+                }
+                // SetStackAmount runs the value hook on stack x value.
+                if crate::scripts::spells::has_value_hook(&s.script_name) {
+                    let ctx = self.value_ctx(caster_values);
+                    let old = &mut self.holders[idx];
+                    let added = old.added_by_spell;
+                    for a in old.auras.iter_mut().flatten() {
+                        a.amount = crate::scripts::spells::on_aura_value_calculate(s, a.eff, stack, added, &ctx, data.spells, a.amount);
                     }
                 }
                 self.update_application(idx);
@@ -608,6 +718,8 @@ impl UnitAuras {
             h.auras[i] = Some(a);
         }
         if !h.is_empty() {
+            let me = self.value_caster(self.self_values.creature_type_mask);
+            self.apply_value_hooks(data, s, &mut h, Some(&me));
             self.add_holder(data, h);
         }
     }

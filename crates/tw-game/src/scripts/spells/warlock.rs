@@ -287,3 +287,37 @@ pub(super) fn curse_of_doom_after_deal(hk: &super::AuraHook, world: &dyn ProcWor
     out.push(super::hook_cast(hk, caster, caster, 18662, false));
 }
 
+
+/** @brief `spell_warlock_rapid_deterioration::OnAuraValueCalculate`: -(6 + haste %) cast speed, half for rank 1. */
+pub(super) fn rapid_deterioration_value(s: &SpellEntry, ctx: &super::AuraValueCtx, eff: usize, value: i32) -> i32 {
+    if eff > 1 || !matches!(s.id, 52555 | 52556) {
+        return value;
+    }
+    let cast_speed_mod = ctx.caster.as_ref().map_or(ctx.target_cast_speed_mod, |c| c.cast_speed_mod);
+    // GetSpellHastePercent.
+    let haste = if cast_speed_mod <= 0.0 {
+        0.0
+    } else {
+        let inc = 100.0f32 / cast_speed_mod - 100.0;
+        if inc > 0.0 { inc } else { 0.0 }
+    };
+    let mut increase = 6.0f32 + haste;
+    if s.id == 52555 {
+        increase *= 0.5;
+    }
+    super::float_to_int32(increase.ceil()).wrapping_neg()
+}
+
+/** @brief `spell_warlock_unleashed_potential_effect::OnAuraValueCalculate`: stack x fire (effect 0) or shadow (1)
+ * spell power x the effect's percent. */
+pub(super) fn unleashed_potential_effect_value(s: &SpellEntry, ctx: &super::AuraValueCtx, eff: usize, stack: u32, value: i32) -> i32 {
+    if eff > 1 {
+        return value;
+    }
+    let Some(power) = ctx.owner_spell_power else { return value };
+    let school_power = power[eff];
+    let percent = s.effect_base_points[eff].wrapping_add(s.effect_base_dice[eff] as i32);
+    // uint32 stack times int32 power times int32 percent is unsigned, then float.
+    let product = stack.wrapping_mul(school_power as u32).wrapping_mul(percent as u32);
+    super::float_to_int32(product as f32 / 100.0)
+}

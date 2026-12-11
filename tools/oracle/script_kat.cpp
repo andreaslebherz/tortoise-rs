@@ -36,6 +36,8 @@ Aura* SpellAuraHolder::GetAuraByEffectIndex(SpellEffectIndex eff) const
     return nullptr;
 }
 int32 katSpellPower = 0;
+int32 katSpellPowerShadow = 0;
+bool katShadowSet = false;
 int32 katChargesMod = 0;
 std::string katSpells;
 uint32 katAbsorb = 0;
@@ -133,6 +135,15 @@ int main()
         {"spell_warlock_curse_of_doom", [] { return new spell_warlock_curse_of_doom(); }},
         {"spell_mage_amplify_dampen_magic_aura", [] { return new spell_mage_amplify_dampen_magic_aura(); }},
         {"spell_shaman_calming_river", [] { return new spell_shaman_calming_river(); }},
+        {"spell_rogue_exploit_vulnerability", [] { return new spell_rogue_exploit_vulnerability(); }},
+        {"spell_rogue_rupture", [] { return new spell_rogue_rupture_aura(); }},
+        {"spell_rogue_cloaked_in_shadows", [] { return new spell_rogue_cloaked_in_shadows(); }},
+        {"spell_warlock_rapid_deterioration", [] { return new spell_warlock_rapid_deterioration(); }},
+        {"spell_warlock_unleashed_potential_effect", [] { return new spell_warlock_unleashed_potential_effect(); }},
+        {"spell_druid_tree_of_life_aura", [] { return new spell_druid_tree_of_life_aura(); }},
+        {"spell_paladin_vengeance", [] { return new spell_paladin_vengeance(); }},
+        {"spell_shaman_stoneskin", [] { return new spell_shaman_stoneskin(); }},
+        {"spell_item_gnomish_death_ray_periodic", [] { return new spell_item_gnomish_death_ray_periodic(); }},
         {"spell_shadowmeld", [] { return new spell_shadowmeld(); }},
         {"spell_dust_of_disappearance", [] { return new spell_dust_of_disappearance(); }},
         {"spell_wisdom_of_the_makaru", [] { return new spell_wisdom_of_the_makaru(); }},
@@ -186,6 +197,9 @@ int main()
         katRadius = 0.0f;
         katDuration = 0;
         katSpellPower = 0;
+        katSpellPowerShadow = 0;
+        katShadowSet = false;
+        int32 valueIn = 0;
         katChargesMod = 0;
         katSpells.clear();
         katAbsorb = 0;
@@ -288,6 +302,31 @@ int main()
             else if (k == "att") att = WeaponAttackType(u());
             else if (k == "dur") katDuration = i();
             else if (k == "spower") katSpellPower = i();
+            else if (k == "spshadow") { katSpellPowerShadow = i(); katShadowSet = true; }
+            else if (k == "value") valueIn = i();
+            else if (k == "added") holder.addedBySpell = v == "1";
+            else if (k == "a_an")
+            {
+                auto c = v.find(':');
+                holder.proto.EffectApplyAuraName[std::stoul(v.substr(0, c))] = std::stoul(v.substr(c + 1));
+            }
+            else if (k == "o_ap" || k == "v_ap") (k[0] == 'o' ? owner : victim).attackPower = std::stof(v);
+            else if (k == "o_apvs" || k == "v_apvs") (k[0] == 'o' ? owner : victim).apVersus = i();
+            else if (k == "o_spirit" || k == "v_spirit") (k[0] == 'o' ? owner : victim).spirit = std::stof(v);
+            else if (k == "o_cs" || k == "v_cs") (k[0] == 'o' ? owner : victim).castSpeed = std::stof(v);
+            else if (k == "o_ctmask") owner.creatureTypeMask = u();
+            else if (k == "v_combo") victim.combo = u();
+            else if (k == "v_maxhp") victim.maxHealth = u();
+            else if (k == "t1spell")
+            {
+                std::istringstream f(v);
+                std::string x;
+                std::getline(f, x, ':');
+                SpellEntry& t = sSpellMgr.spells[std::stoul(x)];
+                t.Id = std::stoul(x);
+                std::getline(f, x, ':'); t.EffectBasePoints[1] = std::stoi(x);
+                std::getline(f, x, ':'); t.EffectBaseDice[1] = std::stoul(x);
+            }
             else if (k == "o_basecost") katBaseCost = u();
             else if (k == "o_hp") owner.health = u();
             else if (k == "v_ptype") victim.powerType = u();
@@ -581,6 +620,11 @@ int main()
                 res = "applied";
                 if (auto* f = dynamic_cast<spell_warrior_flurry*>(s))
                     res += " st=" + std::to_string(f->m_slamCastTimeMod ? -f->m_slamCastTimeMod->value : 0);
+            }
+            else if (hook == "value")
+            {
+                int32 v = s->OnAuraValueCalculate(&aura, katAuraCaster, &owner, &holder.proto, aura.eff, nullptr, valueIn);
+                res = "value " + std::to_string(v);
             }
             else if (hook == "init")
             {

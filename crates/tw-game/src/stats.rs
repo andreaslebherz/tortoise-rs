@@ -1267,7 +1267,8 @@ impl PlayerStats {
         }
     }
 
-    fn total_attack_power(fs: &dyn FieldStore, att: usize) -> f32 {
+    /** @brief `GetTotalAttackPowerValue`: base plus mods times the multiplier, 0 when negative. */
+    pub fn total_attack_power(fs: &dyn FieldStore, att: usize) -> f32 {
         let (idx, idx_mod, idx_mult) = if att == RANGED_ATTACK {
             (f::UNIT_FIELD_RANGED_ATTACK_POWER, f::UNIT_FIELD_RANGED_ATTACK_POWER_MODS, f::UNIT_FIELD_RANGED_ATTACK_POWER_MULTIPLIER)
         } else {

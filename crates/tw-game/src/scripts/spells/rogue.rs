@@ -166,3 +166,39 @@ pub(super) fn setup(
 pub(super) fn shadow_of_death() -> ProcResult {
     ProcResult::Failed
 }
+
+/** @brief `spell_rogue_exploit_vulnerability::OnAuraValueCalculate`: 18 % / 30 % / 30 % of the caster's attack power. */
+pub(super) fn exploit_vulnerability_value(ctx: &super::AuraValueCtx, eff: usize, value: i32) -> i32 {
+    let Some(c) = &ctx.caster else { return value };
+    let attack_power = c.attack_power;
+    match eff {
+        0 => super::float_to_int32(attack_power * 0.18),
+        1 | 2 => super::float_to_int32(attack_power * 0.30),
+        _ => value,
+    }
+}
+
+/** @brief `spell_rogue_rupture_aura::OnAuraValueCalculate`: the bleed gains AP (with the versus bonus) x combo points (up
+ * to 3) / 100. */
+pub(super) fn rupture_value(s: &SpellEntry, ctx: &super::AuraValueCtx, eff: usize, value: i32) -> i32 {
+    let Some(c) = &ctx.caster else { return value };
+    if s.effect_apply_aura_name[eff] != crate::defines::aura::SPELL_AURA_PERIODIC_DAMAGE || !c.is_player {
+        return value;
+    }
+    let combo = c.combo_points.min(3) as u8;
+    // GetMeleeAttackPowerAgainst: float plus the int aura total.
+    let attack_power = c.attack_power + c.ap_versus_target as f32;
+    value.wrapping_add(super::float_to_int32(attack_power * f32::from(combo) / 100.0))
+}
+
+/** @brief `spell_rogue_cloaked_in_shadows::OnAuraValueCalculate`: the shield absorbs talent % of the caster's max health. */
+pub(super) fn cloaked_in_shadows_value(ctx: &super::AuraValueCtx, eff: usize, value: i32) -> i32 {
+    let Some(c) = &ctx.caster else { return value };
+    if eff != 0 {
+        return value;
+    }
+    let talent = |id: u32| c.auras.iter().find(|a| a.0 == id && a.1 == 0).map(|a| a.2);
+    let Some(amount) = talent(52709).or_else(|| talent(52707)) else { return value };
+    // uint32 max health times int32 amount: the product and the division are unsigned.
+    (c.max_health.wrapping_mul(amount as u32) / 100) as i32
+}

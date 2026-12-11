@@ -530,6 +530,8 @@ impl World {
 
     /** @brief `Spell::cast` + `handle_immediate` of a prepared cast taken out of its slot. */
     fn finish_cast_of(&mut self, account: u32, c: Cast) -> Vec<Packet> {
+        // Auras the cast puts on the caster read its current values (value hooks).
+        self.refresh_self_values(account);
         if let Some(p) = self.player_mut(account) {
             p.casting.last_ok = false;
         }

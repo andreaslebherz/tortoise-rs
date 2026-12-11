@@ -115,6 +115,16 @@ done
   python3 -I "$HERE/extract_hooks.py" "$S/spell_special.cpp" spell_shadowmeld:apply spell_dust_of_disappearance:apply \
       spell_wisdom_of_the_makaru:apply spell_frostfire:apply
   python3 -I "$HERE/extract_hooks.py" "$S/spells_turtle.cpp" spell_turtle_taming_quest_credit:apply
+  python3 -I "$HERE/extract_functions.py" "$S/spell_rogue.cpp" 'float GetMeleeAttackPowerAgainst('
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_rogue.cpp" spell_rogue_exploit_vulnerability:value spell_rogue_rupture_aura:value \
+      spell_rogue_cloaked_in_shadows:value
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_warlock.cpp" spell_warlock_rapid_deterioration:value \
+      spell_warlock_unleashed_potential_effect:value
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_druid.cpp" spell_druid_tree_of_life_aura:value
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_paladin.cpp" spell_paladin_vengeance:value
+  python3 -I "$HERE/extract_functions.py" "$S/spell_shaman.cpp" 'int32 GetEnhancingTotemsStoneskinPct('
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_shaman.cpp" spell_shaman_stoneskin:value
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_gnomish_death_ray_periodic:value
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

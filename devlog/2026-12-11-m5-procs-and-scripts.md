@@ -36,6 +36,8 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | Channels (Mind Flay bar, cancel on move, jump, new cast, Escape) | probe on port 8192 | bar, 3 ticks, cancel stops ticks |
 | Creature fear and root (FearMovementGenerator, random navmesh points) | probe on port 8192, Psychic Scream | mob flees 8 s, then fights again |
 | Cast and channel pushback | probe on port 8192, Greater Heal and Mind Flay under melee | delays 1000 + 800 ms; channel 3000 -> 1600 ms, 2 ticks |
+| S8g AuraScript value hooks (9 scripts) | same harness, new `value` hook | 2000 / 2000 new cases, 10 of 10 mutations caught |
+| Rogue combo points and finisher scaling | probe on port 8192, Garric | Rupture 100 per tick with 3 points |
 
 Findings worth telling:
 
@@ -129,6 +131,10 @@ Findings worth telling:
   the first live test showed a second gap: Psychic Scream hit zero targets. C++ area spells take anything that is
   not friendly; the port took only units hostile by faction, so a neutral mob that was already fighting you was
   safe from every area spell.
+- **The rogue who could not finish.** The value hook for Rupture passed L1 at once, so I went to see it live.
+  Rupture would not cast: no combo points. Sinister Strike had never awarded any, and even with points the damage
+  formula ignored them. Two missing lines of C++ semantics, invisible to every harness that feeds combo points in
+  as a number. The live check exists for exactly this.
 
 Also this week: a Windows update rebooted the machine mid-session and killed the shell. Nothing was lost (the
 work is committed per slice), but the dev servers needed a manual restart.

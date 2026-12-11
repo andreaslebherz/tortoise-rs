@@ -889,6 +889,9 @@ impl World {
             // ProcDamageAndSpell (attacker side): a dodged warrior swing marks the target for Overpower.
             if r.outcome == melee::Outcome::Dodge && self.player_mut(account).is_some_and(|p| p.class == 1) {
                 self.add_combo_points(account, victim.guid, 1);
+                if let Some(p) = self.player_mut(account) {
+                    p.combat.reactive_overpower = 4000;
+                }
             }
             // ProcDamageAndSpell: aura procs of both sides, before the damage lands.
             self.proc_damage_and_spell(proc::ProcSide::Player(account), Some(proc::ProcSide::Creature(index)), proc::ProcHit::swing(&r, melee::BASE_ATTACK));
@@ -1077,7 +1080,7 @@ impl World {
         let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut()) else { return };
         let ad = tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
         // Amounts come from the target's own level here; exact for fixed-value auras like Dazed.
-        if !p.auras.add_from_caster(&ad, spell, caster, [None; 3]) {
+        if !p.auras.add_from_caster(&ad, spell, caster, [None; 3], None) {
             return;
         }
         tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
@@ -1090,7 +1093,7 @@ impl World {
         }
     }
 
-    /** @brief `AddComboPoints` (capped at 5) with the 4 s Overpower reactive timer for warriors. */
+    /** @brief `AddComboPoints` (capped at 5; a new target starts over) and the combo target field. */
     pub(super) fn add_combo_points(&mut self, account: u32, target: u64, count: u8) {
         let Some(p) = self.player_mut(account) else { return };
         if p.combat.combo_target == target {
@@ -1099,7 +1102,6 @@ impl World {
             p.combat.combo_target = target;
             p.combat.combo_points = count.min(5);
         }
-        p.combat.reactive_overpower = 4000;
         p.fields.set(PLAYER_FIELD_COMBO_TARGET, target as u32);
         p.fields.set(PLAYER_FIELD_COMBO_TARGET + 1, (target >> 32) as u32);
         let b = p.fields.get(PLAYER_FIELD_BYTES);

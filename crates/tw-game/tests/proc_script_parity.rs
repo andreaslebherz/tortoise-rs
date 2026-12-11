@@ -62,6 +62,13 @@ impl Case {
                     t.mana_cost = x.get(4).map_or(0, |a| a.parse().expect("mana"));
                     c.extra_spells.push(t);
                 }
+                "t1spell" => {
+                    let x: Vec<&str> = v.split(':').collect();
+                    let mut t = SpellEntry { id: x[0].parse().expect("id"), ..Default::default() };
+                    t.effect_base_points[1] = x[1].parse().expect("bp");
+                    t.effect_base_dice[1] = x[2].parse().expect("dice");
+                    c.extra_spells.push(t);
+                }
                 "cdspell" => {
                     let x: Vec<&str> = v.split(':').collect();
                     let id = x[0].parse().expect("id");
@@ -581,6 +588,50 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             texts.push(format!("mask:{m:x}"));
         }
         "applied"
+    } else if c.s("hook") == "value" {
+        if let Some((e, name)) = c.s("a_an").split_once(':') {
+            aura_spell.effect_apply_aura_name[e.parse::<usize>().expect("eff")] = name.parse().expect("aura name");
+        }
+        let spower: i32 = c.s("spower").parse().unwrap_or(0);
+        let shadow = c.keys.get("spshadow").map_or(spower, |v| v.parse().expect("spshadow"));
+        let unit = |p: &str, name: char| {
+            let auras: Vec<u32> = c
+                .aura_list
+                .iter()
+                .filter(|x| x.0 == name)
+                .map(|x| x.1.spell)
+                .chain(if name == 'O' { c.owner_auras.iter().copied().collect::<Vec<_>>() } else { c.victim_auras.iter().copied().collect() })
+                .collect();
+            let is_player = c.s(&format!("{p}player")) == "1";
+            spells::ValueCaster {
+                is_player,
+                attack_power: c.f(&format!("{p}ap"), 0.0),
+                ap_versus_target: c.s(&format!("{p}apvs")).parse().unwrap_or(0),
+                combo_points: if name == 'O' { c.u("combo") } else { c.u("v_combo") },
+                auras: c.aura_list.iter().filter(|x| x.0 == name).map(|x| (x.1.spell, x.1.eff, x.1.amount)).collect(),
+                max_health: c.u(&format!("{p}maxhp")),
+                spirit: c.f(&format!("{p}spirit"), 0.0),
+                cast_speed_mod: c.f(&format!("{p}cs"), 1.0),
+                mod_owner_auras: is_player.then_some(auras),
+                spell_power: [spower, shadow],
+            }
+        };
+        let caster = match c.u("caster") {
+            1 => Some(unit("o_", 'O')),
+            9 if c.s("victim") != "none" => Some(unit("v_", 'V')),
+            _ => None,
+        };
+        let ctx = spells::AuraValueCtx {
+            owner_spell_power: caster.as_ref().filter(|x| x.is_player).map(|_| [spower, shadow]),
+            caster,
+            target_auras: c.aura_list.iter().filter(|x| x.0 == 'O').map(|x| x.1.spell).chain(c.owner_auras.iter().copied()).collect(),
+            target_cast_speed_mod: c.f("o_cs", 1.0),
+            death_ray_roll: if script == "spell_item_gnomish_death_ray_periodic" { rng.urand(100, 500) } else { 0 },
+        };
+        let stack = c.keys.get("a_stack").map_or(1, |v| v.parse().expect("stack"));
+        let v = spells::on_aura_value_calculate(&aura_spell, eff, stack, c.s("added") == "1", &ctx, &store, c.s("value").parse().unwrap_or(0));
+        regen_text = format!("value {v}");
+        &regen_text
     } else if c.s("hook") == "regen" {
         let (mut base, mut mp5): (f32, f32) = (c.s("base").parse().expect("base"), c.s("mp5").parse().expect("mp5"));
         let charges =

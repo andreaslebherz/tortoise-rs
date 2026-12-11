@@ -113,6 +113,8 @@ items cannot be moved, equipped or deleted yet.
 | C22 | Arcane Explosion or Psychic Scream among neutral (yellow) mobs | They are hit too (area spells used to skip non-hostile mobs) |
 | C23 | Let a mob hit you while casting Greater Heal (or Frostbolt, Shadow Bolt) | Cast bar jumps back a bit per hit (1 s, then 0.8, 0.6 ... down to 0.2 s), cast still finishes (new 2026-12-11) |
 | C24 | Let a mob hit you while channelling Mind Flay (or Arcane Missiles, Drain Life) | Channel bar shortens per hit and you get fewer ticks |
+| C25 | Rogue: Sinister Strike a mob three times | Three combo points show on the target frame (new 2026-12-11; combo points were never awarded before) |
+| C26 | Rogue: Eviscerate or Rupture with 1 and with 5 combo points | Damage grows with the points as the tooltip says; Rupture ticks also add a share of attack power (TWoW script) |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
 procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in
