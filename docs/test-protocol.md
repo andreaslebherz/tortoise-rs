@@ -126,6 +126,7 @@ items cannot be moved, equipped or deleted yet.
 | C35 | Stun a casting mob (Kidney Shot, Hammer of Justice, Charge stun) | The cast bar stops |
 | C37 | Fight a mob next to a healer mob (e.g. Timbermaw Shaman, Storm Bay Oracle, Condemned Cleric) and get the fought mob under half health | The healer heals it (or itself when it is the injured one), if it has the mana |
 | C38 | Pull a caster mob, let it drain its mana, then leave it alone (or evade) | In combat its mana comes back only a few points every 2 s; out of combat a third per 2 s. A damaged mob you leave alone refills a third of its health every 2 s |
+| C39 | Look at spawns with several possible creatures (e.g. Timbermaw Shaman / Totemic, Felwood) after a few respawns | Name, model and behaviour match; targeting, attacking and looting work on every variant |
 | C36 | Kick / Pummel / Shield Bash / Counterspell / Earth Shock a casting mob | Its cast bar stops ("interrupted"), and it does not cast spells of that school again for a few seconds |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),

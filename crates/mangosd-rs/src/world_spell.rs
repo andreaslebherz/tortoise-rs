@@ -717,7 +717,7 @@ impl World {
                 d = d.saturating_sub(resist as u32);
             }
         }
-        let target = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let target = self.creatures.guid(index);
         let log = Packet::new(
             op::SMSG_PERIODICAURALOG,
             sd::periodic_damage_log(target, caster, spell, SPELL_AURA_PERIODIC_DAMAGE, d, s.school, 0, resist),
@@ -752,7 +752,7 @@ impl World {
      * such auras exist and restored when the last one goes. */
     pub(super) fn recalc_creature_stats(&mut self, index: usize) {
         use tw_game::defines::aura::*;
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         let Some(c) = self.creatures.unit_mut(index) else { return };
         let mods: Vec<(u32, i32, i32)> = c
             .auras

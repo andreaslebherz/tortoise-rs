@@ -392,7 +392,7 @@ impl World {
     /** @brief Launches a run of creature `index` along `points` (`MoveSplineInit::Launch`) and tells its viewers. */
     pub(super) fn move_along(&mut self, index: usize, mut points: Vec<[f32; 3]>, facing: Option<f32>) {
         let ms = self.world_ms();
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         let speed = {
             let Some(c) = self.creatures.unit(index) else { return };
             BASE_RUN_SPEED * self.creatures.data().template(c.entry).map_or(1.0, |t| t.speed_run.max(0.1))
@@ -417,7 +417,7 @@ impl World {
     /** @brief Stops a running creature where it is now (`StopMoving`: a stop spline with its own id). */
     pub(super) fn stop_moving(&mut self, index: usize) {
         let ms = self.world_ms();
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         let Some(c) = self.creatures.unit_mut(index) else { return };
         let at = c.position(ms);
         if c.motion.take().is_none() {
@@ -661,7 +661,7 @@ impl World {
         };
         let flags_extra = template.map_or(0, |t| t.flags_extra);
         Some(Combatant {
-            guid: tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index)),
+            guid: self.creatures.guid(index),
             level,
             level_for_target,
             weapon_skill: [level_for_target * 5; 3],
@@ -1250,7 +1250,7 @@ impl World {
     /** @brief `AttackStart` without the assistance call; `called_assist` survives a target switch. */
     fn creature_attack_start_with(&mut self, index: usize, target: u64, now: i64, assisting: bool) {
         let ms = self.world_ms();
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         if super::proc::trace_procs() {
             eprintln!("mangosd-rs: creature {index} ({guid:#x}) attacks {target:#x}");
         }
@@ -1394,7 +1394,7 @@ impl World {
 
     /** @brief A creature gives up: full health, out of combat, no target. */
     pub(super) fn evade(&mut self, index: usize) {
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         let Some(c) = self.creatures.unit_mut(index) else { return };
         let Some(fight) = c.fight.take() else { return };
         let max = c.fields.get(UNIT_FIELD_MAXHEALTH);
@@ -1421,7 +1421,7 @@ impl World {
 
     /** @brief A creature died to `killer`'s blow: dead flags, combat over, kill XP. */
     pub(super) fn creature_died(&mut self, index: usize, killer: u32, now: i64) {
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         self.stop_moving(index);
         let (level, entry) = {
             let Some(c) = self.creatures.unit_mut(index) else { return };
@@ -1556,7 +1556,7 @@ impl World {
     fn flush_values(&mut self, creatures: &BTreeSet<usize>) {
         let mut updates: Vec<(u64, Vec<u8>, Vec<u8>)> = Vec::new(); // guid, block for others, block for self
         for &i in creatures {
-            let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i));
+            let guid = self.creatures.guid(i);
             let Some(c) = self.creatures.unit_mut(i) else { continue };
             if c.fields.changed().next().is_none() {
                 continue;

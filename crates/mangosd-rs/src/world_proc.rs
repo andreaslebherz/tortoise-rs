@@ -482,7 +482,7 @@ impl ProcWorld for WorldView<'_> {
         let me = p.movement.pos;
         let my_faction = p.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
         let except = match self.other {
-            Some(ProcSide::Creature(i)) => Some(tw_world::creature::CreatureData::full_guid(self.w.creatures.spawn(i))),
+            Some(ProcSide::Creature(i)) => Some(self.w.creatures.guid(i)),
             _ => None,
         };
         let ms = self.w.world_ms();
@@ -554,7 +554,7 @@ impl World {
     pub(super) fn side_guid(&self, side: ProcSide) -> u64 {
         match side {
             ProcSide::Player(a) => self.sessions.get(&a).and_then(|s| s.player.as_ref()).map_or(0, |p| p.guid),
-            ProcSide::Creature(i) => tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i)),
+            ProcSide::Creature(i) => self.creatures.guid(i),
         }
     }
 
@@ -975,7 +975,7 @@ impl World {
             ProcAction::TriggerDamage { spell, eff } => {
                 if let (ProcSide::Player(account), Some(ProcSide::Creature(i))) = (owner, other) {
                     let Some(s) = self.game.spells.get(spell).cloned() else { return };
-                    let Some(guid) = self.creatures.unit(i).map(|_| tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))) else { return };
+                    let Some(guid) = self.creatures.unit(i).map(|_| self.creatures.guid(i)) else { return };
                     let Some((_, miss)) = self.roll_spell_target(account, &s, guid) else { return };
                     let hit = spell::PendingHit { due_ms: 0, account, spell, target: guid, crit: false, miss, bp: [None; 3], trigger_eff: Some(eff), from_proc: true };
                     self.apply_spell_hit(&hit);
@@ -1213,7 +1213,7 @@ impl World {
                 self.sync_side_auras(ProcSide::Player(account));
             }
             (Some(ProcSide::Player(account)), Some(ProcSide::Creature(i))) => {
-                let Some(guid) = self.creatures.unit(i).map(|_| tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))) else { return };
+                let Some(guid) = self.creatures.unit(i).map(|_| self.creatures.guid(i)) else { return };
                 let Some((crit, miss)) = self.roll_spell_target(account, &s, guid) else { return };
                 let me = self.player_mut(account).map_or(0, |p| p.guid);
                 let (hits, misses): (Vec<u64>, Vec<(u64, u8)>) = if miss == 0 { (vec![guid], vec![]) } else { (vec![], vec![(guid, miss)]) };
@@ -1227,7 +1227,7 @@ impl World {
             (Some(ProcSide::Creature(i)), Some(ProcSide::Player(account)))
                 if (0..3).all(|k| s.effect[k] == 0 || tw_game::spell::is_effect_applies_aura(s.effect[k])) =>
             {
-                let Some(guid) = self.creatures.unit(i).map(|_| tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))) else { return };
+                let Some(guid) = self.creatures.unit(i).map(|_| self.creatures.guid(i)) else { return };
                 let go = Packet::new(
                     op::SMSG_SPELL_GO,
                     tw_game::cast::spell_go(guid, spell, 0, &[self.player(account).map_or(0, |p| p.guid)], &[], &Default::default()),

@@ -535,7 +535,12 @@ impl CreatureData {
 
     /** @brief The full GUID of a spawn: the first id of its list, whatever id was chosen. */
     pub fn full_guid(spawn: &CreatureSpawn) -> u64 {
-        HIGHGUID_UNIT << 48 | u64::from(spawn.ids[0]) << 24 | u64::from(spawn.guid)
+        Self::unit_guid(spawn.ids[0], spawn.guid)
+    }
+
+    /** @brief `ObjectGuid(HIGHGUID_UNIT, entry, low)`: the entry is the id chosen for the spawn. */
+    pub fn unit_guid(entry: u32, low: u32) -> u64 {
+        HIGHGUID_UNIT << 48 | u64::from(entry) << 24 | u64::from(low)
     }
 
     /** @brief `LoadCreatureAddon` aura list: the addon's auras, else the template's. */
@@ -591,7 +596,7 @@ impl CreatureData {
         use unit::*;
         let t = self.templates.get(&choice.entry)?;
         let addon = self.addon(spawn.guid);
-        let guid = Self::full_guid(spawn);
+        let guid = Self::unit_guid(choice.entry, spawn.guid);
         let mut f = Fields::new(type_id::UNIT);
         f.set(object::OBJECT_FIELD_GUID, guid as u32);
         f.set(object::OBJECT_FIELD_GUID + 1, (guid >> 32) as u32);
@@ -826,7 +831,7 @@ impl CreatureData {
         let walk = t.is_some_and(|t| t.flags_extra & CREATURE_FLAG_EXTRA_ALWAYS_RUN == 0);
         let block = Block::Create {
             kind: kind::CREATE_OBJECT,
-            guid: Self::full_guid(spawn),
+            guid: Self::unit_guid(entry, spawn.guid),
             type_id: type_id::UNIT,
             movement: MovementBlock {
                 flags: flag::LIVING | flag::HAS_POSITION | flag::ALL,

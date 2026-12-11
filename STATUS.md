@@ -260,8 +260,8 @@ its ally at 49% (Healing Wave 752). `Creature::RegenerateAll` every 2 s (`regene
 max/3 health and mana, in combat mana `GetRegenMPPerSpirit` at spirit 0 x Rate.Mana (paladin 7, mage 6,
 others 0) outside the five-second rule. Probe: Storm Bay Oracle goes dry after 6 Lightning Bolts (cost 320 at
 level 54) and regains 7 per 2 s.
-Known bug: creature guids carry the spawn's first entry, C++ uses the chosen variant (`creature.id2..`); the
-client sees the right OBJECT_FIELD_ENTRY, but guid-based entry checks (probe filter) can mismatch.
+Creature guids carry the chosen entry (`ObjectGuid(HIGHGUID_UNIT, cinfo->entry, low)`), as do the per-guid
+scale lookups; `Creatures::index_of` is a low-guid hash lookup instead of a scan over all built creatures.
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

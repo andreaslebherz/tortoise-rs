@@ -20,6 +20,8 @@ const SIZE_MARGIN: f32 = 20.0;
 /** @brief A creature built from a spawn. */
 pub struct Built {
     pub entry: u32,
+    /** @brief The object guid with the chosen entry. */
+    pub guid: u64,
     pub fields: Fields,
     /** @brief Dead until its respawn time: not shown to the living. */
     pub waiting: bool,
@@ -195,6 +197,8 @@ pub struct Creatures {
     by_map: HashMap<u32, SpatialIndex<usize>>,
     /** @brief Spawn index -> creature; `None` for a spawn that cannot be built. */
     built: HashMap<usize, Option<Built>>,
+    /** @brief Spawn low guid -> spawn index. */
+    by_low: HashMap<u32, usize>,
     /** @brief Spawn guid -> respawn time (unix seconds) from `creature_respawn`. */
     respawn: HashMap<u32, i64>,
     /** @brief Visibility distance in yards. */
@@ -229,9 +233,11 @@ impl Creatures {
             .map_err(|e| e.to_string())?
             .into_iter()
             .collect();
+        let by_low = data.spawns.iter().enumerate().map(|(i, s)| (s.guid, i)).collect();
         Ok(Self {
             data,
             by_map,
+            by_low,
             built: HashMap::new(),
             respawn,
             range,
@@ -253,7 +259,7 @@ impl Creatures {
                     if !waiting {
                         // LoadCreatureAddon: the addon's (or template's) auras.
                         let auras = data.default_auras(spawn.guid, choice.entry).to_vec();
-                        let guid = tw_world::creature::CreatureData::full_guid(spawn);
+                        let guid = tw_world::creature::CreatureData::unit_guid(choice.entry, spawn.guid);
                         unit_auras = Some(tw_world::creature::apply_default_auras(
                             &mut fields,
                             game,
@@ -265,6 +271,7 @@ impl Creatures {
                     fields.sync_mirror();
                     Some(Built {
                         entry: choice.entry,
+                        guid: tw_world::creature::CreatureData::unit_guid(choice.entry, spawn.guid),
                         fields,
                         waiting,
                         fight: None,
@@ -328,7 +335,7 @@ impl Creatures {
             let npc_flags = b.fields.get(unit::UNIT_NPC_FLAGS);
             let own = f32::from_bits(b.fields.get(unit::UNIT_FIELD_BOUNDINGRADIUS));
             let spawn = &self.data.spawns[i];
-            let guid = CreatureData::full_guid(spawn);
+            let guid = CreatureData::unit_guid(entry, spawn.guid);
             let grey = if visible.contains(&guid) {
                 GREY_DISTANCE
             } else {
@@ -365,11 +372,13 @@ impl Creatures {
 
     /** @brief The spawn index of a built creature by full GUID. */
     pub fn index_of(&self, guid: u64) -> Option<usize> {
-        self.built
-            .iter()
-            .filter(|(_, b)| b.is_some())
-            .map(|(&i, _)| i)
-            .find(|&i| CreatureData::full_guid(&self.data.spawns[i]) == guid)
+        let &i = self.by_low.get(&((guid & 0xFF_FFFF) as u32))?;
+        self.unit(i).filter(|b| b.guid == guid).map(|_| i)
+    }
+
+    /** @brief The object guid of a spawn: the built creature's, else one with the spawn's first id. */
+    pub fn guid(&self, index: usize) -> u64 {
+        self.unit(index).map_or_else(|| CreatureData::full_guid(&self.data.spawns[index]), |b| b.guid)
     }
 
     /** @brief A built creature. */

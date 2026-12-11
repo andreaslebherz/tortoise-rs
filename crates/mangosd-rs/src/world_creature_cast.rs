@@ -257,7 +257,7 @@ impl World {
     fn try_to_cast(&mut self, index: usize, target: Option<CastTarget>, s: &SpellEntry, flags: u32, chance: u32) -> u32 {
         let Some(target) = target else { return SPELL_FAILED_OTHER };
         let ms = self.world_ms();
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         let map = self.creatures.spawn(index).map;
         let Some(c) = self.creatures.unit_mut(index) else { return SPELL_FAILED_OTHER };
         let c_pos = c.position(ms);
@@ -274,7 +274,7 @@ impl World {
                 Some((Some(account), p.guid, [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]], p.fields.clone(), p.casting.current.is_some(), p.auras.holders.iter().any(|h| h.spell == s.id)))
             }
             CastTarget::Creature(i) => {
-                let t_guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i));
+                let t_guid = self.creatures.guid(i);
                 let Some(t) = self.creatures.unit_mut(i) else { return SPELL_FAILED_OTHER };
                 if t.died_at.is_some() {
                     return SPELL_FAILED_OTHER;
@@ -428,7 +428,7 @@ impl World {
 
     /** @brief A creature's cast stops (stun, fear, interrupt): SMSG_SPELL_FAILED_OTHER to the viewers. */
     pub(super) fn interrupt_creature_cast(&mut self, index: usize) {
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         let Some(cast) = self.creatures.unit_mut(index).and_then(|c| c.cast.take()) else { return };
         self.send_to_viewers(guid, &super::cast::interrupted(guid, cast.spell));
     }
@@ -456,7 +456,7 @@ impl World {
     /** @brief `Spell::cast` of a creature: power, SMSG_SPELL_GO with the hit roll, then the effects. */
     fn finish_creature_cast(&mut self, index: usize, spell: u32, target: CastTarget) {
         let Some(s) = self.game.spells.get(spell).cloned() else { return };
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         if self.creatures.unit(index).is_none_or(|c| c.died_at.is_some()) {
             return;
         }
@@ -480,7 +480,7 @@ impl World {
                 if self.creatures.unit(i).is_none_or(|c| c.died_at.is_some()) {
                     return;
                 }
-                tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))
+                self.creatures.guid(i)
             }
         };
         let miss = match target {
@@ -528,9 +528,9 @@ impl World {
     /** @brief Effects of a creature's spell on itself or another creature: auras through the target's aura
      * engine, heals (rolled at the caster's level); others are reported. */
     fn creature_effects_on(&mut self, caster: usize, index: usize, s: &SpellEntry, mask: u32) {
-        let caster_guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(caster));
+        let caster_guid = self.creatures.guid(caster);
         let caster_level = self.creatures.unit(caster).map_or(1, |c| c.fields.get(UNIT_FIELD_LEVEL));
-        let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let guid = self.creatures.guid(index);
         let game = &self.game;
         let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
         let mut aura_mask = 0u32;
@@ -583,7 +583,7 @@ impl World {
     /** @brief `DoAllEffectOnTarget` of a creature's spell on a player: auras, then school / weapon damage
      * (done, taken, resist, absorb, log, deal). */
     fn creature_spell_hit_player(&mut self, index: usize, account: u32, s: &SpellEntry) {
-        let caster = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        let caster = self.creatures.guid(index);
         let target_effects: Vec<usize> = (0..3).filter(|&i| s.effect[i] != 0 && s.effect_implicit_target_a[i] != TARGET_UNIT_CASTER).collect();
         if target_effects.iter().any(|&i| is_effect_applies_aura(s.effect[i])) {
             self.apply_creature_aura_bp(account, caster, s.id, [None; 3]);
