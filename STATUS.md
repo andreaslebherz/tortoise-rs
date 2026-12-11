@@ -249,6 +249,10 @@ Gaps: friendly target searches (heals on allies), missiles (applied at once), ar
 (Kick, Counterspell), school lockouts, creature spell cooldown categories, C++ draw order of the targets.
 Probe: Dark Caster (EPL) chains Shadow Bolt (3 s bar, 374-456 shadow, one resist) and Shadow Word: Pain
 (98/tick); Vile Tutor casts Shadow Shield once.
+Player interrupts (`EffectInterruptCast` on creatures): silenceable casts with SPELL_INTERRUPT_FLAG_DAMAGE stop
+and their school is locked for the interrupting spell's duration (`ProhibitSpellSchool`; the spell list
+refuses locked schools). Interrupt-only spells (Counterspell) now reach their target (hit roll included).
+Probe `PROBE_REACT=1769`: Kick 150 ms into a Shadow Bolt interrupts it; next Shadow Bolt 6.3 s later.
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

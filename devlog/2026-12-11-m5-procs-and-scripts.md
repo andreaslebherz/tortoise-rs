@@ -43,6 +43,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | Creature DoTs on players | probe, Garric vs Living Decay (`PROBE_FIGHT_ENTRY`) | Withered Touch 93 per 10 s |
 | Creature assistance and call for help | probe, Garric vs Skeletal Executioners | 2 assistants after 1.5 s |
 | S9 creature spell lists | probe, Garric vs Dark Caster | Shadow Bolt bars, SW:P ticks, Shadow Shield once |
+| Interrupts and school lockout | probe `PROBE_REACT`, Kick vs Dark Caster | interrupted, next cast after 6.3 s |
 
 Findings worth telling:
 

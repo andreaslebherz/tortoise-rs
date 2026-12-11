@@ -4,7 +4,8 @@
  * cast on the player victim (school and weapon damage, auras) or on the creature itself (auras, heals).
  * Creatures never crit with spells (C++ `IsSpellCrit` returns before any roll).
  * Not yet: target types other than self / victim (friendly searches, second aggro), spell scripts of list
- * entries, school lockouts, interrupts by players, missiles, area effects, other effects (reported once).
+ * entries, missiles, area effects, other effects (reported once). Player interrupts (`EffectInterruptCast`)
+ * stop silenceable casts and lock their school.
  */
 
 use tw_game::aura::{AuraData, UnitAuras};
@@ -48,8 +49,9 @@ const UNIT_FLAG_PACIFIED: u32 = 0x0002_0000;
 /** @brief `SPELL_PREVENTION_TYPE_SILENCE`, `SPELL_PREVENTION_TYPE_PACIFY`. */
 const PREVENTION_SILENCE: u32 = 1;
 const PREVENTION_PACIFY: u32 = 2;
-/** @brief `SPELL_INTERRUPT_FLAG_MOVEMENT`. */
+/** @brief `SPELL_INTERRUPT_FLAG_MOVEMENT`, `SPELL_INTERRUPT_FLAG_DAMAGE`. */
 const INTERRUPT_MOVEMENT: u32 = 0x1;
+const SPELL_INTERRUPT_FLAG_DAMAGE: u32 = 0x2;
 /** @brief `TARGET_UNIT_CASTER`. */
 const TARGET_UNIT_CASTER: u32 = 1;
 
@@ -67,6 +69,8 @@ pub struct CreatureAi {
     pub casting_delay: u32,
     /** @brief `SetCombatMovement(false)` + `SetMeleeAttack(false)` after a CF_MAIN_RANGED_SPELL cast. */
     pub ranged: bool,
+    /** @brief `ProhibitSpellSchool`: world ms until which each school is locked. */
+    pub school_lock_until: [u32; 7],
 }
 
 /** @brief A creature's spell in progress (`CURRENT_GENERIC_SPELL`). */
@@ -106,7 +110,7 @@ impl World {
                 AiSpell { entry, cooldown }
             })
             .collect();
-        CreatureAi { spells, casting_delay: CASTING_DELAY, ranged: false }
+        CreatureAi { spells, casting_delay: CASTING_DELAY, ranged: false, school_lock_until: [0; 7] }
     }
 
     /** @brief Per tick, before the swings: casts in progress, then the AI spell lists of fighting creatures. */
@@ -293,6 +297,13 @@ impl World {
         if control.stunned {
             return SPELL_FAILED_OTHER;
         }
+        let mask = sd::school_mask(s);
+        let locked = self.creatures.unit(index).and_then(|c| c.ai.as_ref()).is_some_and(|ai| {
+            (0..7).any(|school| mask & (1 << school) != 0 && ai.school_lock_until[school] > ms)
+        });
+        if locked {
+            return SPELL_FAILED_OTHER;
+        }
         let uflags = c_fields.get(UNIT_FIELD_FLAGS);
         if (uflags & UNIT_FLAG_SILENCED != 0 && s.prevention_type == PREVENTION_SILENCE)
             || (uflags & UNIT_FLAG_PACIFIED != 0 && s.prevention_type == PREVENTION_PACIFY)
@@ -384,6 +395,26 @@ impl World {
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         let Some(cast) = self.creatures.unit_mut(index).and_then(|c| c.cast.take()) else { return };
         self.send_to_viewers(guid, &super::cast::interrupted(guid, cast.spell));
+    }
+
+    /** @brief `EffectInterruptCast` on a creature: a silenceable cast that damage interrupts stops and its
+     * school is locked for the interrupting spell's duration. */
+    pub(super) fn effect_interrupt_cast(&mut self, index: usize, s: &SpellEntry) {
+        let Some(cast) = self.creatures.unit(index).filter(|c| c.died_at.is_none()).and_then(|c| c.cast) else { return };
+        let Some(cur) = self.game.spells.get(cast.spell) else { return };
+        if cur.prevention_type != PREVENTION_SILENCE || cur.interrupt_flags & SPELL_INTERRUPT_FLAG_DAMAGE == 0 {
+            return;
+        }
+        let mask = sd::school_mask(cur);
+        let until = self.world_ms().saturating_add(self.game.rules.duration(s).max(0) as u32);
+        if let Some(ai) = self.creatures.unit_mut(index).and_then(|c| c.ai.as_mut()) {
+            for school in 0..7 {
+                if mask & (1 << school) != 0 {
+                    ai.school_lock_until[school] = until;
+                }
+            }
+        }
+        self.interrupt_creature_cast(index);
     }
 
     /** @brief `Spell::cast` of a creature: power, SMSG_SPELL_GO with the hit roll, then the effects. */

@@ -47,9 +47,10 @@ fn target_aura_effect(s: &tw_game::spell::SpellEntry, i: usize) -> bool {
     s.effect[i] == SPELL_EFFECT_APPLY_AURA && s.effect_apply_aura_name[i] != 0 && s.effect_implicit_target_a[i] != 1
 }
 
-/** @brief The spell deals direct school damage or puts a harmful aura on its unit target. */
+/** @brief The spell deals direct school damage, interrupts, or puts a harmful aura on its unit target. */
 pub(super) fn deals_school_damage(s: &tw_game::spell::SpellEntry, store: &tw_game::spell::SpellStore) -> bool {
     s.effect.contains(&SPELL_EFFECT_SCHOOL_DAMAGE)
+        || s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_INTERRUPT_CAST)
         || s.effect.iter().any(|&e| is_weapon_effect(e))
         || ((0..3).any(|i| target_aura_effect(s, i)) && !s.is_positive_spell(store))
 }
@@ -461,6 +462,10 @@ impl World {
             self.spell_aggro(index, caster, now);
             return;
         }
+        if h.trigger_eff.is_none() && s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_INTERRUPT_CAST) {
+            self.effect_interrupt_cast(index, &s);
+        }
+        let Some(p) = self.sessions.get(&h.account).and_then(|x| x.player.as_ref()) else { return };
         let a: Combatant = Self::player_combatant(&self.game, p);
         let Some(v) = self.creature_combatant(index, a.level) else { return };
         let class = p.class;

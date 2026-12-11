@@ -456,6 +456,35 @@ fn fight(
             println!("stepped back {yards} yards to ({:.1}, {:.1}, {:.1})", back[0], back[1], back[2]);
         }
     }
+    // PROBE_REACT=<spell>: cast it on the target as soon as another unit's SMSG_SPELL_START arrives
+    // (interrupt tests: Kick, Counterspell).
+    if let Some(spell) = std::env::var("PROBE_REACT").ok().and_then(|v| v.parse::<u32>().ok()) {
+        let t0 = std::time::Instant::now();
+        let end = t0 + Duration::from_secs(seconds);
+        while std::time::Instant::now() < end {
+            for p in world.collect(Duration::from_millis(100)) {
+                let interesting = matches!(
+                    p.opcode,
+                    op::SMSG_SPELL_START | op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT | op::SMSG_SPELL_FAILED_OTHER | op::SMSG_SPELLNONMELEEDAMAGELOG
+                );
+                if interesting {
+                    let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
+                    println!("{:6} ms {} {hex}", t0.elapsed().as_millis(), tw_proto::opcodes::name(p.opcode));
+                }
+                let caster = tw_proto::Reader::new(&p.body).packed_guid().unwrap_or(0);
+                if p.opcode == op::SMSG_SPELL_START && caster != character.guid {
+                    let mut body = spell.to_le_bytes().to_vec();
+                    body.extend_from_slice(&0x0002u16.to_le_bytes());
+                    let mut w = tw_proto::Writer::new();
+                    w.packed_guid(target.0);
+                    body.extend(w.into_bytes());
+                    world.send(op::CMSG_CAST_SPELL, body)?;
+                    println!("react: cast {spell}");
+                }
+                packets.push(p);
+            }
+        }
+    }
     // PROBE_FIGHT_CAST=<spell>[,<spell>...]: cast them in turn on the target every 3 s during the fight
     // (abilities, next-swing spells; e.g. three Sinister Strikes, then Rupture).
     let list: Vec<u32> = std::env::var("PROBE_FIGHT_CAST").map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
