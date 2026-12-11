@@ -54,6 +54,11 @@ PROC = {
     "spell_paladin_sanctified_command": [45955],
     "spell_paladin_seal_of_righteousness": [20154, 21084, 20293],
     "spell_paladin_shield_specialization": [20148, 20149],
+    "spell_shaman_earth_shield": [45525, 51525, 1],
+    "spell_shaman_elemental_focus": [16164],
+    "spell_shaman_lightning_shield": [324, 325, 905, 945, 8134, 10431, 10432, 1],
+    "spell_shaman_tidal_surge": [51491, 51492, 51490],
+    "spell_shaman_water_shield": [45527, 51533, 1],
 }
 CHECK = {
     "spell_mage_flash_freeze": [51999, 52501],
@@ -73,6 +78,9 @@ CHECK = {
     "spell_paladin_repentance_passive": [51556],
     "spell_paladin_sanctified_command": [45955],
     "spell_paladin_seal_of_righteousness": [20154, 21084, 20293],
+    "spell_shaman_lightning_speed": [51500],
+    "spell_shaman_stormstrike": [52412, 17364],
+    "spell_shaman_tidal_surge": [51491, 51492, 51490],
 }
 ENRAGED = [12328, 1719, 12880, 14201, 14202, 14203, 14204, 28682]
 SPECIAL_PROC = [26654, 12723, 1680, 20647, 52942, 2054, 2050, 1449, 10, 22482]
@@ -198,6 +206,30 @@ def shape(r, script, t):
             t.append(f"o_aura={a}")
         if r.random() < 0.5:
             paladin_focus(r, script, t)
+    elif script.startswith("spell_shaman_"):
+        put(t, "a_fam", r.choice([11, 11, 0]))
+        put(t, "a_ff", f"{r.choice([1 << 40, 1 << 43, 1 << 40 | 1 << 43, 1]):x}")
+        put(t, "p_fam", r.choice([11, 11, 0]))
+        put(t, "p_ff", f"{r.choice([1, 1, 1 << 3, 0]):x}")
+        put(t, "p_icon", r.choice([2210, 0, 0]))
+        put(t, "p_id", r.choice([51386, 52419, 52421, 403, 331, r.randint(1, 60000)]))
+        put(t, "victim", r.choice(["alive", "alive", "none"]))
+        put(t, "caster", r.choice([1, 9, 5, 3]))
+        put(t, "c_exists", r.choice([1, 0]))
+        put(t, "near", r.choice([1, 1, 0]))
+        put(t, "a_trig", r.choice([16246, 16246, 0, r.randint(1, 30000)]))
+        put(t, "o_basecost", r.choice([0, r.randint(1, 2000), 4000000000]))
+        put(t, "amount", r.choice([r.randint(-20, 100), r.randint(0, 3000)]))
+        put(t, "flag", r.choice([0x4000, 0x4000, 4, 0]))
+        put(t, "ex", r.choice([1, 2, 0, 0x10]))
+        put(t, "is_victim", r.choice([0, 0, 1]))
+        put(t, "cooldown", r.choice([0, 0, 3]))
+        for a in r.sample([51848, 51848, 16246, 46761, 46762, 29203, 26364, 1], r.randint(0, 3)):
+            t.append(f"o_aura={a}")
+        if r.random() < 0.5:
+            t.append("v_aura=29203")
+        if r.random() < 0.3:
+            t.append(f"cd=O:{r.choice([26364, 26363, 26370])}")
     elif script == "spell_druid_eclipse":
         put(t, "eff", 0)
         put(t, "a_trig", r.choice([51442, 51443, 51443, 7]))
@@ -344,7 +376,7 @@ def main():
             t.append(f"e_pct={r.choice([20.0, 19.99, 20.01, r.uniform(0, 100)]):.2f}")
             t.append(f"e_armor={r.randint(1, 100)}")
         t.append(steps(r, pid, script))
-        if not check or script.startswith(("spell_hunter_", "spell_paladin_")):
+        if not check or script.startswith(("spell_hunter_", "spell_paladin_", "spell_shaman_")):
             shape(r, script, t)
         for k in ("r1", "r2"):
             if r.random() < 0.8:

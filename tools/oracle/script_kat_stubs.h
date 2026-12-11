@@ -90,6 +90,9 @@ enum SpellEffects { SPELL_EFFECT_SCHOOL_DAMAGE = 2, SPELL_EFFECT_ADD_COMBO_POINT
 #define INVENTORY_SLOT_BAG_0 255
 #define EQUIPMENT_SLOT_MAINHAND 15
 extern int32 katSpellPower;
+extern uint32 katBaseCost;
+extern bool katNear;
+#define VISIBILITY_DISTANCE_NORMAL 100.0f
 #define PLAYER_CHEAT_ALWAYS_PROC 1
 #define MAX_EFFECT_INDEX 3
 #define SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK 65
@@ -352,6 +355,13 @@ public:
     Spell* GetCurrentSpell(CurrentSpellTypes) const { return current; }
     Aura* GetAura(uint32 id, SpellEffectIndex eff) const { return id == 12654 && eff == EFFECT_INDEX_0 ? ignite : nullptr; }
     void RemoveAurasDueToSpell(uint32 id) { katOut += " remove:" + std::to_string(id); }
+    void RemoveAurasDueToSpellByCancel(uint32 id) { katOut += " remove:" + std::to_string(id); }
+    bool IsWithinDistInMap(Unit const*, float) const { return katNear; }
+    SpellAuraHolder* GetSpellAuraHolder(uint32 id) const
+    {
+        static SpellAuraHolder any;
+        return HasAura(id) ? &any : nullptr;
+    }
     void RemoveSpellCooldown(uint32 id, bool) { katOut += " clearcd:" + std::to_string(id); }
     void DealHeal(Unit*, uint32 amount, SpellEntry const* s) { katOut += " heal:" + std::to_string(amount) + ":" + std::to_string(s->Id); }
     void RemoveAurasByCasterSpell(uint32 id, ObjectGuid caster) { katOut += " removecaster:" + std::to_string(id) + ":" + std::to_string(caster.raw); }
@@ -441,3 +451,6 @@ struct AuraScript
     virtual std::optional<SpellAuraProcResult> OnProc(Unit*, Unit*, uint32, int32, Aura*, SpellEntry const*, uint32, uint32, uint32) { return std::nullopt; }
     virtual std::optional<SpellProcEventTriggerCheck> OnCheckProc(Unit const*, Unit*, SpellAuraHolder*, SpellEntry const*, uint32, uint32, WeaponAttackType, bool) { return std::nullopt; }
 };
+
+/** @brief spell_shaman.cpp `CalculateBasePowerCost`: the world's answer (rank and level parts live there). */
+inline uint32 CalculateBasePowerCost(SpellEntry const*, Unit*) { return katBaseCost; }

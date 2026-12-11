@@ -243,6 +243,12 @@ impl ProcWorld for Case {
     fn owner_spell_power(&self, _: u32) -> i32 {
         self.s("spower").parse().unwrap_or(0)
     }
+    fn unit_within(&self, _: ProcUnit, _: f32) -> bool {
+        self.s("near") == "1"
+    }
+    fn owner_base_power_cost(&self, _: &SpellEntry) -> u32 {
+        self.u("o_basecost")
+    }
 }
 
 impl Case {

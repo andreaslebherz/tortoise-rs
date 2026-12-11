@@ -25,6 +25,8 @@ Unit* katAuraCaster = nullptr;
 uint64 katOwnerGuid = 0;
 int32 katDuration = 0;
 int32 katSpellPower = 0;
+uint32 katBaseCost = 0;
+bool katNear = false;
 Unit* katAuraTarget = nullptr;
 
 char katName(ObjectGuid g)
@@ -74,6 +76,13 @@ int main()
         {"spell_paladin_sanctified_command", [] { return new spell_paladin_sanctified_command(); }},
         {"spell_paladin_seal_of_righteousness", [] { return new spell_paladin_seal_of_righteousness(); }},
         {"spell_paladin_shield_specialization", [] { return new spell_paladin_shield_specialization(); }},
+        {"spell_shaman_earth_shield", [] { return new spell_shaman_earth_shield(); }},
+        {"spell_shaman_elemental_focus", [] { return new spell_shaman_elemental_focus(); }},
+        {"spell_shaman_lightning_shield", [] { return new spell_shaman_lightning_shield(); }},
+        {"spell_shaman_lightning_speed", [] { return new spell_shaman_lightning_speed(); }},
+        {"spell_shaman_stormstrike", [] { return new spell_shaman_stormstrike(); }},
+        {"spell_shaman_tidal_surge", [] { return new spell_shaman_tidal_surge(); }},
+        {"spell_shaman_water_shield", [] { return new spell_shaman_water_shield(); }},
         {"spell_hunter_coordinated_assault", [] { return new spell_hunter_coordinated_assault(); }},
         {"spell_hunter_experimental_ammunition", [] { return new spell_hunter_experimental_ammunition(); }},
         {"spell_hunter_improved_mend_pet", [] { return new spell_hunter_improved_mend_pet(); }},
@@ -99,6 +108,8 @@ int main()
         katRadius = 0.0f;
         katDuration = 0;
         katSpellPower = 0;
+        katBaseCost = 0;
+        katNear = false;
         katPowerCost = 0;
         Unit owner, victim, enemy, third;
         third.name = 'C';
@@ -170,6 +181,8 @@ int main()
             else if (k == "att") att = WeaponAttackType(u());
             else if (k == "dur") katDuration = i();
             else if (k == "spower") katSpellPower = i();
+            else if (k == "o_basecost") katBaseCost = u();
+            else if (k == "near") katNear = v == "1";
             else if (k == "v_player") victim.isPlayer = v == "1";
             else if (k == "p_icon") proc.SpellIconID = u();
             else if (k == "p_cat") proc.Category = u();

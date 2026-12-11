@@ -17,6 +17,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8d druid (8 hooks) | same harness, 10000 cases, aura lists on the stub units | 10000 / 10000, mutation-checked |
 | S8d hunter (12 hooks) | same harness, shaped cases for every hook | 10000 / 10000, 4 of 5 mutations caught |
 | S8d paladin (19 hooks) | same harness, ms steps on the 500 ms edge | 10000 / 10000, 7 of 8 mutations caught |
+| S8d shaman, part 1 (10 hooks) | same harness | 10000 / 10000, 5 of 5 mutations caught |
 
 Findings worth telling:
 

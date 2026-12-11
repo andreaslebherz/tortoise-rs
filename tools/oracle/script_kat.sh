@@ -57,6 +57,13 @@ S=$CORE/src/scripts/spells
       spell_paladin_improved_lay_on_hands spell_paladin_judgement_of_light_wisdom spell_paladin_repent \
       spell_paladin_repentance_passive spell_paladin_righteous_defense spell_paladin_sanctified_command \
       spell_paladin_seal_of_righteousness spell_paladin_shield_specialization
+  sed -n '/^enum ShamanSpells/,/^};/p' "$S/spell_shaman.cpp"
+  python3 -I "$HERE/extract_functions.py" "$S/spell_shaman.cpp" 'bool IsLightningStrikeNatureDamageSpell(' \
+      'bool IsWaterShieldSpell(' 'bool IsTidalSurgeSpell(' 'bool IsEarthShieldSpell(' 'uint32 GetLightningShieldDamageSpell(' \
+      'void TriggerElementalShell('
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_shaman.cpp" spell_shaman_earth_shield spell_shaman_elemental_focus \
+      spell_shaman_lightning_shield spell_shaman_lightning_speed spell_shaman_stormstrike spell_shaman_tidal_surge \
+      spell_shaman_water_shield
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

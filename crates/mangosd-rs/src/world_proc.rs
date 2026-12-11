@@ -332,6 +332,31 @@ impl ProcWorld for WorldView<'_> {
         tw_game::spell_damage::base_damage_done(&World::player_combatant(&self.w.game, p), &self.w.game.spells, school_mask)
     }
 
+    fn unit_within(&self, unit: ProcUnit, dist: f32) -> bool {
+        // Bounding radii are left out: a yard at 100 yards does not matter here.
+        let (Some(a), Some(b)) = (self.pos(self.owner), self.side(unit).and_then(|s| self.pos(s))) else { return false };
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() <= dist
+    }
+
+    fn owner_base_power_cost(&self, spell: &tw_game::spell::SpellEntry) -> u32 {
+        let ProcSide::Player(a) = self.owner else { return 0 };
+        let Some(p) = self.w.sessions.get(&a).and_then(|s| s.player.as_ref()) else { return 0 };
+        let f = &p.fields;
+        let skill = self.w.game.maps.skill_line_of_spell(spell.id).map(|sk| p.stats.skill_value(sk));
+        let rank = tw_game::cast::spell_rank(spell, true, f.get(UNIT_FIELD_LEVEL), skill) as i32;
+        let mut cost = (spell.mana_cost as i32).wrapping_add((spell.mana_cost_per_level as i32).wrapping_mul(rank / 5 - spell.base_level as i32));
+        if spell.mana_cost_percentage != 0 {
+            let pct = spell.mana_cost_percentage;
+            cost = cost.wrapping_add(match spell.power_type {
+                0xFFFF_FFFE => (pct.wrapping_mul(f.get(UNIT_FIELD_BASE_HEALTH)) / 100) as i32,
+                0 => (pct.wrapping_mul(f.get(UNIT_FIELD_BASE_MANA)) / 100) as i32,
+                1..=4 => (pct.wrapping_mul(f.get(UNIT_FIELD_MAXPOWER1 + spell.power_type as u16)) / 100) as i32,
+                _ => return 0,
+            });
+        }
+        cost.max(0) as u32
+    }
+
     fn victim_creature_immune_mask(&self) -> Option<u32> {
         let Some(ProcSide::Creature(i)) = self.other else { return None };
         let c = self.w.creatures.unit(i)?;

@@ -10,6 +10,7 @@ mod mage;
 mod paladin;
 mod priest;
 mod rogue;
+mod shaman;
 mod warrior;
 
 use tw_common::rng::MtRand;
@@ -100,6 +101,11 @@ pub trait ProcWorld {
     fn owner_spell_mod(&self, spell: &SpellEntry, op: u32, value: f32) -> f32;
     /** @brief `SpellBaseDamageBonusDone(school_mask)` of the owner. */
     fn owner_spell_power(&self, school_mask: u32) -> i32;
+    /** @brief `owner->IsWithinDistInMap(unit, dist)`. */
+    fn unit_within(&self, unit: ProcUnit, dist: f32) -> bool;
+    /** @brief The owner's base power cost of a spell: cost, per level and percent parts, without spell mods
+     * (spell_shaman.cpp `CalculateBasePowerCost`). */
+    fn owner_base_power_cost(&self, spell: &SpellEntry) -> u32;
 }
 
 /** @brief One aura effect on a unit, with what scripts read of its spell. */
@@ -247,6 +253,12 @@ impl ProcWorld for NoWorld {
     fn owner_spell_power(&self, _: u32) -> i32 {
         0
     }
+    fn unit_within(&self, _: ProcUnit, _: f32) -> bool {
+        false
+    }
+    fn owner_base_power_cost(&self, _: &SpellEntry) -> u32 {
+        0
+    }
 }
 
 /** @brief `OnProc` of the holder's script; None when it has none or it defers to the aura type handler. */
@@ -264,6 +276,10 @@ pub fn on_proc(
         "spell_druid_aessinas_bloom" => return druid::aessinas_bloom(ctx, h),
         "spell_hunter_experimental_ammunition" => hunter::experimental_ammunition(ctx, h, aura, out),
         "spell_paladin_blessed_strikes" => paladin::blessed_strikes(ctx, h, rng, out),
+        "spell_shaman_earth_shield" | "spell_shaman_water_shield" => return shaman::shell_on_shield(ctx, h, eff, out),
+        "spell_shaman_elemental_focus" => return shaman::elemental_focus(ctx, h, eff, out),
+        "spell_shaman_lightning_shield" => shaman::lightning_shield(ctx, h, cooldown, out),
+        "spell_shaman_tidal_surge" => return shaman::tidal_surge(ctx, h, eff, aura, out),
         "spell_paladin_daybreak_proc" => paladin::daybreak_proc(ctx, h, eff, out),
         "spell_paladin_illumination" => paladin::illumination(ctx, h, aura, out),
         "spell_paladin_judgement_of_light_wisdom" => paladin::judgement_of_light_wisdom(ctx, h, out),
@@ -325,6 +341,9 @@ pub fn on_check_proc(
         "spell_rogue_setup" => Some((rogue::setup_check(aura_spell, q, world, rng), None)),
         "spell_druid_aessinas_bloom" => druid::aessinas_bloom_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_hunter_coordinated_assault" => hunter::coordinated_assault_check(q, world).map(|c| (c, None)),
+        "spell_shaman_lightning_speed" => Some((shaman::lightning_speed_check(q, rng), None)),
+        "spell_shaman_stormstrike" => shaman::stormstrike_check(aura_spell, q).map(|c| (c, None)),
+        "spell_shaman_tidal_surge" => shaman::tidal_surge_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_paladin_conviction_seals" => paladin::conviction_seals_check(aura_spell, q, rng).map(|c| (c, None)),
         "spell_paladin_eye_for_an_eye" => Some((paladin::eye_for_an_eye_check(q), None)),
         "spell_paladin_improved_lay_on_hands" => Some((paladin::improved_lay_on_hands_check(q), None)),
