@@ -20,6 +20,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8d shaman (15 hooks, two parts) | same harness, holder charges and weapon enchants on the stubs | 10000 / 10000, 11 of 11 mutations caught |
 | S8d warlock (9 hooks) | same harness, pets and charms on the stubs | 10000 / 10000, 6 of 7 mutations caught (Hellfire's 13/15 vs 13/14 is a 0.06 % window) |
 | S8d item, part 1 (19 hooks) | same harness, victim class and power type | 10000 / 10000, 11 of 12 mutations caught (the 12th cannot differ: a `uint32` times 0.1 never overflows `int32`) |
+| S8d item, part 2 (2 hooks) | same harness, absorb/resist and a damage log on the stubs, 2-9 procs in a row | 10000 / 10000, 10 of 11 mutations caught (the 11th cannot differ: `<` vs `<=` both give 0 when equal) |
 
 Findings worth telling:
 
@@ -58,6 +59,9 @@ Findings worth telling:
 - **The fake can be wrong too.** Paladin's first diff was in the test, not the port: two tokens named the same
   spell, C++ kept the last one, the Rust fake kept whichever kind it loaded last. And the C++ harness had never
   given its third unit a GUID, which only mattered once a script cast "in the name of" that unit.
+- **Two members, 33 bits.** Whispers of Aln stores accumulated damage and a "released" flag. The damage is
+  `int32(damage * percent / 100)` with an unsigned product, so it can go negative, and the flag needs one more
+  bit: the per-aura script state went from 32 to 64 bits.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 

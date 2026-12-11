@@ -343,6 +343,13 @@ def shape(r, script, t):
             put(t, "caster", r.choice([9, 5, 5, 3]))
             put(t, "c_exists", r.choice([1, 1, 0]))
             put(t, "absorb_resist", f"{r.choice([0, 0, r.randint(1, 4000)])}:{r.choice([0, 0, r.randint(-500, 500)])}")
+            if r.random() < 0.6:
+                put(t, "p_id", r.choice([133, 133, 44080]))
+                put(t, "p_school", 5)
+                put(t, "damage", r.randint(1, 3000))
+                put(t, "amount", r.randint(1, 3000))
+                put(t, "caster", 5)
+                put(t, "c_exists", 1)
         if script == "spell_item_whispers_of_aln":
             put(t, "o_alive", r.choice([1, 1, 1, 0]))
             put(t, "p_school", r.choice([0, 0, 2]))
@@ -353,6 +360,12 @@ def shape(r, script, t):
             if r.random() < 0.4:
                 t[:] = [x for x in t if not x.startswith("p_")]
             put(t, "state", r.choice([0, 0, r.randint(1, 400), (1 << 32) | r.randint(0, 400), 0xFFFFFF00]))
+            if r.random() < 0.6:
+                put(t, "o_alive", 1)
+                put(t, "p_school", 0)
+                put(t, "amount", r.randint(10, 100))
+                put(t, "a_misc", r.randint(1, 300))
+                put(t, "damage", r.randint(100, 3000))
         want = {"spell_item_dreamwalker_regrowth": [(7, 1 << 6)], "spell_item_dreamwalker_rejuvenation": [(7, 1 << 4)],
                 "spell_loop_of_infused_renewal": [(7, 1 << 5), (6, 1 << 12), (11, 1 << 6), (10, 1 << 14), (10, 1 << 31)]}.get(script)
         if want and r.random() < 0.6:
