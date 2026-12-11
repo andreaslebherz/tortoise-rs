@@ -376,6 +376,18 @@ fn fight(
     println!("fighting {:#x} (level {}, health {}) {:.1} yards away", target.0, target.2, target.4, d(target.1));
     let pos = [target.1[0] + 1.5, target.1[1], target.1[2], std::f32::consts::PI];
     world.send(op::MSG_MOVE_HEARTBEAT, heartbeat(pos))?;
+    // PROBE_FIGHT_SELF=<spell>: cast it on oneself before the fight (shields, buffs).
+    if let Some(spell) = std::env::var("PROBE_FIGHT_SELF").ok().and_then(|v| v.parse::<u32>().ok()) {
+        let mut body = spell.to_le_bytes().to_vec();
+        body.extend_from_slice(&0u16.to_le_bytes());
+        world.send(op::CMSG_CAST_SPELL, body)?;
+        for p in world.collect(Duration::from_secs(2)) {
+            if matches!(p.opcode, op::SMSG_SPELL_GO | op::SMSG_CAST_RESULT) {
+                let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
+                println!("{} {hex}", tw_proto::opcodes::name(p.opcode));
+            }
+        }
+    }
     world.send(op::CMSG_SET_SELECTION, target.0.to_le_bytes().to_vec())?;
     world.send(op::CMSG_ATTACKSWING, target.0.to_le_bytes().to_vec())?;
     // PROBE_KITE=<yards>: after 3 s of melee, step back so the creature has to chase.
@@ -464,6 +476,12 @@ fn fight(
                 } else {
                     theirs += 1;
                     their_damage += u64::from(damage);
+                    // Sub damage: count, school, coefficient, damage, absorb.
+                    let (_, _, _, _) = (r.u8(), r.u32(), r.u32(), r.u32());
+                    let absorb = r.u32().unwrap_or(0);
+                    if absorb != 0 {
+                        println!("incoming swing: {damage} damage, {absorb} absorbed (hit info {hit:#x})");
+                    }
                 }
                 let _ = hit;
             }

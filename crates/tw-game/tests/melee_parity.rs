@@ -30,7 +30,7 @@ impl Side {
             let (k, v) = t.split_once('=').expect("key=value");
             if k == "aura" {
                 let p: Vec<i64> = v.split(':').map(|x| x.parse().expect("aura")).collect();
-                auras.push(AuraMod { aura_type: p[0] as u32, misc: p[1] as i32, amount: p[2] as i32, spell: p[3] as u32 });
+                auras.push(AuraMod { aura_type: p[0] as u32, misc: p[1] as i32, amount: p[2] as i32, spell: p[3] as u32, ..Default::default() });
             } else {
                 keys.insert(k.to_owned(), v.to_owned());
             }
@@ -104,6 +104,7 @@ fn combatant(s: &Side, other_level: u32) -> Combatant {
         immune_school_mask: s.u("immune", 0),
         resistances: std::array::from_fn(|i| if i == 0 { s.i("armor") } else { s.i(&format!("res{i}")) }),
         aura_mods: s.auras.clone(),
+        ..Default::default()
     }
 }
 

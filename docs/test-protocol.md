@@ -84,6 +84,10 @@ items cannot be moved, equipped or deleted yet.
 | C9 | Power Word: Fortitude on yourself, Renew on yourself | Buff appears (stamina up); Renew heals every 3 s |
 | C10 | Holy Nova / Arcane Explosion style spells near mobs | Every mob around you takes damage |
 | C11 | Log out with buffs up, log back in | Buffs still there with the time they had left |
+| C12 | Two characters online (second account or a friend), Flash Heal / Lesser Heal the other one | The other one's health goes up; heal shows in both combat logs |
+| C13 | Power Word: Fortitude on the other character | Buff appears on the other one, stamina up there (not on you) |
+| C14 | Smite / Mind Blast on the other character | Refused (invalid target): no PvP yet |
+| C15 | Power Word: Shield yourself (or the other character), let a mob hit you | Hits show "absorbed", health stays until the shield breaks; the shield icon disappears when used up |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
 procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in

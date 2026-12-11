@@ -927,6 +927,11 @@ impl World {
         }
     }
 
+    /** @brief The account whose character in the world has this guid. */
+    pub(super) fn account_of(&self, guid: u64) -> Option<u32> {
+        self.sessions.iter().find_map(|(&k, s)| s.player.as_ref().filter(|p| p.guid == guid).map(|_| k))
+    }
+
     /** @brief The character an account plays, if any. */
     fn player_mut(&mut self, account: u32) -> Option<&mut InWorld> {
         self.sessions

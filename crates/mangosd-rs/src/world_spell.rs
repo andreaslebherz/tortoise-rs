@@ -11,7 +11,7 @@ use tw_game::aura::AuraData;
 use tw_game::defines::aura::SPELL_AURA_PERIODIC_DAMAGE;
 use tw_game::defines::effect::{SPELL_EFFECT_APPLY_AURA, SPELL_EFFECT_HEAL, SPELL_EFFECT_SCHOOL_DAMAGE};
 use tw_game::melee::{self, Combatant};
-use tw_game::spell_damage::{self as sd, CasterExtra};
+use tw_game::spell_damage::{self as sd, CasterExtra, SpellTiming};
 use tw_proto::update_fields::unit::*;
 
 use super::combat::f32_field;
@@ -90,9 +90,17 @@ pub(super) fn creature_aura_fields(f: &mut tw_kernel::fields::Fields, ua: &tw_ga
 }
 
 impl World {
-    /** @brief The player's `CasterExtra` pieces that do not borrow: class, intellect, spirit, cast time. */
-    fn caster_stats(p: &InWorld) -> (u8, f32, f32) {
-        (p.class, p.fields.get(UNIT_FIELD_STAT0 + 3) as f32, p.fields.get(UNIT_FIELD_STAT0 + 4) as f32)
+    /** @brief `GetCastTime(nullptr)` (no caster: rank 0, no spell mods, no haste) and `GetDuration()` of a
+     * spell: the inputs of its bonus coefficient. */
+    fn spell_timing(game: &tw_game::data::GameData, s: &tw_game::spell::SpellEntry) -> SpellTiming {
+        let inputs = tw_game::cast::CastTimeInputs {
+            spell_rank: 0,
+            cast_speed: 1.0,
+            ranged_speed_pct: 1.0,
+            ranged_spell: false,
+            auto_repeat: false,
+        };
+        SpellTiming { cast: tw_game::cast::cast_time(&game.cast, s, &inputs, &mut |_, _| {}), duration: game.rules.duration(s) }
     }
 
     /** @brief `AddUnitTarget` for a creature: crit roll (if the spell can crit), then the hit roll. */
@@ -101,12 +109,12 @@ impl World {
         let p = self.sessions.get(&account)?.player.as_ref()?;
         let a = Self::player_combatant(&self.game, p);
         let v = self.creature_combatant(index, a.level)?;
-        let (class, intellect, spirit) = Self::caster_stats(p);
+        let class = p.class;
         let game = &self.game;
         let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
         let auras = &p.auras;
         let spell_mod = |op: u32, v: &mut f32| auras.apply_spell_mod_f32(&ad, s, op, v);
-        let x = CasterExtra { class, intellect, spirit, spell_mod: &spell_mod, base_cast_time: 0, duration: 0 };
+        let x = CasterExtra { class, spell_mod: &spell_mod };
         let positive = s.is_positive_spell(&game.spells);
         let crit = sd::can_crit(s) && sd::is_spell_crit(&a, Some(&x), &v, s, positive, &mut self.rng);
         let ms = self.world_ms();
@@ -162,49 +170,96 @@ impl World {
         }
     }
 
-    /** @brief `EffectHeal` on the caster itself: dice, healing done and taken, crit, `DealHeal`, heal log. */
-    pub(super) fn self_heal(&mut self, account: u32, s: &tw_game::spell::SpellEntry) {
+    /** @brief `EffectHeal` from a player on a player (itself or another one in the world): dice, healing done
+     * (caster) and taken (target, with its own spell mods), crit, `DealHeal`, heal log to both sides' viewers. */
+    pub(super) fn heal_player(&mut self, account: u32, s: &tw_game::spell::SpellEntry, target_account: u32) {
         let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
-        if p.combat.dead {
+        let Some(t) = self.sessions.get(&target_account).and_then(|x| x.player.as_ref()) else { return };
+        if p.combat.dead || t.combat.dead {
             return;
         }
         let a: Combatant = Self::player_combatant(&self.game, p);
-        let (class, intellect, spirit) = Self::caster_stats(p);
-        let level = p.fields.get(UNIT_FIELD_LEVEL);
-        let cast_speed = f32_field(&p.fields, UNIT_MOD_CAST_SPEED);
-        let guid = p.guid;
+        let v: Combatant = Self::player_combatant(&self.game, t);
+        let (guid, target) = (p.guid, t.guid);
         let game = &self.game;
         let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
-        let auras = &p.auras;
-        let inputs = tw_game::cast::CastTimeInputs {
-            spell_rank: tw_game::cast::spell_rank(s, true, level, None),
-            cast_speed,
-            ranged_speed_pct: 1.0,
-            ranged_spell: false,
-            auto_repeat: false,
-        };
-        let base_cast_time = tw_game::cast::cast_time(&game.cast, s, &inputs, &mut |_, _| {});
-        let duration = game.rules.duration(s);
+        let (auras, t_auras) = (&p.auras, &t.auras);
+        let timing = Self::spell_timing(game, s);
         let spell_mod = |op: u32, val: &mut f32| auras.apply_spell_mod_f32(&ad, s, op, val);
-        let x = CasterExtra { class, intellect, spirit, spell_mod: &spell_mod, base_cast_time, duration };
+        let t_spell_mod = |op: u32, val: &mut f32| t_auras.apply_spell_mod_f32(&ad, s, op, val);
+        let x = CasterExtra { class: p.class, spell_mod: &spell_mod };
+        let xv = CasterExtra { class: t.class, spell_mod: &t_spell_mod };
         let rng = &mut self.rng;
-        let crit = sd::can_crit(s) && sd::is_spell_crit(&a, Some(&x), &a, s, true, rng);
+        let crit = sd::can_crit(s) && sd::is_spell_crit(&a, Some(&x), &v, s, true, rng);
         let mut heal = 0u32;
         for i in 0..3 {
             if s.effect[i] == SPELL_EFFECT_HEAL {
                 let base = auras.effect_value_roll(&ad, s, i, None, &mut |lo, hi| rng.irand(lo, hi));
-                let done = sd::heal_done(&a, Some(&x), s, i, base);
-                heal += sd::heal_taken(Some(&x), &a, s, i, done);
+                let done = sd::heal_done(&a, Some(&x), &v, s, timing, i, base);
+                heal += sd::heal_taken(Some(&xv), &v, s, timing, i, done);
             }
         }
         if crit {
             heal = sd::heal_crit_bonus(s, heal);
         }
-        let p = self.player_mut(account).expect("player");
-        let (cur, max) = (p.fields.get(UNIT_FIELD_HEALTH), p.fields.get(UNIT_FIELD_MAXHEALTH));
-        p.fields.set(UNIT_FIELD_HEALTH, (cur + heal).min(max));
-        let log = Packet::new(op::SMSG_SPELLHEALLOG, sd::heal_log(guid, guid, s.id, heal, crit));
+        let t = self.player_mut(target_account).expect("player");
+        let (cur, max) = (t.fields.get(UNIT_FIELD_HEALTH), t.fields.get(UNIT_FIELD_MAXHEALTH));
+        t.fields.set(UNIT_FIELD_HEALTH, (cur + heal).min(max));
+        let log = Packet::new(op::SMSG_SPELLHEALLOG, sd::heal_log(target, guid, s.id, heal, crit));
         self.send_to_viewers(guid, &log);
+        if target != guid {
+            self.send_to_viewers_except(guid, &log);
+        }
+    }
+
+    /** @brief `Aura::HandleSchoolAbsorb` on application: the caster's bonus (10% of +healing for Power Word:
+     * Shield, of +spell damage for the wards) is added to the new shield of `spell` from `account` on the
+     * player of `target_account`. */
+    pub(super) fn add_absorb_bonus(&mut self, account: u32, s: &tw_game::spell::SpellEntry, target_account: u32) {
+        let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
+        let caster = p.guid;
+        let bonus = sd::absorb_bonus(s, &Self::player_combatant(&self.game, p), &self.game.spells);
+        if bonus == 0 {
+            return;
+        }
+        let Some(t) = self.sessions.get_mut(&target_account).and_then(|x| x.player.as_mut()) else { return };
+        if let Some(h) = t.auras.holders.iter_mut().rev().find(|h| h.spell == s.id && h.caster == caster) {
+            for a in h.auras.iter_mut().flatten() {
+                if a.aura_type == tw_game::defines::aura::SPELL_AURA_SCHOOL_ABSORB {
+                    a.amount += bonus;
+                }
+            }
+        }
+    }
+
+    /** @brief `EffectApplyAura` of a friendly spell from a player on another player: amounts from the caster's
+     * effect values, one holder through the target's aura engine, stats and fields synced, aura packets to the
+     * target. */
+    pub(super) fn buff_player(&mut self, account: u32, s: &tw_game::spell::SpellEntry, target_account: u32) {
+        let Some(p) = self.sessions.get(&account).and_then(|x| x.player.as_ref()) else { return };
+        if self.sessions.get(&target_account).and_then(|x| x.player.as_ref()).is_none_or(|t| t.combat.dead) {
+            return;
+        }
+        let guid = p.guid;
+        let game = &self.game;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let rng = &mut self.rng;
+        let amounts: [Option<i32>; 3] = std::array::from_fn(|i| {
+            tw_game::spell::is_effect_applies_aura(s.effect[i]).then(|| p.auras.effect_value_roll(&ad, s, i, None, &mut |lo, hi| rng.irand(lo, hi)))
+        });
+        let Some(t) = self.sessions.get_mut(&target_account).and_then(|x| x.player.as_mut()) else { return };
+        if !t.auras.add_from_caster(&ad, s.id, guid, amounts) {
+            return;
+        }
+        let shield = t.auras.holders.iter().any(|h| h.spell == s.id && h.auras.iter().flatten().any(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_SCHOOL_ABSORB));
+        tw_world::login_state::sync_auras(game, &mut t.auras, &mut t.stats, &mut t.fields);
+        let packets: Vec<Packet> = t.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect();
+        if let Some(session) = self.sessions.get_mut(&target_account) {
+            session.outbox.extend(packets);
+        }
+        if shield {
+            self.add_absorb_bonus(account, s, target_account);
+        }
     }
 
     /** @brief `EffectEnergize` on the caster: dice, `ModifyPower`, SMSG_SPELLENERGIZELOG. */
@@ -331,25 +386,13 @@ impl World {
         }
         let a: Combatant = Self::player_combatant(&self.game, p);
         let Some(v) = self.creature_combatant(index, a.level) else { return };
-        let (class, intellect, spirit) = Self::caster_stats(p);
-        let level = p.fields.get(UNIT_FIELD_LEVEL);
-        let cast_speed = f32_field(&p.fields, UNIT_MOD_CAST_SPEED);
+        let class = p.class;
         let game = &self.game;
         let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
         let auras = &p.auras;
-        let base_cast_time = {
-            let inputs = tw_game::cast::CastTimeInputs {
-                spell_rank: tw_game::cast::spell_rank(&s, true, level, None),
-                cast_speed,
-                ranged_speed_pct: 1.0,
-                ranged_spell: false,
-                auto_repeat: false,
-            };
-            tw_game::cast::cast_time(&game.cast, &s, &inputs, &mut |_, _| {})
-        };
-        let duration = game.rules.duration(&s);
+        let timing = Self::spell_timing(game, &s);
         let spell_mod = |op: u32, val: &mut f32| auras.apply_spell_mod_f32(&ad, &s, op, val);
-        let x = CasterExtra { class, intellect, spirit, spell_mod: &spell_mod, base_cast_time, duration };
+        let x = CasterExtra { class, spell_mod: &spell_mod };
         // HandleEffects in index order: SCHOOL_DAMAGE adds its dice roll to the damage, APPLY_AURA rolls the
         // aura amount (periodic damage with the caster's DOT bonus, HandlePeriodicDamage).
         let rng = &mut self.rng;
@@ -364,7 +407,7 @@ impl World {
             } else if target_aura_effect(&s, i) {
                 let mut v_amount = auras.effect_value_roll(&ad, &s, i, None, &mut |lo, hi| rng.irand(lo, hi));
                 if s.effect_apply_aura_name[i] == SPELL_AURA_PERIODIC_DAMAGE && s.dmg_class <= sd::SPELL_DAMAGE_CLASS_MAGIC {
-                    v_amount = sd::bonus_done(&a, Some(&x), &v, &s, &game.spells, i, v_amount.max(0) as u32, 1.0, true) as i32;
+                    v_amount = sd::bonus_done(&a, Some(&x), &v, &s, &game.spells, timing, i, v_amount.max(0) as u32, 1.0, true) as i32;
                 }
                 amounts[i] = Some(v_amount);
             }
@@ -433,13 +476,13 @@ impl World {
             self.spell_aggro(index, caster, now);
             return;
         };
-        let (mut dealt, hit_info) = sd::calculate(&a, Some(&x), &v, &s, &game.spells, first_eff, damage, h.crit, 1.0, false);
+        let (mut dealt, hit_info) = sd::calculate(&a, Some(&x), &v, None, &s, &game.spells, timing, first_eff, damage, h.crit, 1.0, false);
         // CalculateAbsorbResistBlock: partial resist of non-binary magic.
         let mask = sd::school_mask(&s);
         let mut resist = 0i32;
         if dealt > 0 {
             let can_resist = mask & 1 == 0 && !s.is_binary && s.attributes_ex4 & tw_game::defines::attr_ex4::SPELL_ATTR_EX4_IGNORE_RESISTANCES == 0;
-            let chance = melee::spell_resist_chance(&a, &v, mask);
+            let chance = melee::spell_resist_chance(&a, &v, mask, true);
             if can_resist || chance < 0.0 {
                 resist = (dealt as i64 as f32 * melee::roll_resist_multiplier(chance, rng)) as i32;
             }
@@ -534,11 +577,12 @@ impl World {
         if v.immune_school_mask & mask != 0 {
             return;
         }
-        let mut d = sd::bonus_taken(None, &v, &s, eff, amount.max(0) as u32, false, true);
+        let timing = Self::spell_timing(&self.game, &s);
+        let mut d = sd::bonus_taken(None, &v, &s, timing, eff, amount.max(0) as u32, false, true);
         let mut resist = 0i32;
         if d > 0 {
             let can_resist = mask & 1 == 0 && !s.is_binary && s.attributes_ex4 & tw_game::defines::attr_ex4::SPELL_ATTR_EX4_IGNORE_RESISTANCES == 0;
-            let chance = melee::spell_resist_chance(&a, &v, mask);
+            let chance = melee::spell_resist_chance(&a, &v, mask, true);
             if can_resist || chance < 0.0 {
                 let chance = if chance < 0.0 { chance } else { chance * 0.1 };
                 resist = (d as i64 as f32 * melee::roll_resist_multiplier(chance, &mut self.rng)) as i32;

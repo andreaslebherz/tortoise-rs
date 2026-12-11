@@ -9,6 +9,7 @@ pub mod data;
 pub mod defines;
 pub mod inventory;
 pub mod melee;
+pub mod proc_event;
 pub mod quest_log;
 pub mod spell;
 pub mod spell_maps;

@@ -46,6 +46,8 @@ pub struct GameData {
     pub spells: SpellStore,
     pub maps: SpellMaps,
     pub rules: SpellRules,
+    /** @brief `spell_proc_event` with rank fill. */
+    pub procs: crate::proc_event::ProcEvents,
     pub default_spells: HashMap<(u8, u8), Vec<u32>>,
     pub skill_tiers: HashSet<u32>,
     pub enchantments: HashMap<u32, Enchantment>,
@@ -70,6 +72,7 @@ impl GameData {
         let spells = SpellStore::load(world)?;
         let maps = SpellMaps::load(dbc_dir, world, &spells)?;
         let rules = SpellRules::load(dbc_dir, world, &spells, &maps)?;
+        let procs = crate::proc_event::ProcEvents::load(world, &spells, &maps)?;
         let mut c = world.get_conn().map_err(|e| e.to_string())?;
         let mut default_spells: HashMap<(u8, u8), Vec<u32>> = HashMap::new();
         let rows: Vec<(u8, u8, u32)> =
@@ -122,6 +125,7 @@ impl GameData {
             spells,
             maps,
             rules,
+            procs,
             default_spells,
             skill_tiers,
             enchantments,

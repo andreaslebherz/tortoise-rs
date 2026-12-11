@@ -566,6 +566,23 @@ impl World {
         }
     }
 
+    /** @brief The player's absorb shields soak a swing (`CalculateDamageAbsorbAndResist`); broken shields leave
+     * with their aura packets. */
+    fn player_absorb(&mut self, account: u32, r: &mut melee::SwingResult) {
+        let game = &self.game;
+        let Some(p) = self.sessions.get_mut(&account).and_then(|x| x.player.as_mut()) else { return };
+        let ad = tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let absorbed = p.auras.absorb_damage(&ad, r.school_mask, r.damage as i32);
+        r.apply_absorb(absorbed);
+        if absorbed > 0 {
+            tw_world::login_state::sync_auras(game, &mut p.auras, &mut p.stats, &mut p.fields);
+            let packets: Vec<Packet> = p.auras.packets.drain(..).map(|(o, b)| Packet::new(o, b)).collect();
+            if let Some(s) = self.sessions.get_mut(&account) {
+                s.outbox.extend(packets);
+            }
+        }
+    }
+
     /** @brief The player combatant snapshot. */
     pub(super) fn player_combatant(game: &tw_game::data::GameData, p: &InWorld) -> Combatant {
         let f = &p.fields;
@@ -581,6 +598,8 @@ impl World {
             weapon_skill,
             defense_skill: stats.skill_value(95),
             standing: f.get(UNIT_FIELD_BYTES_1) & 0xFF == 0,
+            intellect: f.get(UNIT_FIELD_STAT0 + 3) as i32 as f32,
+            spirit: f.get(UNIT_FIELD_STAT0 + 4) as i32 as f32,
             crit_pct: [
                 f32_field(f, PLAYER_CRIT_PERCENTAGE),
                 f32_field(f, PLAYER_CRIT_PERCENTAGE),
@@ -612,7 +631,7 @@ impl World {
             ],
             damage_total_pct: std::array::from_fn(|att| stats.damage_total_pct(att)),
             immune_school_mask: melee::immune_school_mask(&p.auras),
-            aura_mods: melee::aura_mods(&p.auras),
+            aura_mods: melee::aura_mods(&p.auras, &tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules }),
             ..Combatant::default()
         }
     }
@@ -663,7 +682,10 @@ impl World {
             damage_total_pct: [1.0; 3],
             immune_school_mask: template.map_or(0, |t| t.school_immune_mask)
                 | b.auras.as_ref().map_or(0, melee::immune_school_mask),
-            aura_mods: b.auras.as_ref().map(melee::aura_mods).unwrap_or_default(),
+            aura_mods: b.auras.as_ref().map_or_else(Vec::new, |a| {
+                let game = &self.game;
+                melee::aura_mods(a, &tw_game::aura::AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules })
+            }),
             ..Combatant::default()
         })
     }
@@ -964,7 +986,10 @@ impl World {
             let victim = Self::player_combatant(&self.game, p);
             let Some(attacker) = self.creature_combatant(index, victim.level) else { continue };
             let from_behind = behind(p_pos4, [c_pos[0], c_pos[1], c_pos[2]]);
-            let r = melee::calculate(&attacker, &victim, melee::BASE_ATTACK, from_behind, &mut self.rng);
+            let mut r = melee::calculate(&attacker, &victim, melee::BASE_ATTACK, from_behind, &mut self.rng);
+            if r.damage > 0 {
+                self.player_absorb(account, &mut r);
+            }
             if let Some(f) = self.creatures.unit_mut(index).and_then(|cm| cm.fight.as_mut()) {
                 f.swing_ms = attack_time.max(100);
             }

@@ -343,8 +343,24 @@ impl World {
         let p_health = p.fields.get(UNIT_FIELD_HEALTH);
         let map = p.map;
         let self_target = t.unit == p.guid;
-        // The unit target: a creature (players target players later).
-        let target = if t.unit != 0 && !self_target {
+        // The unit target: a creature, or another player for friendly spells (no PvP yet).
+        let ally = if t.unit != 0 && !self_target { self.account_of(t.unit) } else { None };
+        if ally.is_some() && !s.is_positive_spell(&self.game.spells) {
+            return SPELL_FAILED_BAD_TARGETS;
+        }
+        let target = if let Some(ally) = ally {
+            self.sessions.get(&ally).and_then(|x| x.player.as_ref()).filter(|o| o.map == map).map(|o| {
+                let f = &o.fields;
+                let low = u64::from(f.get(UNIT_FIELD_HEALTH)) * 5 <= u64::from(f.get(UNIT_FIELD_MAXHEALTH));
+                (
+                    [o.movement.pos[0], o.movement.pos[1], o.movement.pos[2]],
+                    !o.combat.dead,
+                    f.get(UNIT_FIELD_LEVEL),
+                    f32_field(f, UNIT_FIELD_COMBATREACH),
+                    low,
+                )
+            })
+        } else if t.unit != 0 && !self_target {
             let ms32 = self.world_ms();
             self.creatures.index_of(t.unit).and_then(|i| {
                 let c = self.creatures.unit_mut(i)?;
@@ -442,7 +458,11 @@ impl World {
             let guid = p.guid;
             let pos = p.movement.pos;
             let mut out = Vec::new();
-            if c.targets.unit != 0 && c.targets.unit != guid && self.creatures.index_of(c.targets.unit).is_none() {
+            if c.targets.unit != 0
+                && c.targets.unit != guid
+                && self.creatures.index_of(c.targets.unit).is_none()
+                && self.account_of(c.targets.unit).is_none()
+            {
                 out = self.cancel_cast(account);
             } else if let Some(s) = self.game.spells.get(c.spell)
                 && c.timer != 0
@@ -584,6 +604,9 @@ impl World {
         }
         self.send_to_viewers(guid, &go);
         out.extend(aura_packets);
+        if self_aura_only(&s) || self_buff(&s, &self.game.spells, c.targets.unit, guid) {
+            self.add_absorb_bonus(account, &s, account);
+        }
         for (t, crit, miss) in rolls {
             self.launch_spell_hit(account, &s, t, crit, miss);
         }
@@ -594,8 +617,19 @@ impl World {
         {
             self.cast_execute(account, &s, c.targets.unit);
         }
-        if s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_HEAL) && (c.targets.unit == 0 || c.targets.unit == guid) {
-            self.self_heal(account, &s);
+        // Friendly spells on another player: heals and auras land on that player.
+        let ally = (c.targets.unit != 0 && c.targets.unit != guid).then(|| self.account_of(c.targets.unit)).flatten();
+        if s.effect.contains(&tw_game::defines::effect::SPELL_EFFECT_HEAL) {
+            if c.targets.unit == 0 || c.targets.unit == guid {
+                self.heal_player(account, &s, account);
+            } else if let Some(ally) = ally {
+                self.heal_player(account, &s, ally);
+            }
+        }
+        if let Some(ally) = ally
+            && (0..3).any(|i| tw_game::spell::is_effect_applies_aura(s.effect[i]) && tw_game::aura::is_explicit_unit_target(s.effect_implicit_target_a[i]))
+        {
+            self.buff_player(account, &s, ally);
         }
         let energize_self = (0..3).any(|i| {
             s.effect[i] == tw_game::defines::effect::SPELL_EFFECT_ENERGIZE

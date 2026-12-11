@@ -40,16 +40,28 @@ pub const VICTIMSTATE_IS_IMMUNE: u32 = 7;
 const CREATURE_TYPE_TOTEM: u32 = 11;
 
 /** @brief One applied aura modifier the melee formulas read (an entry of `GetAurasByType`). */
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AuraMod {
     pub spell: u32,
     pub aura_type: u32,
     pub misc: i32,
     pub amount: i32,
+    /** @brief Family name and flags of the aura's spell (`GetSpellProto()`). */
+    pub family: u32,
+    pub family_flags: u64,
+    /** @brief `GetSpellAffectMask(spell, effect)` (class script auras: which spells they change). */
+    pub affect: u64,
+}
+
+impl AuraMod {
+    /** @brief `Aura::isAffectedOnSpell` for auras without a spell mod: same family and an affected flag. */
+    pub fn affects(&self, s: &crate::spell::SpellEntry) -> bool {
+        s.spell_family_name == self.family && s.spell_family_flags & self.affect != 0
+    }
 }
 
 /** @brief The aura types the melee formulas read. */
-pub const MELEE_AURA_TYPES: [u32; 46] = [
+pub const MELEE_AURA_TYPES: [u32; 51] = [
     SPELL_AURA_MOD_PARRY_PERCENT,
     SPELL_AURA_MOD_DODGE_PERCENT,
     SPELL_AURA_MOD_BLOCK_PERCENT,
@@ -97,6 +109,12 @@ pub const MELEE_AURA_TYPES: [u32; 46] = [
     SPELL_AURA_MOD_FLAT_SPELL_DAMAGE_VERSUS,
     SPELL_AURA_MOD_SPELL_DAMAGE_OF_INTELLECT_PERCENT,
     SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT,
+    SPELL_AURA_MOD_SPELL_HEALING_OF_STAT_PERCENT,
+    SPELL_AURA_MOD_SPELL_HEALING_OF_ARMOR_PERCENT,
+    // Class script overrides, and what they test (Planning Ahead dummy, Renew for Empowered Recovery).
+    SPELL_AURA_OVERRIDE_CLASS_SCRIPTS,
+    SPELL_AURA_DUMMY,
+    SPELL_AURA_PERIODIC_HEAL,
 ];
 
 /** @brief `MeleeHitOutcome`. */
@@ -131,6 +149,11 @@ pub struct Combatant {
     pub defense_skill: u32,
     pub standing: bool,
     pub evading: bool,
+    /** @brief Dead (spells are not resisted by the dead). */
+    pub dead: bool,
+    /** @brief `GetStat(STAT_INTELLECT)` and `GetStat(STAT_SPIRIT)` (spell power from stats). */
+    pub intellect: f32,
+    pub spirit: f32,
     /** @brief Casting or stunned: no dodge, parry or block. */
     pub cannot_defend: bool,
     /** @brief Player fields: crit, dodge, parry, block percentages. */
@@ -541,11 +564,12 @@ const RESIST_VALUES: [[u32; 6]; 31] = [
 ];
 
 /**
- * @brief `GetSpellResistChance` with innate resists: the victim's resistance of the first school (armor for
+ * @brief `GetSpellResistChance`: the victim's resistance of the first school (armor for
  * physical) plus the attacker's target-resistance auras, as a 0..0.75 chance; negative totals (when the base
- * is negative) become a vulnerability fraction. Holy is never resisted.
+ * is negative) become a vulnerability fraction. Holy is never resisted. `innate`: level-based resists of
+ * creatures (damage resists yes, binary hit chance no).
  */
-pub fn spell_resist_chance(a: &Combatant, v: &Combatant, school_mask: u32) -> f32 {
+pub fn spell_resist_chance(a: &Combatant, v: &Combatant, school_mask: u32, innate: bool) -> f32 {
     let school = (0..7).find(|i| school_mask & (1 << i) != 0).unwrap_or(0);
     let base = v.resistances[school] as f32;
     let own = a.total_by_misc(SPELL_AURA_MOD_TARGET_RESISTANCE, school_mask) as f32;
@@ -562,7 +586,7 @@ pub fn spell_resist_chance(a: &Combatant, v: &Combatant, school_mask: u32) -> f3
         return 0.0;
     }
     let level = a.level;
-    if !v.is_player {
+    if innate && !v.is_player {
         let lft = |c: &Combatant| if c.level_for_target != 0 { c.level_for_target } else { c.level };
         let diff = lft(v) as i32 - lft(a) as i32;
         r += ((8.0 * diff as f32) * level as f32 / 63.0) as i32 as f32;
@@ -605,6 +629,8 @@ pub struct SwingResult {
     pub blocked: u32,
     /** @brief Resisted part (negative: vulnerability bonus). */
     pub resist: i32,
+    /** @brief Soaked by the victim's absorb shields (filled in by the caller, which owns the victim's auras). */
+    pub absorb: u32,
     /** @brief `cleanDamage`: damage the victim did not take (armor, avoidance, block, glancing); rage uses it. */
     pub clean_damage: u32,
 }
@@ -627,6 +653,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
             target_state: VICTIMSTATE_IS_IMMUNE,
             blocked: 0,
             resist: 0,
+            absorb: 0,
             clean_damage: 0,
         };
     }
@@ -672,6 +699,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
                 target_state: VICTIMSTATE_EVADES,
                 blocked: 0,
                 resist: 0,
+                absorb: 0,
                 clean_damage: 0,
             };
         }
@@ -737,7 +765,7 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
     let mut resist = 0i32;
     if damage as i32 > 0 {
         let can_resist = school_mask & 1 == 0;
-        let chance = spell_resist_chance(a, v, school_mask);
+        let chance = spell_resist_chance(a, v, school_mask, true);
         if can_resist || chance < 0.0 {
             let multiplier = roll_resist_multiplier(chance, rng);
             resist = (damage as i64 as f32 * multiplier) as i32;
@@ -756,7 +784,24 @@ pub fn calculate(a: &Combatant, v: &Combatant, att: usize, from_behind: bool, rn
     if damage == 0 && hit_info & (HITINFO_MISS | HITINFO_ABSORB) != 0 {
         hit_info &= !HITINFO_AFFECTS_VICTIM;
     }
-    SwingResult { hit_info, outcome, damage, school_mask, target_state: state, blocked, resist, clean_damage: clean }
+    SwingResult { hit_info, outcome, damage, school_mask, target_state: state, blocked, resist, absorb: 0, clean_damage: clean }
+}
+
+impl SwingResult {
+    /** @brief Takes an absorbed amount off the damage (the absorb part of `CalculateDamageAbsorbAndResist`, which
+     * C++ runs inside `CalculateMeleeDamage`): HITINFO_ABSORB, and a swing that did nothing no longer affects
+     * the victim. */
+    pub fn apply_absorb(&mut self, absorbed: u32) {
+        if absorbed == 0 {
+            return;
+        }
+        self.damage = self.damage.saturating_sub(absorbed);
+        self.absorb = absorbed;
+        self.hit_info |= HITINFO_ABSORB;
+        if self.damage == 0 {
+            self.hit_info &= !HITINFO_AFFECTS_VICTIM;
+        }
+    }
 }
 
 /** @brief Appends a packed GUID (mask byte, then the non-zero bytes). */
@@ -785,7 +830,7 @@ pub fn attacker_state_update(attacker: u64, victim: u64, r: &SwingResult) -> Vec
     let coeff: f32 = if r.damage != 0 { 1.0 } else { 0.0 };
     b.extend_from_slice(&coeff.to_le_bytes());
     b.extend_from_slice(&r.damage.to_le_bytes());
-    b.extend_from_slice(&0u32.to_le_bytes()); // absorb
+    b.extend_from_slice(&r.absorb.to_le_bytes());
     b.extend_from_slice(&r.resist.to_le_bytes());
     b.extend_from_slice(&r.target_state.to_le_bytes());
     b.extend_from_slice(&0u32.to_le_bytes());
@@ -795,13 +840,24 @@ pub fn attacker_state_update(attacker: u64, victim: u64, r: &SwingResult) -> Vec
 }
 
 /** @brief The applied modifiers of the [`MELEE_AURA_TYPES`] of a unit, in holder order. */
-pub fn aura_mods(auras: &crate::aura::UnitAuras) -> Vec<AuraMod> {
+pub fn aura_mods(auras: &crate::aura::UnitAuras, data: &crate::aura::AuraData) -> Vec<AuraMod> {
     auras
         .holders
         .iter()
-        .flat_map(|h| h.auras.iter().flatten().map(move |a| (h, a)))
-        .filter(|(_, a)| MELEE_AURA_TYPES.contains(&a.aura_type))
-        .map(|(h, a)| AuraMod { spell: h.spell, aura_type: a.aura_type, misc: a.misc, amount: a.amount })
+        .flat_map(|h| h.auras.iter().enumerate().filter_map(move |(i, a)| a.as_ref().map(|a| (h, i, a))))
+        .filter(|(_, _, a)| MELEE_AURA_TYPES.contains(&a.aura_type))
+        .map(|(h, i, a)| {
+            let s = data.spells.get(h.spell);
+            AuraMod {
+                spell: h.spell,
+                aura_type: a.aura_type,
+                misc: a.misc,
+                amount: a.amount,
+                family: s.map_or(0, |s| s.spell_family_name),
+                family_flags: s.map_or(0, |s| s.spell_family_flags),
+                affect: s.map_or(0, |s| data.rules.affect_mask(s, i)),
+            }
+        })
         .collect()
 }
 

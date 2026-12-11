@@ -71,6 +71,11 @@ trait Stage {
 The CPU version is the reference; the GPU version must produce identical output (integer cell coordinates,
 sorted results). Selection per stage by a startup benchmark at the expected batch size.
 
+## Bots and population
+
+See `bot-architecture.md`: characters live in a registry separate from map presence; passive bots are
+a tick stage over a zone graph; no async runtime inside the tick.
+
 ## Facade for ported content
 
 Content code (scripts, creature AI, bot strategies) calls methods on handles that mirror the C++ API it

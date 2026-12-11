@@ -1390,3 +1390,58 @@ pub mod cast_flag {
     pub const CAST_FLAG_UNKNOWN8: u32 = 128;
     pub const CAST_FLAG_UNKNOWN9: u32 = 0x100;
 }
+
+/** @brief C++ `enum ProcFlags` (Spells/SpellDefines.h). */
+pub mod proc_flag {
+    pub const PROC_FLAG_NONE: u32 = 0;
+    pub const PROC_FLAG_HEARTBEAT: u32 = 1;
+    pub const PROC_FLAG_KILL: u32 = 2;
+    pub const PROC_FLAG_DEAL_MELEE_SWING: u32 = 4;
+    pub const PROC_FLAG_TAKE_MELEE_SWING: u32 = 8;
+    pub const PROC_FLAG_DEAL_MELEE_ABILITY: u32 = 16;
+    pub const PROC_FLAG_TAKE_MELEE_ABILITY: u32 = 32;
+    pub const PROC_FLAG_DEAL_RANGED_ATTACK: u32 = 64;
+    pub const PROC_FLAG_TAKE_RANGED_ATTACK: u32 = 128;
+    pub const PROC_FLAG_DEAL_RANGED_ABILITY: u32 = 0x100;
+    pub const PROC_FLAG_TAKE_RANGED_ABILITY: u32 = 0x200;
+    pub const PROC_FLAG_DEAL_HELPFUL_ABILITY: u32 = 0x400;
+    pub const PROC_FLAG_TAKE_HELPFUL_ABILITY: u32 = 0x800;
+    pub const PROC_FLAG_DEAL_HARMFUL_ABILITY: u32 = 0x1000;
+    pub const PROC_FLAG_TAKE_HARMFUL_ABILITY: u32 = 0x2000;
+    pub const PROC_FLAG_DEAL_HELPFUL_SPELL: u32 = 0x4000;
+    pub const PROC_FLAG_TAKE_HELPFUL_SPELL: u32 = 0x8000;
+    pub const PROC_FLAG_DEAL_HARMFUL_SPELL: u32 = 0x10000;
+    pub const PROC_FLAG_TAKE_HARMFUL_SPELL: u32 = 0x20000;
+    pub const PROC_FLAG_DEAL_HARMFUL_PERIODIC: u32 = 0x40000;
+    pub const PROC_FLAG_TAKE_HARMFUL_PERIODIC: u32 = 0x80000;
+    pub const PROC_FLAG_TAKEN_ANY_DAMAGE: u32 = 0x100000;
+    pub const PROC_FLAG_ON_TRAP_ACTIVATION: u32 = 0x200000;
+    pub const PROC_FLAG_MAIN_HAND_WEAPON_SWING: u32 = 0x400000;
+    pub const PROC_FLAG_OFF_HAND_WEAPON_SWING: u32 = 0x800000;
+}
+
+/** @brief C++ `enum ProcFlagsEx` (Spells/SpellDefines.h). */
+pub mod proc_ex {
+    pub const PROC_EX_NONE: u32 = 0;
+    pub const PROC_EX_NORMAL_HIT: u32 = 1;
+    pub const PROC_EX_CRITICAL_HIT: u32 = 2;
+    pub const PROC_EX_MISS: u32 = 4;
+    pub const PROC_EX_RESIST: u32 = 8;
+    pub const PROC_EX_DODGE: u32 = 16;
+    pub const PROC_EX_PARRY: u32 = 32;
+    pub const PROC_EX_BLOCK: u32 = 64;
+    pub const PROC_EX_EVADE: u32 = 128;
+    pub const PROC_EX_IMMUNE: u32 = 0x100;
+    pub const PROC_EX_DEFLECT: u32 = 0x200;
+    pub const PROC_EX_ABSORB: u32 = 0x400;
+    pub const PROC_EX_REFLECT: u32 = 0x800;
+    pub const PROC_EX_INTERRUPT: u32 = 0x1000;
+    pub const PROC_EX_RESERVED1: u32 = 0x2000;
+    pub const PROC_EX_RESERVED2: u32 = 0x4000;
+    pub const PROC_EX_RESERVED3: u32 = 0x8000;
+    pub const PROC_EX_EX_TRIGGER_ALWAYS: u32 = 0x10000;
+    pub const PROC_EX_NO_PERIODIC: u32 = 0x20000;
+    pub const PROC_EX_PERIODIC_POSITIVE: u32 = 0x40000;
+    pub const PROC_EX_CAST_END: u32 = 0x80000;
+    pub const PROC_EX_PARTIAL_RESIST: u32 = 0x100000;
+}

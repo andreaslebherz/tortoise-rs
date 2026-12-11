@@ -679,6 +679,19 @@ impl SpellStore {
         self.spells.get(id as usize).and_then(|s| s.as_deref())
     }
 
+    /** @brief A store of the given spells (tests and tools). */
+    pub fn from_spells(list: Vec<SpellEntry>) -> Self {
+        let mut spells: Vec<Option<Box<SpellEntry>>> = Vec::new();
+        for s in list {
+            let id = s.id as usize;
+            if spells.len() <= id {
+                spells.resize_with(id + 1, || None);
+            }
+            spells[id] = Some(Box::new(s));
+        }
+        Self { spells }
+    }
+
     /** @brief One past the highest id (`GetMaxSpellId`). */
     pub fn max_id(&self) -> u32 {
         self.spells.len() as u32

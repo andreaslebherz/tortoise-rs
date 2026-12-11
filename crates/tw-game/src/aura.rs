@@ -938,6 +938,54 @@ impl UnitAuras {
         }
     }
 
+    /** @brief The school absorb part of `CalculateDamageAbsorbAndResist`: shields of the damage school soak
+     * `remaining` in holder order, a shield whose last charge drops is emptied, and empty shields are removed
+     * (`AURA_REMOVE_BY_SHIELD_BREAK`). Returns the absorbed amount. */
+    pub fn absorb_damage(&mut self, data: &AuraData, school_mask: u32, mut remaining: i32) -> u32 {
+        let mut absorbed = 0u32;
+        let mut expired = false;
+        for h in &mut self.holders {
+            for a in h.auras.iter_mut().flatten() {
+                if remaining <= 0 {
+                    break;
+                }
+                if a.aura_type != SPELL_AURA_SCHOOL_ABSORB || a.misc as u32 & school_mask == 0 {
+                    continue;
+                }
+                if a.amount <= 0 {
+                    expired = true;
+                    continue;
+                }
+                let take = a.amount.min(remaining);
+                remaining -= take;
+                absorbed += take as u32;
+                a.amount -= take;
+                // DropAuraCharge.
+                if h.charges > 0 {
+                    h.charges -= 1;
+                    if h.charges == 0 {
+                        a.amount = 0;
+                    }
+                }
+                if a.amount <= 0 {
+                    expired = true;
+                }
+            }
+        }
+        if expired {
+            let empty: Vec<u32> = self
+                .holders
+                .iter()
+                .filter(|h| h.auras.iter().flatten().any(|a| a.aura_type == SPELL_AURA_SCHOOL_ABSORB && a.amount <= 0))
+                .map(|h| h.spell)
+                .collect();
+            for spell in empty {
+                self.remove_spell(data, spell);
+            }
+        }
+        absorbed
+    }
+
     /** @brief `RemoveAurasByCasterSpell`. */
     fn remove_spell_by_caster(&mut self, data: &AuraData, spell: u32, caster: u64) {
         let serials: Vec<u64> =
