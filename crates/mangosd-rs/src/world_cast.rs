@@ -61,6 +61,10 @@ pub struct Casting {
     pub global: HashMap<u32, u64>,
     /** @brief Effects reported once as not ported yet. */
     pub reported: BTreeSet<u32>,
+    /** @brief The channel in progress (`CURRENT_CHANNELED_SPELL`). */
+    pub channel: Option<super::channel::Channel>,
+    /** @brief World ms at which an ended channel's fields are reset (`ChannelResetEvent`). */
+    pub channel_reset: Option<u64>,
 }
 
 impl Casting {
@@ -113,7 +117,7 @@ fn self_buff(s: &tw_game::spell::SpellEntry, store: &tw_game::spell::SpellStore,
 }
 
 /** @brief SMSG_SPELL_FAILED_OTHER (`SendInterrupted`): caster guid, spell. */
-fn interrupted(guid: u64, spell: u32) -> Packet {
+pub(super) fn interrupted(guid: u64, spell: u32) -> Packet {
     let mut b = guid.to_le_bytes().to_vec();
     b.extend_from_slice(&spell.to_le_bytes());
     Packet::new(op::SMSG_SPELL_FAILED_OTHER, b)
@@ -189,6 +193,8 @@ impl World {
         if result != SPELL_CAST_OK {
             return vec![Packet::new(op::SMSG_CAST_RESULT, cast::cast_result(spell, result))];
         }
+        // SetCurrentCastedSpell: a new cast interrupts the channel.
+        self.cancel_channel(account);
         let cast_time = self.cast_time(account, &s);
         let ms = u64::from(self.world_ms());
         let Some(p) = self.player_mut(account) else { return Vec::new() };
@@ -461,6 +467,7 @@ impl World {
         let dt = TICK.as_millis() as i32;
         let accounts: Vec<u32> = self.sessions.keys().copied().collect();
         for account in accounts {
+            self.update_channel(account, dt);
             let Some(p) = self.player_mut(account) else { continue };
             let Some(c) = p.casting.current.clone() else { continue };
             let guid = p.guid;
@@ -658,6 +665,13 @@ impl World {
         }
         if combo_spell {
             self.clear_combo_points(account);
+        }
+        if tw_game::spell_damage::is_channeled(&s) {
+            let mut channel_targets = hits.clone();
+            if channel_targets.is_empty() && (c.targets.unit == 0 || c.targets.unit == guid) {
+                channel_targets.push(guid);
+            }
+            self.start_channel(account, &s, channel_targets);
         }
         // EffectTriggerSpell on the caster: triggered self buffs (Bloodrage's rage over time).
         for i in 0..3 {

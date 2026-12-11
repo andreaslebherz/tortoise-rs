@@ -104,6 +104,11 @@ items cannot be moved, equipped or deleted yet.
 | C13 | Power Word: Fortitude on the other character | Buff appears on the other one, stamina up there (not on you) |
 | C14 | Smite / Mind Blast on the other character | Refused (invalid target): no PvP yet |
 | C15 | Power Word: Shield yourself (or the other character), let a mob hit you | Hits show "absorbed", health stays until the shield breaks; the shield icon disappears when used up |
+| C16 | Power Word: Fortitude on yourself; right-click it off | Stamina in the character panel goes up at once (with Improved PW:F as the tooltip says), down again when removed; no relog needed (new 2026-12-11) |
+| C17 | Mind Flay a mob, stand still | Channel bar for 3 s, 3 damage ticks, slow on the mob (new 2026-12-11) |
+| C18 | Mind Flay, then move, jump or cast another spell mid-channel | Channel stops at once, no further ticks, the mob's slow ends |
+| C19 | Mind Flay, then press Escape (or right-click the bar away) | Channel stops, no further ticks |
+| C20 | Kill a mob, right-click the corpse | Loot window opens. If not: note the time; the server pane shows a `loot request` line for it |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
 procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in

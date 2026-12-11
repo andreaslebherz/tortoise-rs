@@ -273,6 +273,18 @@ fn cast_script(
             Some(s) => (true, s),
             None => (false, step),
         };
+        // `x` cancels the channel (CMSG_CANCEL_CHANNELLING).
+        if step == "x" {
+            world.send(op::CMSG_CANCEL_CHANNELLING, 0u32.to_le_bytes().to_vec())?;
+            println!("{:6} ms cancel channel", start.elapsed().as_millis());
+            for p in world.collect(Duration::from_millis(500)) {
+                if matches!(p.opcode, op::MSG_CHANNEL_UPDATE | op::SMSG_SPELL_FAILED_OTHER | op::SMSG_SPELL_FAILURE) {
+                    let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
+                    println!("{:6} ms {} {hex}", start.elapsed().as_millis(), tw_proto::opcodes::name(p.opcode));
+                }
+            }
+            continue;
+        }
         let wait = step.strip_prefix('w').map(|s| s.parse::<u64>().unwrap_or(4));
         let (spell, on_target) = match step.split_once('@') {
             _ if wait.is_some() => (0, false),
@@ -314,8 +326,10 @@ fn cast_script(
             println!("{:6} ms cast {spell}{}", start.elapsed().as_millis(), if on_target { " on target" } else { "" });
         }
         let t0 = std::time::Instant::now();
-        let window = wait.unwrap_or(4);
-        while t0.elapsed() < Duration::from_secs(window) {
+        // PROBE_STEP_MS: listening time after a cast (default 4 s).
+        let step_ms: u64 = std::env::var("PROBE_STEP_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(4000);
+        let window = wait.map_or(Duration::from_millis(step_ms), Duration::from_secs);
+        while t0.elapsed() < window {
             for p in world.collect(Duration::from_millis(250)) {
                 let t = start.elapsed().as_millis();
                 match p.opcode {
@@ -323,7 +337,7 @@ fn cast_script(
                     | op::SMSG_SPELL_FAILURE | op::SMSG_SPELLNONMELEEDAMAGELOG | op::SMSG_UPDATE_AURA_DURATION
                     | op::SMSG_PERIODICAURALOG | op::SMSG_SPELLHEALLOG | op::SMSG_SPELLENERGIZELOG | op::SMSG_ATTACKSTART
                     | op::SMSG_MONSTER_MOVE | op::SMSG_COMPRESSED_MOVES | op::SMSG_FORCE_RUN_SPEED_CHANGE
-                    | op::SMSG_FORCE_SWIM_SPEED_CHANGE => {
+                    | op::SMSG_FORCE_SWIM_SPEED_CHANGE | op::MSG_CHANNEL_START | op::MSG_CHANNEL_UPDATE => {
                         let hex: String = p.body.iter().map(|b| format!("{b:02x}")).collect();
                         println!("{t:6} ms {} {hex}", tw_proto::opcodes::name(p.opcode));
                     }
@@ -342,6 +356,8 @@ fn cast_script(
                                             || (usize::from(unit::UNIT_FIELD_POWER1)..usize::from(unit::UNIT_FIELD_POWER1) + 5).contains(&i)
                                             || (usize::from(unit::UNIT_FIELD_AURA)..usize::from(unit::UNIT_FIELD_AURA) + 48).contains(&i)
                                             || (usize::from(unit::UNIT_FIELD_STAT0)..usize::from(unit::UNIT_FIELD_STAT0) + 5).contains(&i)
+                                            || i == usize::from(unit::UNIT_CHANNEL_SPELL)
+                                            || i == usize::from(unit::UNIT_FIELD_CHANNEL_OBJECT)
                                     })
                                     .map(|(i, v)| format!("{i:#x}={v:#x}"))
                                     .collect();

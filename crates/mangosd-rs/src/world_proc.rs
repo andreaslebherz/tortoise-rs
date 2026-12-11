@@ -864,7 +864,7 @@ impl World {
     }
 
     /** @brief Runs `f` on the unit's auras with the aura data (split borrow of the world). */
-    fn with_auras(&mut self, side: ProcSide, f: impl FnOnce(&mut UnitAuras, &AuraData)) {
+    pub(super) fn with_auras(&mut self, side: ProcSide, f: impl FnOnce(&mut UnitAuras, &AuraData)) {
         let game = &self.game;
         let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
         let ua = match side {
@@ -877,7 +877,7 @@ impl World {
     }
 
     /** @brief Fields, stats and slots of the unit after its auras changed. */
-    fn sync_side_auras(&mut self, side: ProcSide) {
+    pub(super) fn sync_side_auras(&mut self, side: ProcSide) {
         match side {
             ProcSide::Player(a) => {
                 let game = &self.game;

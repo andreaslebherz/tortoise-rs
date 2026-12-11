@@ -185,6 +185,13 @@ gives +70 live (75 -> 145). Same gap open for equipment swaps (bonuses only at l
 (no `MSG_CHANNEL_START/UPDATE`, no channel state: interrupts, cancel), creature crowd control movement (fear flee,
 root ignored; only stun stops the AI), loot (probe loots melee and spell kills fine; a quest-starter item slot got
 no answer), Shadowform + holy spells (C++ refuses with NOT_SHAPESHIFT, as Rust does).
+Channels (`world_channel.rs`): SendChannelStart (duration + SPELLMOD_DURATION, MSG_CHANNEL_START, channel object
+and spell fields), `Spell::update` checks (movement with the three interrupt-flag kinds, jump, turning, cannot-react,
+death, HasValidUnitPresentInTargetList), normal end with the 1 s ChannelResetEvent, `Spell::cancel` (auras off living
+targets, MSG_CHANNEL_UPDATE 0, interrupt), CMSG_CANCEL_CHANNELLING, a new cast interrupts (SetCurrentCastedSpell).
+Probe: Mind Flay 18807 3 s bar, 3 ticks, reset 1 s later; cancel stops ticks. Not yet: DelayedChannel pushback (also
+no cast pushback), persistent area channels, the self-root move exception. Loot requests are logged (real client
+"window does not open" not reproduced by the probe). NEXT after this: creature crowd control movement (fear, root).
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

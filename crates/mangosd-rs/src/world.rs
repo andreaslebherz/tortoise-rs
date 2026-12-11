@@ -46,6 +46,8 @@ mod items;
 mod proc;
 #[path = "world_periodic.rs"]
 mod periodic;
+#[path = "world_channel.rs"]
+mod channel;
 pub use loot::CorpseDecay;
 
 /** @brief Length of one world tick. */
@@ -449,6 +451,7 @@ impl World {
             op::CMSG_CANCEL_CAST if in_world => self.cancel_cast_handler(account, &packet.body),
             op::CMSG_CANCEL_AURA if in_world => self.cancel_aura_handler(account, &packet.body),
             op::CMSG_LOOT_RELEASE if in_world => self.loot_release(account),
+            op::CMSG_CANCEL_CHANNELLING if in_world => self.cancel_channelling_handler(account),
             op::CMSG_LOGOUT_REQUEST if in_world => {
                 // Solo server: always the instant logout C++ grants in inns and cities.
                 if let Some(s) = self.sessions.get_mut(&account)
