@@ -185,6 +185,8 @@ pub struct World {
     proc_script_state: std::collections::HashMap<(u64, &'static str), [i64; 4]>,
     /** @brief Proc spells reported once as not runnable yet. */
     proc_reported: BTreeSet<u32>,
+    /** @brief Counter behind `Fight::hate_seq`. */
+    hate_seq: u64,
     /** @brief Creature spells whose gaps were logged. */
     creature_spell_reported: BTreeSet<u32>,
     /** @brief Creature stats before other units' auras changed them, by spawn index. */
@@ -273,6 +275,7 @@ impl World {
             proc_script_state: std::collections::HashMap::new(),
             proc_reported: BTreeSet::new(),
             creature_spell_reported: BTreeSet::new(),
+            hate_seq: 0,
             next_item_guid,
             creature_base: std::collections::HashMap::new(),
             corpse_counter: 0,
@@ -387,6 +390,7 @@ impl World {
         self.update_assist_events();
         self.update_call_for_help(TICK.as_millis() as i32);
         self.update_creature_spells(TICK.as_millis() as i32);
+        self.update_creature_regen(TICK.as_millis() as i32);
         self.update_combat();
         self.update_death();
         self.run_aura_scripts();

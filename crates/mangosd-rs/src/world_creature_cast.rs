@@ -38,6 +38,10 @@ const TARGET_T_PROVIDED_TARGET: u32 = 0;
 const TARGET_T_HOSTILE: u32 = 1;
 const TARGET_T_HOSTILE_RANDOM: u32 = 4;
 const TARGET_T_OWNER_OR_SELF: u32 = 6;
+const TARGET_T_FRIENDLY_INJURED: u32 = 15;
+const TARGET_T_FRIENDLY_INJURED_EXCEPT: u32 = 16;
+const TARGET_T_FRIENDLY_MISSING_BUFF: u32 = 17;
+const TARGET_T_FRIENDLY_MISSING_BUFF_EXCEPT: u32 = 18;
 
 use tw_game::defines::cast_result::{SPELL_CAST_OK, SPELL_FAILED_FLEEING, SPELL_FAILED_SPELL_IN_PROGRESS, SPELL_FAILED_TRY_AGAIN};
 /** @brief Every other refusal; the AI treats them alike. */
@@ -88,6 +92,8 @@ pub struct CreatureCast {
 pub enum CastTarget {
     Itself,
     Player(u32),
+    /** @brief Another creature (friendly target types). */
+    Creature(usize),
 }
 
 impl World {
@@ -102,7 +108,7 @@ impl World {
             .get(&list)
             .map(|l| l.iter().filter(|s| self.game.spells.get(s.spell_id).is_some()).cloned().collect())
             .unwrap_or_default();
-        let spells = spells
+        let spells: Vec<AiSpell> = spells
             .into_iter()
             .map(|entry| {
                 let (lo, hi) = entry.delay_initial;
@@ -110,6 +116,9 @@ impl World {
                 AiSpell { entry, cooldown }
             })
             .collect();
+        if super::proc::trace_procs() {
+            eprintln!("mangosd-rs: creature {index} (entry {entry}) spell list {list}: {} spells", spells.len());
+        }
         CreatureAi { spells, casting_delay: CASTING_DELAY, ranged: false, school_lock_until: [0; 7] }
     }
 
@@ -183,12 +192,26 @@ impl World {
                 TARGET_T_PROVIDED_TARGET | TARGET_T_OWNER_OR_SELF => Some(CastTarget::Itself),
                 // A solo victim is the whole threat list.
                 TARGET_T_HOSTILE | TARGET_T_HOSTILE_RANDOM => self.account_of(victim).map(CastTarget::Player),
+                TARGET_T_FRIENDLY_INJURED | TARGET_T_FRIENDLY_INJURED_EXCEPT => {
+                    let range = self.friendly_search_range(&s, e.target_param1);
+                    let min_pct = if e.target_param2 != 0 { e.target_param2 } else { 50 };
+                    let except = e.cast_target == TARGET_T_FRIENDLY_INJURED_EXCEPT;
+                    self.lowest_hp_friendly(index, victim, range, min_pct, except).map(|i| if i == index { CastTarget::Itself } else { CastTarget::Creature(i) })
+                }
+                TARGET_T_FRIENDLY_MISSING_BUFF | TARGET_T_FRIENDLY_MISSING_BUFF_EXCEPT => {
+                    let range = self.friendly_search_range(&s, e.target_param1);
+                    let except = e.cast_target == TARGET_T_FRIENDLY_MISSING_BUFF_EXCEPT;
+                    self.friendly_missing_buff(index, victim, range, e.target_param2, except).map(|i| if i == index { CastTarget::Itself } else { CastTarget::Creature(i) })
+                }
                 _ => {
                     self.report_creature_spell(s.id, "target type of the spell list is not ported yet");
                     None
                 }
             };
             let result = self.try_to_cast(index, target, &s, e.cast_flags, e.probability);
+            if super::proc::trace_procs() {
+                eprintln!("mangosd-rs: creature {index} spell list {} -> {target:?}: result {result}", s.id);
+            }
             let Some(ai) = self.creatures.unit_mut(index).and_then(|c| c.ai.as_mut()) else { return };
             let repeat = || e.delay_repeat;
             match result {
@@ -248,7 +271,17 @@ impl World {
                 if p.combat.dead {
                     return SPELL_FAILED_OTHER;
                 }
-                Some((account, p.guid, [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]], p.fields.clone(), p.casting.current.is_some(), p.auras.holders.iter().any(|h| h.spell == s.id)))
+                Some((Some(account), p.guid, [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]], p.fields.clone(), p.casting.current.is_some(), p.auras.holders.iter().any(|h| h.spell == s.id)))
+            }
+            CastTarget::Creature(i) => {
+                let t_guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i));
+                let Some(t) = self.creatures.unit_mut(i) else { return SPELL_FAILED_OTHER };
+                if t.died_at.is_some() {
+                    return SPELL_FAILED_OTHER;
+                }
+                let q = t.position(ms);
+                let has = t.auras.as_ref().is_some_and(|a| a.holders.iter().any(|h| h.spell == s.id));
+                Some((None, t_guid, [q[0], q[1], q[2]], t.fields.clone(), t.cast.is_some(), has))
             }
             CastTarget::Itself => None,
         };
@@ -276,10 +309,10 @@ impl World {
         }
         let positive = s.is_positive_spell(&self.game.spells);
         if flags & CF_FORCE_CAST == 0
-            && let Some(v) = &victim
+            && let Some((Some(account), ..)) = &victim
             && !positive
         {
-            let Some(p) = self.player(v.0) else { return SPELL_FAILED_OTHER };
+            let Some(p) = self.player(*account) else { return SPELL_FAILED_OTHER };
             let vc = Self::player_combatant(&self.game, p);
             if vc.immune_school_mask & sd::school_mask(s) != 0 {
                 return SPELL_FAILED_OTHER;
@@ -327,6 +360,9 @@ impl World {
         }
         let cost = if triggered { 0 } else { self.creature_power_cost(index, s) };
         if s.power_type == 0 && cost > c_fields.get(UNIT_FIELD_POWER1) {
+            if super::proc::trace_procs() {
+                eprintln!("mangosd-rs: creature {index} spell {}: mana {} < cost {cost}", s.id, c_fields.get(UNIT_FIELD_POWER1));
+            }
             return SPELL_FAILED_OTHER;
         }
         // roll_chance_u.
@@ -340,7 +376,7 @@ impl World {
         }
         let unit = match target {
             CastTarget::Itself => guid,
-            CastTarget::Player(_) => victim.as_ref().map_or(guid, |v| v.1),
+            CastTarget::Player(_) | CastTarget::Creature(_) => victim.as_ref().map_or(guid, |v| v.1),
         };
         let t = tw_game::cast::CastTargets { mask: tw_game::defines::target_flag::TARGET_FLAG_UNIT, unit, ..Default::default() };
         let start = Packet::new(op::SMSG_SPELL_START, tw_game::cast::spell_start(guid, s.id, 0, cast_time, &t));
@@ -431,6 +467,7 @@ impl World {
         {
             let mana = c.fields.get(UNIT_FIELD_POWER1).saturating_sub(cost);
             c.fields.set(UNIT_FIELD_POWER1, mana);
+            c.last_mana_use_ms = 5000;
             self.pending_values.insert(index);
         }
         let t_guid = match target {
@@ -439,6 +476,12 @@ impl World {
                 Some(p) if !p.combat.dead => p.guid,
                 _ => return,
             },
+            CastTarget::Creature(i) => {
+                if self.creatures.unit(i).is_none_or(|c| c.died_at.is_some()) {
+                    return;
+                }
+                tw_world::creature::CreatureData::full_guid(self.creatures.spawn(i))
+            }
         };
         let miss = match target {
             CastTarget::Player(account) if !s.is_positive_spell(&self.game.spells) => self.creature_spell_hit_roll(index, account, &s),
@@ -455,7 +498,13 @@ impl World {
             })
             .fold(0, |m, i| m | 1 << i);
         if self_mask != 0 {
-            self.creature_self_effects(index, &s, self_mask);
+            self.creature_effects_on(index, index, &s, self_mask);
+        }
+        if let CastTarget::Creature(i) = target {
+            let mask = (0..3).filter(|&k| s.effect[k] != 0 && self_mask & (1 << k) == 0).fold(0, |m, k| m | 1 << k);
+            if mask != 0 {
+                self.creature_effects_on(index, i, &s, mask);
+            }
         }
         if let CastTarget::Player(account) = target
             && miss == sd::SPELL_MISS_NONE
@@ -476,8 +525,11 @@ impl World {
         sd::spell_hit_result(&a, None, &v, s, false, from_behind, &mut self.rng)
     }
 
-    /** @brief The creature's own effects: auras through its aura engine, heals; others are reported. */
-    fn creature_self_effects(&mut self, index: usize, s: &SpellEntry, mask: u32) {
+    /** @brief Effects of a creature's spell on itself or another creature: auras through the target's aura
+     * engine, heals (rolled at the caster's level); others are reported. */
+    fn creature_effects_on(&mut self, caster: usize, index: usize, s: &SpellEntry, mask: u32) {
+        let caster_guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(caster));
+        let caster_level = self.creatures.unit(caster).map_or(1, |c| c.fields.get(UNIT_FIELD_LEVEL));
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         let game = &self.game;
         let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
@@ -486,7 +538,7 @@ impl World {
         let mut unported = false;
         let Some(c) = self.creatures.unit_mut(index) else { return };
         let level = c.fields.get(UNIT_FIELD_LEVEL);
-        let roller = UnitAuras::new(guid, level, false);
+        let roller = UnitAuras::new(caster_guid, caster_level, false);
         for i in 0..3 {
             if mask & (1 << i) == 0 {
                 continue;
@@ -500,7 +552,11 @@ impl World {
         }
         if aura_mask != 0 {
             let ua = c.auras.get_or_insert_with(|| UnitAuras::new(guid, level, false));
-            ua.cast_self_masked(&ad, s.id, 0, [None; 3], aura_mask);
+            if caster == index {
+                ua.cast_self_masked(&ad, s.id, 0, [None; 3], aura_mask);
+            } else {
+                ua.add_from_caster(&ad, s.id, caster_guid, [None; 3], None, None);
+            }
             ua.events.clear();
             ua.packets.clear();
             let ua = c.auras.take().expect("auras");
@@ -516,11 +572,11 @@ impl World {
             let gain = (heal as u32).min(max.saturating_sub(c.fields.get(UNIT_FIELD_HEALTH)));
             c.fields.set(UNIT_FIELD_HEALTH, c.fields.get(UNIT_FIELD_HEALTH) + gain);
             self.pending_values.insert(index);
-            let log = Packet::new(op::SMSG_SPELLHEALLOG, sd::heal_log(guid, guid, s.id, heal as u32, false));
+            let log = Packet::new(op::SMSG_SPELLHEALLOG, sd::heal_log(guid, caster_guid, s.id, heal as u32, false));
             self.send_to_viewers(guid, &log);
         }
         if unported {
-            self.report_creature_spell(s.id, "an effect of this creature spell on itself is not ported yet");
+            self.report_creature_spell(s.id, "an effect of this creature spell on a creature is not ported yet");
         }
     }
 
@@ -640,6 +696,135 @@ impl World {
             self.evade(index);
         } else if dealt > 0 {
             self.pushback_on_damage(account, caster);
+        }
+    }
+
+    /** @brief Search radius of the friendly target types: param1, else the spell's max range, else 30. */
+    fn friendly_search_range(&self, s: &SpellEntry, param1: u32) -> f32 {
+        let r = if param1 != 0 { param1 as f32 } else { self.game.cast.ranges.get(&s.range_index).map_or(0.0, |r| r.1) };
+        if r > 0.0 { r } else { 30.0 }
+    }
+
+    /** @brief `IsWithinDistInMap` between two creatures: 3D distance minus both bounding radii. */
+    fn creatures_within(&mut self, a: usize, b: usize, range: f32) -> bool {
+        let ms = self.world_ms();
+        let Some(ca) = self.creatures.unit_mut(a) else { return false };
+        let (pa, ra) = (ca.position(ms), f32_field(&ca.fields, UNIT_FIELD_BOUNDINGRADIUS));
+        let Some(cb) = self.creatures.unit_mut(b) else { return false };
+        let (pb, rb) = (cb.position(ms), f32_field(&cb.fields, UNIT_FIELD_BOUNDINGRADIUS));
+        let d2 = (pa[0] - pb[0]).powi(2) + (pa[1] - pb[1]).powi(2) + (pa[2] - pb[2]).powi(2);
+        let max = range + ra + rb;
+        d2 < max * max
+    }
+
+    /** @brief `FindLowestHpFriendlyUnit(range, minPct, true, except)` with a player victim: the creatures on
+     * the victim's hostile list (newest attacker first, the caster included) that are alive, friendly, in
+     * range and missing more than `min_pct` percent of their health; the first one wins. */
+    fn lowest_hp_friendly(&mut self, index: usize, victim: u64, range: f32, min_pct: u32, except_self: bool) -> Option<usize> {
+        let mine = self.creatures.unit(index)?.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
+        let mut haters: Vec<(u64, usize)> = self
+            .creatures
+            .active()
+            .into_iter()
+            .filter_map(|i| self.creatures.unit(i).and_then(|c| c.fight).filter(|f| f.target == victim).map(|f| (f.hate_seq, i)))
+            .collect();
+        haters.sort_by_key(|h| std::cmp::Reverse(h.0));
+        for (_, i) in haters {
+            if except_self && i == index {
+                continue;
+            }
+            let Some(c) = self.creatures.unit(i) else { continue };
+            // IsFriendlyTo(this) is true before any faction lookup.
+            if c.died_at.is_some() || i != index && !self.factions_friendly(mine, c.fields.get(UNIT_FIELD_FACTIONTEMPLATE)) {
+                continue;
+            }
+            let (hp, max) = (c.fields.get(UNIT_FIELD_HEALTH), c.fields.get(UNIT_FIELD_MAXHEALTH));
+            let pct = if max == 0 { 100.0 } else { hp as f32 * 100.0 / max as f32 };
+            if 100.0 - pct > min_pct as f32 && self.creatures_within(index, i, range) {
+                return Some(i);
+            }
+        }
+        None
+    }
+
+    /** @brief `FindFriendlyUnitMissingBuff(range, spell, except)`: a creature the caster is not hostile to,
+     * alive, in combat, in range, without any effect of `spell`. The C++ grid order is not reproduced:
+     * the caster first, then the creatures the victim sees. Players are not searched. */
+    fn friendly_missing_buff(&mut self, index: usize, victim: u64, range: f32, spell: u32, except_self: bool) -> Option<usize> {
+        let mine = self.creatures.unit(index)?.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
+        let mut candidates = vec![index];
+        if let Some(p) = self.account_of(victim).and_then(|a| self.player(a)) {
+            candidates.extend(p.visible.iter().filter_map(|&g| self.creatures.index_of(g)).filter(|&i| i != index));
+        }
+        for i in candidates {
+            if except_self && i == index {
+                continue;
+            }
+            let Some(c) = self.creatures.unit(i) else { continue };
+            if c.died_at.is_some() || c.fight.is_none() || i != index && self.factions_hostile(mine, c.fields.get(UNIT_FIELD_FACTIONTEMPLATE)) {
+                continue;
+            }
+            if c.auras.as_ref().is_some_and(|a| a.holders.iter().any(|h| h.spell == spell)) {
+                continue;
+            }
+            if i == index || self.creatures_within(index, i, range) {
+                return Some(i);
+            }
+        }
+        None
+    }
+
+    /** @brief `Creature::RegenerateAll` every 2 s for living creatures: out of combat a third of the
+     * maximum health and mana; in combat only mana, `m_manaRegen` outside the five-second rule. Creatures
+     * have no stats (`Creature::UpdateStats` is empty), so `m_manaRegen` is the class constant of
+     * `GetRegenMPPerSpirit` at spirit 0 (intellect 1). Not yet: power regen auras, polymorph and
+     * unreachable-target health regen in combat. */
+    pub(super) fn update_creature_regen(&mut self, dt: i32) {
+        let rate = self.combat_rates.mana;
+        for index in self.creatures.built_indices() {
+            let Some(c) = self.creatures.unit_mut(index) else { continue };
+            if c.died_at.is_some() {
+                continue;
+            }
+            c.last_mana_use_ms = c.last_mana_use_ms.saturating_sub(dt as u32);
+            c.regen_ms -= dt;
+            if c.regen_ms > 0 {
+                continue;
+            }
+            c.regen_ms = 2000;
+            let entry = c.entry;
+            let Some(t) = self.creatures.data().template(entry) else { continue };
+            let (flags, class) = (t.regeneration, t.unit_class);
+            let Some(c) = self.creatures.unit_mut(index) else { continue };
+            let in_combat = c.fight.is_some();
+            let mut changed = false;
+            let (hp, max_hp) = (c.fields.get(UNIT_FIELD_HEALTH), c.fields.get(UNIT_FIELD_MAXHEALTH));
+            if flags & 1 != 0 && !in_combat && hp < max_hp {
+                c.fields.set(UNIT_FIELD_HEALTH, (hp + max_hp / 3).min(max_hp));
+                changed = true;
+            }
+            let (mana, max_mana) = (c.fields.get(UNIT_FIELD_POWER1), c.fields.get(UNIT_FIELD_MAXPOWER1));
+            if flags & 2 != 0 && mana < max_mana {
+                let add = if !in_combat {
+                    max_mana / 3
+                } else if c.last_mana_use_ms == 0 {
+                    let per_spirit = match class {
+                        2 => 15.0f32,
+                        8 => 12.5,
+                        _ => 0.0,
+                    } / 2.0;
+                    (per_spirit * rate) as u32
+                } else {
+                    0
+                };
+                if add > 0 {
+                    c.fields.set(UNIT_FIELD_POWER1, (mana + add).min(max_mana));
+                    changed = true;
+                }
+            }
+            if changed {
+                self.pending_values.insert(index);
+            }
         }
     }
 

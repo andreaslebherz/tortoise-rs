@@ -129,6 +129,8 @@ pub struct CreatureTemplate {
     pub call_for_help_range: f32,
     /** @brief `spell_list_id`: the creature_spells list its AI casts from. */
     pub spell_list_id: u32,
+    /** @brief `regeneration`: REGEN_FLAG_HEALTH 1, REGEN_FLAG_POWER 2. */
+    pub regeneration: u32,
 }
 
 /** @brief One spell of a `creature_spells` list (`CreatureSpellsEntry`). */
@@ -238,7 +240,7 @@ impl CreatureData {
                  base_attack_time, ranged_attack_time, unit_class, unit_flags, dynamic_flags, ranged_dmg_min, \
                  ranged_dmg_max, ranged_attack_power, type, holy_res, fire_res, nature_res, frost_res, \
                  shadow_res, arcane_res, inhabit_type, equipment_id, flags_extra, phase_quest_id, subname, type_flags, beast_family, \
-                 pet_spell_list_id, civilian, racial_leader, loot_id, gold_min, gold_max, gossip_menu_id, detection_range, dmg_school, school_immune_mask, mechanic_immune_mask, call_for_help_range, spell_list_id FROM creature_template",
+                 pet_spell_list_id, civilian, racial_leader, loot_id, gold_min, gold_max, gossip_menu_id, detection_range, dmg_school, school_immune_mask, mechanic_immune_mask, call_for_help_range, spell_list_id, regeneration FROM creature_template",
             )
             .map_err(e)?;
         let mut templates: HashMap<u32, CreatureTemplate> = rows
@@ -308,6 +310,7 @@ impl CreatureData {
                     mechanic_immune_mask: col(&mut r, 56),
                     call_for_help_range: col(&mut r, 57),
                     spell_list_id: col(&mut r, 58),
+                    regeneration: col(&mut r, 59),
                 };
                 (t.entry, t)
             })

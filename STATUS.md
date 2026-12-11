@@ -253,6 +253,15 @@ Player interrupts (`EffectInterruptCast` on creatures): silenceable casts with S
 and their school is locked for the interrupting spell's duration (`ProhibitSpellSchool`; the spell list
 refuses locked schools). Interrupt-only spells (Counterspell) now reach their target (hit roll included).
 Probe `PROBE_REACT=1769`: Kick 150 ms into a Shadow Bolt interrupts it; next Shadow Bolt 6.3 s later.
+Friendly spell list targets 15-18 (`FindLowestHpFriendlyUnit` over the victim's hostile list, newest attacker
+first, `Fight::hate_seq`; `FindFriendlyUnitMissingBuff` over the caster and the creatures the victim sees,
+not in C++ grid order, players skipped); heals and auras on other creatures. Probe: Timbermaw Shaman heals
+its ally at 49% (Healing Wave 752). `Creature::RegenerateAll` every 2 s (`regeneration` flags): out of combat
+max/3 health and mana, in combat mana `GetRegenMPPerSpirit` at spirit 0 x Rate.Mana (paladin 7, mage 6,
+others 0) outside the five-second rule. Probe: Storm Bay Oracle goes dry after 6 Lightning Bolts (cost 320 at
+level 54) and regains 7 per 2 s.
+Known bug: creature guids carry the spawn's first entry, C++ uses the chosen variant (`creature.id2..`); the
+client sees the right OBJECT_FIELD_ENTRY, but guid-based entry checks (probe filter) can mismatch.
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

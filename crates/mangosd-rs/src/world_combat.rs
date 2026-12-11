@@ -1251,10 +1251,22 @@ impl World {
     fn creature_attack_start_with(&mut self, index: usize, target: u64, now: i64, assisting: bool) {
         let ms = self.world_ms();
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
+        if super::proc::trace_procs() {
+            eprintln!("mangosd-rs: creature {index} ({guid:#x}) attacks {target:#x}");
+        }
         let Some(c) = self.creatures.unit_mut(index) else { return };
         let start = c.position(ms);
         let called_assist = assisting || c.fight.is_some_and(|f| f.called_assist);
+        let hate_seq = match c.fight {
+            Some(f) if f.target == target => f.hate_seq,
+            _ => {
+                self.hate_seq += 1;
+                self.hate_seq
+            }
+        };
+        let Some(c) = self.creatures.unit_mut(index) else { return };
         c.fight = Some(Fight {
+            hate_seq,
             called_assist,
             target,
             recalc: true,

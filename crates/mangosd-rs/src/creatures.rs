@@ -45,6 +45,10 @@ pub struct Built {
     pub ai: Option<crate::world::creature_cast::CreatureAi>,
     /** @brief The spell being cast. */
     pub cast: Option<crate::world::creature_cast::CreatureCast>,
+    /** @brief `m_regenTimer`. */
+    pub regen_ms: i32,
+    /** @brief `m_lastManaUseTimer`: the five-second rule after a cast that cost mana. */
+    pub last_mana_use_ms: u32,
 }
 
 /** @brief State of `FearMovementGenerator<Creature>` (untimed: fear auras pass no time). */
@@ -180,6 +184,8 @@ pub struct Fight {
     pub called_assist: bool,
     /** @brief Ms until the next `CallForHelp` check (`m_callForHelpTimer`). */
     pub help_timer_ms: i32,
+    /** @brief When this creature joined its target's hostile list; higher is newer (`insertFirst`). */
+    pub hate_seq: u64,
 }
 
 /** @brief Spawns by map and the creatures built from them. */
@@ -272,6 +278,8 @@ impl Creatures {
                         flee: None,
                         ai: None,
                         cast: None,
+                        regen_ms: 200,
+                        last_mana_use_ms: 0,
                     })
                 });
                 if built.is_none() {
@@ -372,6 +380,13 @@ impl Creatures {
     /** @brief A built creature, mutable. */
     pub fn unit_mut(&mut self, index: usize) -> Option<&mut Built> {
         self.built.get_mut(&index)?.as_mut()
+    }
+
+    /** @brief Spawn indices of all built creatures. */
+    pub fn built_indices(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = self.built.iter().filter(|(_, b)| b.is_some()).map(|(&i, _)| i).collect();
+        v.sort_unstable();
+        v
     }
 
     /** @brief Spawn indices of built creatures that fight or lie dead (the combat pass visits them). */
