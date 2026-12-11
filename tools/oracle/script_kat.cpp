@@ -126,6 +126,7 @@ int main()
         {"spell_mage_arcane_power", [] { return new spell_mage_arcane_power(); }},
         {"spell_warlock_drain_soul", [] { return new spell_warlock_drain_soul(); }},
         {"spell_druid_frenzied_regeneration", [] { return new spell_druid_frenzied_regeneration(); }},
+        {"spell_priest_power_word_shield_aura", [] { return new spell_priest_power_word_shield_aura(); }},
         {"spell_spell_momentum_passive", [] { return new spell_spell_momentum_passive(); }},
         {"spell_shaman_mana_tide", [] { return new spell_shaman_mana_tide(); }},
         {"spell_item_earthshatterer_t3_aura", [] { return new spell_item_earthshatterer_t3_aura(); }},
@@ -179,6 +180,7 @@ int main()
         std::istringstream in(line);
         std::string tok, script, hook, pkind, keys_famount = "0", victimState = "none";
         sSpellMgr.first.clear();
+        int32 talBp0 = 0, talBp1 = 0;
         sSpellMgr = SpellMgr();
         katOut.clear();
         katRadius = 0.0f;
@@ -262,6 +264,14 @@ int main()
             else if (k == "p_int") proc.Internal = u();
             else if (k == "p_school") proc.School = u();
             else if (k == "p_mana") proc.manaCost = u();
+            else if (k == "a_mana") holder.proto.manaCost = u();
+            else if (k == "iabs") aura.initialAbsorb = i();
+            else if (k == "tal_bp")
+            {
+                // Base points of the talent holders found by GetAura (tokens carry no effect values).
+                talBp0 = std::stoi(v.substr(0, v.find(':')));
+                talBp1 = std::stoi(v.substr(v.find(':') + 1));
+            }
             else if (k == "p_manapct") proc.ManaCostPercentage = u();
             else if (k == "p_vis") proc.SpellVisual = u();
             else if (k == "p_mech") proc.Mechanic = u();
@@ -496,6 +506,12 @@ int main()
             owner.enemy = &enemy;
         Unit* pVictim = victimState == "none" ? nullptr : &victim;
         SpellEntry const* procSpell = hasProc ? &proc : nullptr;
+        for (SpellAuraHolder& h : listHolders)
+            if (h.proto.Id == 45560)
+            {
+                h.proto.EffectBasePoints[0] = talBp0;
+                h.proto.EffectBasePoints[1] = talBp1;
+            }
         katAuraCaster = holder.caster.raw == 1 ? &owner : holder.caster.raw == 9 ? pVictim : holder.caster.raw == 5 && thirdExists ? &third : nullptr;
         AuraScript* s = scripts.at(script)();
         if (auto* b = dynamic_cast<spell_priest_book_of_prayer*>(s))

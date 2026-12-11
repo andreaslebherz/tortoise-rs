@@ -130,6 +130,7 @@ Procs only fire for talents and items the character has; rows for talents a char
 | F7 | Paladin with Improved Devotion Aura talent: Devotion Aura on, then off | Within 1 s an extra buff (45073, damage reduction) appears; gone within 1 s after Devotion Aura ends |
 | F8 | Mage with Arcane Power (talent): cast it at full mana, then spam spells | Mana drops by 1 % of max every second on top of the casts (combat log shows the drain); if mana falls under 10 % while it is up you die (TWoW design, as on the C++ server) |
 | F9 | Druid in bear form with Frenzied Regeneration, 10+ rage | Each second up to 10 rage is used and you are healed (heal numbers in the combat log) |
+| F10 | Priest with Resurgent Shield talent: Power Word: Shield yourself, let a mob break it | When the shield breaks you get Resurgence (buff) and some mana back |
 | F3 | Any buff with a timer (Battle Shout, Inner Fire): let it run out | It disappears at 0, server stays up (scripts now run on expiry) |
 
 Known missing in E/F: pets and demons (Felstone, Unleashed Potential, Eyes of the Beast do nothing), item procs

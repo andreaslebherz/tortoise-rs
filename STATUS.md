@@ -152,7 +152,12 @@ Regeneration (up to 10 rage -> 22845 heal of percent of Stamina per rage), Earth
 Lightning Shield), Mana Tide. C++ finding: Mana Tide's aura is PERIODIC_ENERGIZE, so its trigger hook never runs
 (same in Rust). Not yet: Icicles (channel targets), Frost Trap (traps), Darkmoon vehicle. Spell Momentum passive
 (51003; L1 3 of 3 mutations caught; new query `owner_moving` = MOVEFLAG_MASK_MOVING of players, creatures false):
-1 s dummy timer, 51002 cast while moving, removed while standing. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+1 s dummy timer, 51002 cast while moving, removed while standing. PW:S Resurgence (apply hook; L1, 5 of 5
+mutations caught): `Aura.initial_absorb` (`m_initialAbsorbAmount`, snapshot of SCHOOL_ABSORB/MANA_SHIELD at
+construction), a shield-break removal with Resurgent Shield (45560) on the priest casts 51477 with holy power =
+talent % of the starting absorb (bp0 and bp1) and a mana refund of % of the shield's cost (bp2); new query
+`spell_simple_value`. Harness: custom casts now also print bp1:bp2 when either is set (was: bp0 only, so
+second/third base points were never compared). `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:

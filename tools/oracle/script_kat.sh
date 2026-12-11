@@ -25,7 +25,8 @@ S=$CORE/src/scripts/spells
   sed -n '/^enum PriestSpells/,/^};/p' "$S/spell_priest.cpp"
   python3 -I "$HERE/extract_functions.py" "$S/spell_priest.cpp" 'int32 CalculatePercentValue('
   python3 -I "$HERE/extract_hooks.py" "$S/spell_priest.cpp" spell_priest_inspiration spell_priest_book_of_prayer \
-      spell_priest_vampiric_embrace spell_priest_shadowguard spell_priest_blessed_recovery spell_priest_elunes_grace
+      spell_priest_vampiric_embrace spell_priest_shadowguard spell_priest_blessed_recovery spell_priest_elunes_grace \
+      spell_priest_power_word_shield_aura:apply
   sed -n '/^enum MageSpells/,/^};/p; /^enum MageMisc/,/^};/p; /^enum MageSpellVisuals/,/^};/p' "$S/spell_mage.cpp"
   grep -E '^static (uint32 const MAGE_FLASH_FREEZE_IMMUNE_MASK|std::map<ObjectGuid, std::map|std::mutex s_ignite)' "$S/spell_mage.cpp"
   sed -n '/^struct ResonanceCascadeProcData/,/^};/p' "$S/spell_mage.cpp"

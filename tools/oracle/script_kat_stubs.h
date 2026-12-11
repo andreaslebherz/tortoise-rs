@@ -102,6 +102,7 @@ enum Classes { CLASS_WARRIOR = 1, CLASS_PALADIN = 2, CLASS_HUNTER = 3, CLASS_ROG
 #define SPELLMOD_SPELL_BONUS_DAMAGE 24
 #define SPELL_AURA_PROC_TRIGGER_SPELL 42
 #define SPELL_AURA_MOD_MANA_REGEN_INTERRUPT 134
+#define SPELL_AURA_SCHOOL_ABSORB 69
 #define BASE_ATTACK_TIME 2000
 #define INVENTORY_SLOT_BAG_0 255
 #define EQUIPMENT_SLOT_MAINHAND 15
@@ -388,6 +389,8 @@ public:
     SpellModifier* GetSpellModifier() const { return spellMod; }
     std::vector<SpellModifier*> extraMods;
     void AddExtraSpellModifier(SpellModifier* m) { extraMods.push_back(m); }
+    int32 initialAbsorb = 0;
+    int32 GetInitialAbsorbAmount() const { return initialAbsorb; }
     bool isPeriodic = false;
     int32 periodicTimer = 0;
     int positive = -1;
@@ -616,9 +619,13 @@ public:
     }
     Item* mainhand = nullptr;
     int32 SpellBaseDamageBonusDone(SpellSchoolMask) const { return katSpellPower; }
-    void CastCustomSpell(Unit* target, uint32 id, int32 const* bp0, int32 const*, int32 const*, bool, Item* = nullptr, Aura* by = nullptr)
+    void CastCustomSpell(Unit* target, uint32 id, int32 const* bp0, int32 const* bp1, int32 const* bp2, bool, Item* = nullptr, Aura* by = nullptr)
     {
         katOut += " custom:" + std::string(1, name) + ":" + std::string(1, target->name) + ":" + std::to_string(id) + ":" + std::to_string(bp0 ? *bp0 : 0) + ":" + std::to_string(by ? by->GetId() : 0);
+        // The other base points only when one is set (Rust keeps 0 for a null pointer).
+        int32 const b1 = bp1 ? *bp1 : 0, b2 = bp2 ? *bp2 : 0;
+        if (b1 || b2)
+            katOut += ":" + std::to_string(b1) + ":" + std::to_string(b2);
     }
 };
 

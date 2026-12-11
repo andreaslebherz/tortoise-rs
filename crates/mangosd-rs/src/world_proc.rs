@@ -143,6 +143,10 @@ impl ProcWorld for WorldView<'_> {
         self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_POWER1 + power as u16))
     }
 
+    fn spell_simple_value(&self, spell: u32, eff: usize) -> i32 {
+        self.w.game.spells.get(spell).map_or(0, |s| s.simple_value(eff))
+    }
+
     fn owner_moving(&self) -> bool {
         match self.owner {
             ProcSide::Player(a) => self.w.player(a).is_some_and(|p| p.movement.flags & super::combat::MOVEFLAG_MASK_MOVING != 0),
@@ -935,6 +939,7 @@ impl World {
                             period: ev.aura.periodic,
                             script_state: ev.script_state,
                             tick: 0,
+                            initial_absorb: ev.aura.initial_absorb,
                         };
                         let before = actions.len();
                         tw_game::scripts::spells::on_after_apply(&hk, &view, &mut actions);

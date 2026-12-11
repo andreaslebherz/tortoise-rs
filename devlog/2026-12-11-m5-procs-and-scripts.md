@@ -31,6 +31,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8f periodic damage hooks (Drain Soul's Soul Siphon, Curse of Doom) | same harness, `pdamage` / `afterdeal` hook kinds | 10000 / 10000, 5 of 6 mutations caught (the 6th hides behind a 1-in-10 roll) |
 | S8f periodic trigger hooks (Frenzied Regeneration, Earthshatterer T3, Mana Tide) | same harness, `trigger` hook kind | 10000 / 10000, 4 of 4 mutations caught |
 | S8f Spell Momentum passive (dummy tick while moving) | same harness | 10000 / 10000, 3 of 3 mutations caught |
+| S8e Power Word: Shield Resurgence (shield-break apply hook) | same harness, custom casts print all base points | 10000 / 10000, 5 of 5 mutations caught |
 
 Findings worth telling:
 
@@ -105,6 +106,9 @@ Findings worth telling:
 - **What a fake unit cannot be.** Soul Siphon counts the caster's afflictions per aura holder. The C++ harness makes
   one holder per listed aura, so two copies of Corruption from the same warlock counted twice there, once in Rust.
   A real server never holds both (the second replaces the first), so the generator stopped producing them.
+- **A blind spot in the comparison.** The harness printed only the first base point of a scripted custom cast.
+  Resurgence passes three (power, healing, mana refund), and swapping the refund for the power survived. Both
+  sides now print the other two whenever one is set; the 10000 older cases still agree.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 

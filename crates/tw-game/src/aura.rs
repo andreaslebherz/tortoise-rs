@@ -53,6 +53,8 @@ pub struct Aura {
     pub is_periodic: bool,
     /** @brief `m_periodicTick`: ticks done so far. */
     pub periodic_tick: u32,
+    /** @brief `m_initialAbsorbAmount`: the amount an absorb or mana shield started with. */
+    pub initial_absorb: i32,
 }
 
 /** @brief One periodic tick due (`Aura::PeriodicTick`), in holder and effect order. */
@@ -463,6 +465,7 @@ impl UnitAuras {
             extra_mods: Vec::new(),
             is_periodic: false,
             periodic_tick: 0,
+            initial_absorb: 0,
             tick_timer: periodic,
         }
     }
@@ -786,6 +789,7 @@ impl UnitAuras {
             extra_mods: Vec::new(),
             is_periodic: false,
             periodic_tick: 0,
+            initial_absorb: 0,
                 tick_timer: periodic[i] as i32,
             };
             if damage[i] != 0 {
@@ -806,6 +810,12 @@ impl UnitAuras {
     /** @brief `Unit::AddSpellAuraHolder`; returns false when the holder was not added. */
     pub fn add_holder(&mut self, data: &AuraData, mut holder: Holder) -> bool {
         let Some(s) = data.spells.get(holder.spell) else { return false };
+        // The Aura constructor snapshots a shield's starting amount for the shield-break scripts.
+        for a in holder.auras.iter_mut().flatten() {
+            if matches!(a.aura_type, crate::defines::aura::SPELL_AURA_SCHOOL_ABSORB | crate::defines::aura::SPELL_AURA_MANA_SHIELD) {
+                a.initial_absorb = a.amount;
+            }
+        }
         // SpellAuraHolder::AddAura runs OnAuraInit on each new aura.
         if !s.script_name.is_empty() {
             for a in holder.auras.iter_mut().flatten() {

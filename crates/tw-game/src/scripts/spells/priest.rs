@@ -199,3 +199,25 @@ pub(super) fn elunes_grace(
     out.push(a);
     ProcResult::Ok
 }
+
+/** @brief `spell_priest_power_word_shield_aura::OnAfterApply`: a broken shield with Resurgent Shield (45560)
+ * gives the priest Resurgence (51477): holy power of the talent's percent of the starting absorb, the same as
+ * healing, and a refund of its percent of the shield's mana cost. */
+pub(super) fn power_word_shield_aura_after_apply(hk: &super::AuraHook, world: &dyn super::ProcWorld, out: &mut Vec<ProcAction>) {
+    use crate::aura::remove_mode::AURA_REMOVE_BY_SHIELD_BREAK;
+    use crate::defines::aura::SPELL_AURA_SCHOOL_ABSORB;
+    if hk.apply || hk.remove_mode != AURA_REMOVE_BY_SHIELD_BREAK || hk.aura_type != SPELL_AURA_SCHOOL_ABSORB {
+        return;
+    }
+    let caster = ProcUnit::Unit(hk.caster);
+    if !world.unit_exists(caster) {
+        return;
+    }
+    if !world.unit_auras(caster).iter().any(|a| a.spell == 45560 && a.eff == 0) {
+        return;
+    }
+    let power = percent_of(hk.initial_absorb, world.spell_simple_value(45560, 0));
+    let mana = percent_of(hk.spell.mana_cost as i32, world.spell_simple_value(45560, 1));
+    out.push(ProcAction::CastCustom { caster, target: caster, spell: 51477, bp: [power, power, mana], by_spell: hk.spell.id, cast_item: 0 });
+}
+

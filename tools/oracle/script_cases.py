@@ -495,6 +495,7 @@ APPLY = {
     "spell_mage_icicles": [52501],
     "spell_paladin_improved_devotion_aura": [45071],
     "spell_mage_arcane_meditation": [18462, 18463, 18464, 18465],
+    "spell_priest_power_word_shield_aura": [17, 10901, 10899],
     "spell_shaman_elemental_weapons": [16266, 29079, 29080, 1],
     "spell_shadowmeld": [20580],
     "spell_dust_of_disappearance": [52503],
@@ -803,6 +804,19 @@ def apply_case(r, script):
         t.append(f"state={r.choice([0, r.randint(1, 400), (1 << 32) | r.randint(0, 400), 0xFFFFFF00])}")
     if script in MOD_SCRIPTS:
         mod_keys(r, script, t)
+    if script == "spell_priest_power_word_shield_aura":
+        t.append(f"iabs={r.choice([0, -5, r.randint(1, 1000), r.randint(1, 1000), 2**31 - 1])}")
+        t.append(f"a_mana={r.choice([0, r.randint(1, 600), 2**32 - 1])}")
+        t.append(f"tal_bp={r.choice([0, 10, 20, -5, r.randint(-100, 2**31 - 1)])}:{r.choice([0, 25, 50, -1, r.randint(-100, 200)])}")
+        if r.random() < 0.6:
+            put(t, "apply", 0)
+            put(t, "rmode", r.choice([6, 6, 6, 7, 2, 3]))
+            put(t, "atype", r.choice([69, 69, 69, 97]))
+            put(t, "caster", 5)
+            put(t, "c_exists", 1)
+            t.append(f"aura=C:45560:6:0:0:C:4:0:0:1:0:0:{r.choice([0, 0, 0, 1])}")
+        elif r.random() < 0.5:
+            t.append(f"aura=C:45560:6:0:0:C:4:0:0:1:0:0:{r.choice([0, 1])}")
     if script == "spell_mage_arcane_meditation":
         t.append(f"a_bp0={r.choice([6, 13, 19, r.randint(-50, 500)])}")
         t.append(f"a_dice0=1")

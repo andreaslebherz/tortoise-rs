@@ -170,6 +170,9 @@ impl ProcWorld for Case {
     fn owner_power(&self, _: u32) -> u32 {
         self.u("o_power")
     }
+    fn spell_simple_value(&self, _: u32, eff: usize) -> i32 {
+        self.s("tal_bp").split(':').nth(eff).map_or(0, |v| v.parse().expect("tal_bp"))
+    }
     fn owner_moving(&self) -> bool {
         self.s("o_moving") == "1"
     }
@@ -365,7 +368,8 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
     Some(match a {
         ProcAction::Cast { caster, target, spell, by_spell, .. } => format!("cast:{}:{}:{spell}:{by_spell}", name(*caster), name(*target)),
         ProcAction::CastCustom { caster, target, spell, bp, by_spell, .. } => {
-            format!("custom:{}:{}:{spell}:{}:{by_spell}", name(*caster), name(*target), bp[0])
+            let more = if bp[1] != 0 || bp[2] != 0 { format!(":{}:{}", bp[1], bp[2]) } else { String::new() };
+            format!("custom:{}:{}:{spell}:{}:{by_spell}{more}", name(*caster), name(*target), bp[0])
         }
         ProcAction::RemoveSpell { spell } => format!("remove:{spell}"),
         ProcAction::ModifyAuraAmount { spell, eff, amount } => format!("amount:{spell}:{eff}:{amount}"),
@@ -459,6 +463,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
     aura_spell.proc_chance = c.u("a_chance");
     aura_spell.effect_base_points[0] = c.s("a_bp0").parse().unwrap_or(0);
     aura_spell.effect_base_dice[0] = c.u("a_dice0");
+    aura_spell.mana_cost = c.u("a_mana");
     aura_spell.effect_base_points[1] = c.s("a_bp1").parse().unwrap_or(0);
     aura_spell.effect_base_dice[1] = c.u("a_dice1");
     aura_spell.effect_base_points[2] = c.s("a_bp2").parse().unwrap_or(0);
@@ -598,6 +603,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             period: c.s("period").parse().expect("period"),
             script_state: *state,
             tick: 0,
+            initial_absorb: c.s("iabs").parse().unwrap_or(0),
         };
         let mut out = Vec::new();
         spells::on_after_apply(&hk, c, &mut out);
@@ -624,6 +630,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             tick_timer: 0,
             is_periodic: false,
             periodic_tick: 0,
+            initial_absorb: 0,
         };
         spells::on_aura_init(&aura_spell, &mut a);
         init_text = format!("init p={}:{}:{} pos={}", u8::from(a.is_periodic), a.tick_timer, a.periodic, u8::from(a.positive));
@@ -643,6 +650,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             period: 0,
             script_state: *state,
             tick: 0,
+            initial_absorb: c.s("iabs").parse().unwrap_or(0),
         };
         let mut amount: f32 = c.s("famount").parse().expect("famount");
         spells::on_periodic_calculate_amount(&hk, c, &mut amount);
@@ -663,6 +671,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             period: 0,
             script_state: *state,
             tick: 0,
+            initial_absorb: c.s("iabs").parse().unwrap_or(0),
         };
         let mut out = Vec::new();
         let keep = spells::on_periodic_trigger(&hk, c, &mut out);
@@ -683,6 +692,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             period: 0,
             script_state: *state,
             tick: 0,
+            initial_absorb: c.s("iabs").parse().unwrap_or(0),
         };
         if c.s("hook") == "pdamage" {
             let mut amount: f32 = c.s("famount").parse().expect("famount");
@@ -710,6 +720,7 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
             period: 0,
             script_state: *state,
             tick: 0,
+            initial_absorb: c.s("iabs").parse().unwrap_or(0),
         };
         let kind = match c.s("pkind") {
             "tick" => spells::PeriodicHook::Tick,

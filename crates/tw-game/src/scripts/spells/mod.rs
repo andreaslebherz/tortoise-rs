@@ -56,6 +56,8 @@ pub trait ProcWorld {
     fn owner_stat(&self, stat: u32) -> f32;
     /** @brief `owner->IsMoving()` (MOVEFLAG_MASK_MOVING). */
     fn owner_moving(&self) -> bool;
+    /** @brief `CalculateSimpleValue(eff)` of another spell (an aura's proto found by `GetAura`). */
+    fn spell_simple_value(&self, spell: u32, eff: usize) -> i32;
     /** @brief `owner->GetCreateMana()`. */
     fn owner_create_mana(&self) -> u32;
     /** @brief `owner->GetCreateHealth()`. */
@@ -223,6 +225,9 @@ impl ProcWorld for NoWorld {
     fn owner_moving(&self) -> bool {
         false
     }
+    fn spell_simple_value(&self, _: u32, _: usize) -> i32 {
+        0
+    }
     fn owner_max_power(&self, _: u32) -> u32 {
         0
     }
@@ -373,6 +378,8 @@ pub struct AuraHook<'a> {
     pub script_state: u64,
     /** @brief `GetAuraTicks()` (periodic hooks). */
     pub tick: u32,
+    /** @brief `GetInitialAbsorbAmount()`. */
+    pub initial_absorb: i32,
 }
 
 /** @brief Which periodic hook of `Aura::PeriodicTick` runs. */
@@ -472,6 +479,7 @@ pub fn on_after_apply(hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAc
         "spell_mage_icicles" => mage::icicles_after_apply(hk, out),
         "spell_mage_arcane_meditation" => mage::arcane_meditation_after_apply(hk, world, out),
         "spell_paladin_improved_devotion_aura" => paladin::improved_devotion_aura_after_apply(hk, out),
+        "spell_priest_power_word_shield_aura" => priest::power_word_shield_aura_after_apply(hk, world, out),
         "spell_shaman_elemental_weapons" => shaman::elemental_weapons_after_apply(hk, out),
         "spell_shadowmeld" => special::shadowmeld_after_apply(hk, world, out),
         "spell_dust_of_disappearance" => special::dust_of_disappearance_after_apply(hk, out),

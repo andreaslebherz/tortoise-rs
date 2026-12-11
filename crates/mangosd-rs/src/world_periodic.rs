@@ -276,6 +276,7 @@ impl TickHook {
             period: self.period,
             script_state: self.script_state,
             tick: self.tick,
+            initial_absorb: 0,
         }
     }
 }
