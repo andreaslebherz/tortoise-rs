@@ -170,6 +170,9 @@ impl ProcWorld for Case {
     fn owner_power(&self, _: u32) -> u32 {
         self.u("o_power")
     }
+    fn owner_stat(&self, _: u32) -> f32 {
+        self.f("o_agi", 0.0)
+    }
     fn owner_max_power(&self, _: u32) -> u32 {
         self.u("o_maxpower")
     }
@@ -642,6 +645,26 @@ fn answer_step(c: &Case, state: &mut u64, rng: &mut MtRand) -> String {
         spells::on_periodic_calculate_amount(&hk, c, &mut amount);
         init_text = format!("pamount {:08x}", amount.to_bits());
         &init_text
+    } else if c.s("hook") == "trigger" {
+        let hk = spells::AuraHook {
+            spell: &aura_spell,
+            eff,
+            apply: true,
+            remove_mode: 0,
+            caster: 1,
+            stack: 1,
+            duration: 0,
+            aura_type: 23,
+            amount: c.s("amount").parse().expect("amount"),
+            misc: 0,
+            period: 0,
+            script_state: *state,
+            tick: 0,
+        };
+        let mut out = Vec::new();
+        let keep = spells::on_periodic_trigger(&hk, c, &mut out);
+        texts = out.iter().filter_map(|a| action(a, c)).collect();
+        if keep { "trig keep" } else { "trig cleared" }
     } else if c.s("hook") == "pdamage" || c.s("hook") == "afterdeal" {
         let hk = spells::AuraHook {
             spell: &aura_spell,

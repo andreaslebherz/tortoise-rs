@@ -125,6 +125,9 @@ int main()
         {"spell_mage_arcane_meditation", [] { return new spell_mage_arcane_meditation(); }},
         {"spell_mage_arcane_power", [] { return new spell_mage_arcane_power(); }},
         {"spell_warlock_drain_soul", [] { return new spell_warlock_drain_soul(); }},
+        {"spell_druid_frenzied_regeneration", [] { return new spell_druid_frenzied_regeneration(); }},
+        {"spell_shaman_mana_tide", [] { return new spell_shaman_mana_tide(); }},
+        {"spell_item_earthshatterer_t3_aura", [] { return new spell_item_earthshatterer_t3_aura(); }},
         {"spell_warlock_curse_of_doom", [] { return new spell_warlock_curse_of_doom(); }},
         {"spell_mage_amplify_dampen_magic_aura", [] { return new spell_mage_amplify_dampen_magic_aura(); }},
         {"spell_shaman_calming_river", [] { return new spell_shaman_calming_river(); }},
@@ -586,6 +589,12 @@ int main()
                 char t[32];
                 snprintf(t, sizeof(t), "pdamage %08x", b);
                 res = t;
+            }
+            else if (hook == "trigger")
+            {
+                SpellEntry const* trig = &otherSpell;
+                s->OnPeriodicTrigger(&aura, &owner, &owner, nullptr, trig);
+                res = trig ? "trig keep" : "trig cleared";
             }
             else if (hook == "afterdeal")
             {

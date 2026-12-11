@@ -569,3 +569,15 @@ pub(super) fn calming_river_dummy(hk: &super::AuraHook, world: &dyn ProcWorld, o
     }
 }
 
+/** @brief `spell_shaman_mana_tide::OnPeriodicTrigger`: the trigger spell is cast with the aura's amount. */
+pub(super) fn mana_tide_trigger(hk: &super::AuraHook, out: &mut Vec<ProcAction>) -> bool {
+    let trigger = hk.spell.effect_trigger_spell[hk.eff];
+    if trigger == 0 {
+        return true;
+    }
+    let mut bp = [0; crate::spell::MAX_EFFECT_INDEX];
+    bp[0] = hk.amount;
+    out.push(ProcAction::CastCustom { caster: ProcUnit::Owner, target: ProcUnit::Owner, spell: trigger, bp, by_spell: hk.spell.id, cast_item: 0 });
+    false
+}
+

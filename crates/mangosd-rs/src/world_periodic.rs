@@ -210,7 +210,7 @@ impl World {
             return;
         }
         let trigger = s.effect_trigger_spell[t.eff];
-        if self.game.spells.get(trigger).is_none() {
+        if self.game.spells.get(trigger).is_none() && s.script_name.is_empty() {
             self.report_proc(t.spell, "periodic trigger without a trigger spell: custom case (S9)");
             return;
         }
@@ -228,6 +228,17 @@ impl World {
                 return;
             }
             caster = ProcUnit::Unit(t.caster);
+        }
+        // OnPeriodicTrigger may cast on its own and clear the spell.
+        if let Some(h) = self.tick_hook(side, t) {
+            let mut actions = Vec::new();
+            let keep = spells::on_periodic_trigger(&h.hook(), &WorldView { w: self, owner: side, other: None }, &mut actions);
+            for x in &actions {
+                self.apply_proc_action(side, None, x);
+            }
+            if !keep || self.game.spells.get(trigger).is_none() {
+                return;
+            }
         }
         self.apply_proc_action(side, None, &ProcAction::Cast { caster, target: ProcUnit::Owner, spell: trigger, by_spell: t.spell, cast_item: 0 });
     }

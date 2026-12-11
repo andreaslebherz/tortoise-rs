@@ -29,6 +29,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8f periodic scripts, part 1 (Arcane Meditation, Improved Devotion Aura, Calming River, 4 `OnAuraInit`) | same harness, new `init` and `periodic` hook kinds | 10000 / 10000, 8 of 8 mutations caught |
 | S8f periodic scripts, part 2 (Arcane Power: mana drain + death under 10 %) | same harness, new `pamount` hook kind | 10000 / 10000, 4 of 4 mutations caught |
 | S8f periodic damage hooks (Drain Soul's Soul Siphon, Curse of Doom) | same harness, `pdamage` / `afterdeal` hook kinds | 10000 / 10000, 5 of 6 mutations caught (the 6th hides behind a 1-in-10 roll) |
+| S8f periodic trigger hooks (Frenzied Regeneration, Earthshatterer T3, Mana Tide) | same harness, `trigger` hook kind | 10000 / 10000, 4 of 4 mutations caught |
 
 Findings worth telling:
 

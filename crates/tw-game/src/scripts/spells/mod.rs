@@ -52,6 +52,8 @@ pub trait ProcWorld {
     fn owner_power(&self, power: u32) -> u32;
     /** @brief `owner->GetMaxPower(power)`. */
     fn owner_max_power(&self, power: u32) -> u32;
+    /** @brief `owner->GetStat(stat)`. */
+    fn owner_stat(&self, stat: u32) -> f32;
     /** @brief `owner->GetCreateMana()`. */
     fn owner_create_mana(&self) -> u32;
     /** @brief `owner->GetCreateHealth()`. */
@@ -212,6 +214,9 @@ impl ProcWorld for NoWorld {
     }
     fn owner_power(&self, _: u32) -> u32 {
         0
+    }
+    fn owner_stat(&self, _: u32) -> f32 {
+        0.0
     }
     fn owner_max_power(&self, _: u32) -> u32 {
         0
@@ -391,6 +396,19 @@ pub fn on_periodic(kind: PeriodicHook, hk: &AuraHook, world: &dyn ProcWorld, out
 pub fn on_periodic_calculate_amount(hk: &AuraHook, world: &dyn ProcWorld, amount: &mut f32) {
     if hk.spell.script_name == "spell_mage_arcane_power" {
         mage::arcane_power_calculate_amount(hk, world, amount);
+    }
+}
+
+/**
+ * @brief `OnPeriodicTrigger`: runs before a periodic trigger aura casts its spell; the owner is the trigger target.
+ * Returns false when the script cleared the spell (no generic cast).
+ */
+pub fn on_periodic_trigger(hk: &AuraHook, world: &dyn ProcWorld, out: &mut Vec<ProcAction>) -> bool {
+    match hk.spell.script_name.as_str() {
+        "spell_druid_frenzied_regeneration" => druid::frenzied_regeneration_trigger(hk, world, out),
+        "spell_shaman_mana_tide" => shaman::mana_tide_trigger(hk, out),
+        "spell_item_earthshatterer_t3_aura" => item::earthshatterer_t3_trigger(world, out),
+        _ => true,
     }
 }
 

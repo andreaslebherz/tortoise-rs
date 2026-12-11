@@ -606,6 +606,24 @@ AFFLICTIONS = [(172, 1 << 1), (980, 1 << 10), (702, 1 << 15), (18223, 1 << 22), 
 CURSE_RANKS = [(7658, 704), (1010, 1010), (11721, 1490), (1714, 1714), (17937, 17862), (6789, 6789)]
 
 
+def trigger_case(r):
+    """@brief One OnPeriodicTrigger call (Frenzied Regeneration, Mana Tide, Earthshatterer T3)."""
+    script, ids = r.choice([("spell_druid_frenzied_regeneration", [22842, 22895, 22896]), ("spell_shaman_mana_tide", [16191, 1]),
+                            ("spell_item_earthshatterer_t3_aura", [28820])])
+    t = ["hook=trigger", f"script={script}", f"a_id={r.choice(ids)}", f"eff={r.choice([0, 0, 1])}"]
+    t.append(f"amount={r.choice([5, 6, 7, 169, 0, -3, r.randint(-100, 10**6)])}")
+    t.append(f"o_power={r.choice([0, 50, 100, 101, r.randint(0, 1000), r.randint(0, 2**31)])}")
+    t.append(f"o_agi={r.choice([0, r.uniform(0, 500), r.uniform(0, 5000), 1e9]):.3f}")
+    t.append(f"a_trig={r.choice([0, 0, 16190, r.randint(1, 60000)])}")
+    for _ in range(r.randint(0, 2)):
+        fam, ff = r.choice([(11, 1 << 10), (11, 1 << 10), (0, 1 << 10), (11, 1 << 3)])
+        t.append(f"aura=O:{r.choice([324, 325, 905, 999])}:{fam}:{ff:x}:0:O:4:0:0:1:0:0:0")
+    t.append("victim=none")
+    t.append(f"seed={r.randint(1, 2**31)}")
+    t.append("steps=1000:1000:0:0")
+    return t
+
+
 def pdamage_case(r):
     """@brief One OnPeriodicDamageCalculateAmount call (Drain Soul's Soul Siphon) or OnPeriodicDamageAfterDeal
     (Curse of Doom's Doomguard)."""
@@ -817,7 +835,7 @@ def main():
             continue
         if r.random() < 0.1:
             x = r.random()
-            print(" ".join(init_case(r) if x < 0.2 else pamount_case(r) if x < 0.3 else pdamage_case(r) if x < 0.55 else periodic_case(r)))
+            print(" ".join(init_case(r) if x < 0.2 else pamount_case(r) if x < 0.3 else pdamage_case(r) if x < 0.5 else trigger_case(r) if x < 0.65 else periodic_case(r)))
             continue
         check = r.random() < 0.2
         script = r.choice(list(CHECK if check else PROC))

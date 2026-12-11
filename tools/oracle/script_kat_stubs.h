@@ -65,7 +65,8 @@ enum SpellFamily { SPELLFAMILY_GENERIC = 0, SPELLFAMILY_MAGE = 3, SPELLFAMILY_WA
                    SPELLFAMILY_PALADIN = 10, SPELLFAMILY_SHAMAN = 11 };
 enum SpellEffectIndex { EFFECT_INDEX_0 = 0, EFFECT_INDEX_1 = 1, EFFECT_INDEX_2 = 2 };
 enum WeaponAttackType { BASE_ATTACK = 0, OFF_ATTACK = 1, RANGED_ATTACK = 2 };
-enum Stats { STAT_STRENGTH = 0, STAT_AGILITY = 1 };
+enum Stats { STAT_STRENGTH = 0, STAT_AGILITY = 1, STAT_STAMINA = 2 };
+class WorldObject;
 enum Powers { POWER_MANA = 0, POWER_RAGE = 1, POWER_FOCUS = 2, POWER_ENERGY = 3 };
 enum CurrentSpellTypes { CURRENT_MELEE_SPELL = 0, CURRENT_GENERIC_SPELL = 1 };
 enum Mechanics { MECHANIC_ROOT = 7, MECHANIC_FREEZE = 13 };
@@ -657,6 +658,7 @@ struct AuraScript
     virtual void OnAuraInit(Aura*) {}
     virtual void OnPeriodicCalculateAmount(Aura*, float&) {}
     virtual void OnPeriodicDamageCalculateAmount(Aura*, float&) {}
+    virtual void OnPeriodicTrigger(Aura*, Unit*, Unit*, WorldObject*, SpellEntry const*&) {}
     virtual void OnPeriodicDamageAfterDeal(Aura*, uint32, CleanDamage const*) {}
     virtual void OnPeriodicTick(Aura*) {}
     virtual void OnPeriodicDummy(Aura*) {}

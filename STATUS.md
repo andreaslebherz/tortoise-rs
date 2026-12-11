@@ -145,7 +145,12 @@ growth, `OnPeriodicDamageCalculateAmount` (dithered), then the damage taken/resi
 (spell, caster) pairs) and Curse of Doom's Doomguard on a killing tick (1 in 10). `TickHook` = owned hook snapshot.
 Survivor: Curse of Doom's alive check (behind the 1-in-10 roll). Not yet: Volley, Consecration, Thundercall
 (persistent areas), Hellfire (damage on players), Drain Life (leech), Preservation (heal bonus), Ignite threat
-split, Gnomish Death Ray, Dark Harvest. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+split, Gnomish Death Ray, Dark Harvest. `OnPeriodicTrigger` (part 4, L1 10000/10000, 4 of 4
+mutations caught, hook kind `trigger`; new query `owner_stat`): runs in the world's `Aura::TriggerSpell` after the
+channel retargeting and before the generic cast, also when the effect has no trigger spell; ported Frenzied
+Regeneration (up to 10 rage -> 22845 heal of percent of Stamina per rage), Earthshatterer T3 (28820 drops without a
+Lightning Shield), Mana Tide. C++ finding: Mana Tide's aura is PERIODIC_ENERGIZE, so its trigger hook never runs
+(same in Rust). Not yet: Icicles (channel targets), Frost Trap (traps), Darkmoon vehicle. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:

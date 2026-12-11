@@ -283,22 +283,21 @@ ok st=1029 | custom:O:O:52942:685:52944
 ok | cast:O:F:52324:52323
 ok | custom:O:O:11827:158:0
 failed | -
-ticked | -
-init p=1:5000:5000 pos=1 | -
-applied | spellmod:0:108:-50:52502:200000:1:1
-c_failed | -
-cant | -
-ok | cast:O:V:28791:28789
+trig cleared | power:1:-50 custom:O:O:22845:-287:22895
 failed | -
-ok | custom:O:V:12654:221:12848
-ok | custom:O:O:20272:9591:20212
-ok | custom:O:V:51514:23373578:51511
+none | -
+ok | cast:O:O:51546:19556
+ok | energize:16129:7979663:0
+c_failed | -
+none | -
+none | -
 applied | -
-ok | cast:O:V:24406:19573
-c_failed | -
-ok | custom:O:O:27817:14144696:27815
+ok | custom:O:O:51619:1:51624
+applied | cast:O:O:21009:20580
 failed | -
-ok | cast:O:V:22858:20230
+ok | cast:O:V:27635:23552
+ok | cast:O:V:9527:46432
+ok | cast:O:O:28850:28849
 ok r=5 | custom:O:E:22482:6135:13877
 cant | -
 failed | -
@@ -412,86 +411,89 @@ cant | -
 failed | -
 failed | -
 ticked | -
-ticked | cast:O:O:47358:47357
-ok | custom:O:O:8081:-1:14079
-ok | cast:O:O:28848:28847
-ok | -
-ok | custom:O:O:29077:428:29076
-applied | -
-failed | -
-applied | -
-cant | -
-ok | cast:O:V:22858:20230
-regen 42f1c28f 41662824 | -
-failed | -
-none | -
-ok | custom:O:O:45987:3720:0
-failed | -
-failed | -
-pdamage 00000000 | -
-ok | cast:O:V:28824:28823
-none | -
-c_failed | -
-ok | castas:O:V:26369:8134:O
-applied | -
-none | -
-ok | energize:0:9933:0
-failed | -
-applied | -
-none | -
-c_failed | -
-ok | cast:O:V:26836:14071
-failed | -
-ok | custom:O:O:29077:212465:29074
-c_failed | -
-failed | -
-ok st=0 | custom:O:O:52942:24:52943
-ok r=8 | custom:O:E:12723:610:18765
-failed | -
-applied st=0 | casttime:0:1
-applied | cast:C:O:46095:46094
-regen 409562b7 43266a7f | -
-none | -
-ok | cast:O:V:28827:28823
-applied | -
-failed | remove:11129
-none | -
-failed | -
-failed | -
-failed | -
-ok | custom:V:V:15290:76:15286
-ok | clearcd:20929 clearcd:20930 clearcd:51786
-failed | -
-ok | cast:O:O:28850:28849
-none | -
-applied | remove:45073
-ok | cast:O:F:52324:52323
-none | -
-failed | - ;; failed | - ;; failed | - ;; failed | -
-none | -
-cant | -
-ok st=19365 | custom:O:O:52942:468:52944
-failed | -
-applied st=0 | casttime:25:1
-none | -
-failed | -
-none | -
+trig cleared | custom:O:O:33165:169:16191
+ok | cast:O:V:28750:28744
+ticked | -
+ok | cast:O:V:24406:19573
+ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:7334666:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:7334666:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:7334666:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:7334666:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:7334666:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:7334666:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:7334666:58108
 ok | clearcd:20473 clearcd:20929 clearcd:51786
-applied st=0 | casttime:0:1
-ok | cast:O:V:28795:51821
-ok | cast:O:V:1095:14071
-applied | -
+ok r=5 | custom:O:E:12723:9:12292
 cant | -
-init p=1:1000:1000 pos=1 | -
-ok | cast:O:O:28850:28849
 failed | -
-ok | castas:O:V:26366:905:O
-failed | -
-ok | cast:O:V:28793:28789
 c_failed | -
+applied | -
+applied | remove:45073
+failed | -
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+ok | custom:O:O:7097:56:14080
+ticked | -
 failed | -
 failed | -
-ok | custom:O:O:51619:1:51624
+applied | -
+none | -
+ok | -
+none | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+applied | -
+failed | -
+c_ok | -
+c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | -
+failed | -
+ok st=18495 | custom:O:O:52942:82:52943
+ok | cast:O:O:28810:28809
+ok | custom:O:O:51619:1:51625
+ok | custom:O:V:51514:726:51511
+failed st=3572943222 | - ;; failed st=3572943222 | - ;; failed st=3572943222 | - ;; failed st=3572943222 | - ;; failed st=3572943222 | -
+applied | -
+none | -
+none | -
+c_failed | -
+regen 43a9a24e 41b54f42 | -
+failed | -
+applied | cast:O:O:45413:0 cancel:45412
+c_failed | -
+ok | cast:O:O:28848:28847
+dealt | -
+failed | -
+failed | -
+ok | cast:O:V:12485:11185
+ok | -
+c_failed | -
+applied | -
+failed | -
+c_failed | -
+init p=1:1000:1000 pos=0 | -
+regen 00000000 4196f4f1 | -
+ok | cast:O:O:28848:28847
+failed | -
+applied | remove:C:45663
+failed | remove:11129
+ok | custom:O:O:27818:14316554:27816
+ok | cast:O:F:52324:52323
+failed | -
+ok | cast:O:O:28850:28849
+none | -
+applied | -
+applied | -
+failed | -
+applied | -
+ticked | -
+pdamage 4383c094 | -
+failed | -
+ok | energize:10951:114:0 ucd:O:10951:59
+failed | -
+c_failed | -
+ticked | -
+ok | cast:O:V:28382:19312
+ok | cast:O:V:28382:19312
+c_failed | -
+applied | dealheal:C:O:51397:2235
+applied | amount:18464:0:14
+none | -
+c_failed | -
+ok | cast:O:V:28750:28744
+ok | custom:O:O:20062:218:0
+failed | -
 failed | -
 ok | castas:V:V:20343:20346:V
 failed | -
@@ -676,24 +678,20 @@ failed | -
 failed | -
 failed | -
 c_failed | -
-pdamage 43d55d7d | -
-applied | remove:58248 remove:58249 remove:58250 cast:O:O:58248:16266
-ok | custom:O:V:26470:0:26467
-ok | custom:O:O:29077:110:29074
+trig cleared | power:1:-100 custom:O:O:22845:906:22895
+c_ok | -
+failed | -
 none | -
-ok | cast:O:O:28848:28847
-applied | -
-failed | -
+ticked | -
+ok r=5 | cast:O:E:26654:50000
 applied | cast:O:O:51278:0 cast:O:O:51279:0 cancel:51277
-ok r=5 | custom:O:E:12723:822:50000
-ok | cast:O:V:28722:28716
-applied | -
-regen 439db069 00000000 | -
-ok | -
+ok | cast:O:V:28793:51821
 failed | -
-cant | -
+none | -
+failed | -
 c_failed | -
-applied | -
+cant | -
+ok | cast:O:V:24406:19572
 c_failed | -
 applied | cast:C:O:51278:0 cast:C:O:51279:0 cancel:51277
 failed | -
@@ -711,59 +709,55 @@ c_failed | -
 c_failed | -
 cant | -
 ok | cast:O:V:58187:58185
-ticked | -
-applied | dealheal:C:O:51397:13
+trig cleared | power:1:-50 custom:O:O:22845:0:22895
 failed | -
-ok | cast:O:V:18093:18096
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-ok | custom:O:O:51994:0:51993 removecaster:51993:1
-cant | -
 failed | -
-cant | -
-dealt | -
-failed | -
-applied | custom:O:O:58232:196:58231
-applied | -
+applied | cast:O:O:21009:20580
 none | -
-none | -
-c_failed | -
-applied | cast:O:O:52504:52503
-ok | castas:O:O:20132:52395:O
-applied | spellmod:0:108:-50:52502:200000:3:1 mask:200000
-failed | -
-none | -
-failed | -
-none | -
-ok | custom:C:C:52513:49:52512
-ok | -
-none | -
-failed | -
-c_failed | -
-ok | custom:O:O:29442:0:29441
-init p=1:1000:1000 pos=0 | -
+ok | cast:O:V:27635:23552
 c_failed | -
 failed | -
 failed | -
-init p=1:5000:5000 pos=1 | -
-applied | -
-none | -
-ok | custom:O:O:8448:32:0
-applied | remove:52500
-ok | -
-c_ok st=24913 | -
-none | -
+ticked | amount:18464:0:19
 failed | -
-applied | -
-failed | -
-failed | -
-applied | -
+regen 415c8e22 415be8a7 | -
+ok | custom:O:O:45987:154:0
+init p=1:1000:1000 pos=1 | -
 applied | remove:21009
+none | cast:O:O:51847:0
+c_failed | -
+ok | custom:O:O:28742:109:28719
+failed | -
+cant | -
+failed | -
+ok | cast:O:F:52324:52323
+ok | custom:O:O:23571:0:23572
+ok | cast:O:V:23583:23582
+regen 41c74880 434376a8 | -
+ok | custom:O:O:19494:276:0
+regen 446e1a4f 42249954 | -
+c_failed | -
+c_failed | -
+cant | -
+pdamage 00000000 | -
+failed | - ;; failed | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
 none | -
 failed | -
 failed | -
-failed | - ;; failed | - ;; failed | - ;; failed | -
-failed st=953907553 | - ;; failed st=953907553 | - ;; failed st=953907553 | -
 failed | -
+ok | cast:O:O:28810:28809
+ticked | amount:18463:0:14
+ok | cast:O:V:24406:19573
+failed | -
+c_failed | -
+ok r=5 | custom:O:E:12723:1921:50002
+trig cleared | custom:O:O:16190:0:1
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+failed | -
+ok | cast:O:V:20063:46432
+ok | custom:O:O:52735:5200057:52734
+ok | cast:O:V:22858:20230
 none | -
 ok | cast:O:V:58186:58185
 ok | cast:O:V:28378:19308
@@ -900,47 +894,48 @@ applied | -
 ticked | amount:18464:0:42
 applied | remove:52500
 applied | -
-ticked | amount:18462:0:20
+trig cleared | remove:28820
 failed | -
-ok | custom:O:O:29077:576:29074
+applied | remove:21009
+ok | custom:C:C:52513:-1:52512 ucd:C:52513:45
 ok | cast:O:V:20658:46432
 pdamage 43eba2e3 | -
 ticked | amount:18464:0:14
 failed | -
 failed | -
-ticked | amount:18462:0:6
-init p=1:1000:1000 pos=1 | -
-ticked | -
-ok | cast:O:V:28380:19310
-c_failed | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-applied | amount:24932:0:9 amount:24907:0:3
-c_failed | -
-ok | custom:O:O:26170:266:26169
+trig cleared | power:1:-100 custom:O:O:22845:0:22896
+ok | cast:O:V:58187:58185
 applied | -
-ok | custom:O:V:51514:169:51511
-ok r=5 | cast:O:E:12723:12292
+trig cleared | remove:28820
+failed | -
+applied | amount:18462:0:296
+regen 00000000 41ddb368 | -
+applied | -
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+applied | -
+ok | custom:O:O:26170:96:26169
+ok r=5 | custom:O:E:12723:946:12292
 cant | -
-cant | -
-dealt | -
-ok | custom:O:O:28742:138:28719
-failed | -
 failed | -
 applied | -
-failed | -
-init p=1:5000:5000 pos=0 | -
-ok | cast:O:V:23402:23401
-ok | custom:O:O:27818:0:4445
-ok r=5 | custom:O:E:12723:29458858:50002
 applied | -
+failed st=0 | - ;; failed st=0 | -
+failed st=0 | -
+pdamage 43f0aa40 | -
+none | -
+applied | removecaster:C:58126:1
+ok | cast:O:V:4910:14070
+pdamage 00000000 | -
+ok | -
 applied | -
-applied | remove:45073
-applied | -
-applied | remove:45073
-applied | cast:O:O:51278:0 cast:O:O:51279:0 cancel:51277
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-applied | -
+none | -
+failed st=0 | -
+failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | -
 c_failed | -
+failed | -
+applied st=486 | casttime:20:0
+failed | -
+ok | custom:O:V:26470:2771703:26467
 applied | -
 applied | -
 applied | cancel:45412
@@ -1031,17 +1026,17 @@ failed | -
 c_failed | -
 applied | -
 failed | -
-ticked | -
-regen 43adf91a 4320bb85 | -
-ok | custom:O:O:26170:73:26169
-ticked | -
-ticked | -
-none | -
-ok | custom:O:V:2054:-2147483648:0 ;; ok | custom:O:V:2054:-2147483648:0 ;; ok | custom:O:V:2054:-2147483648:0 ;; ok | custom:O:V:2054:-2147483648:0 ;; ok | custom:O:V:2054:-2147483648:0
-ok | cast:O:O:28848:28847
-ok r=5 | cast:O:E:12723:50002
+trig cleared | remove:28820
 applied | -
-ok | cast:O:V:23402:23401
+failed | -
+failed | - ;; failed | - ;; failed | - ;; failed | -
+pamount 00000000 | -
+none | -
+cant | -
+applied | cast:C:O:44001:44000
+ok | cast:O:O:28850:28849
+failed | -
+regen 00000000 42c77ad4 | -
 ok | cast:O:V:28750:28744
 applied | removecaster:C:58126:1
 failed | -
@@ -1071,32 +1066,32 @@ failed | -
 none | -
 c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | -
 failed | -
-ticked | cast:O:O:47358:17232
-c_roll | -
-failed | -
-ok | cast:O:V:23552:23551
-ok | cast:O:V:58188:58185
-init p=0:0:1000 pos=1 | -
-failed | -
+trig cleared | custom:O:O:16190:169:1
+ok | cast:O:O:28850:28849
+ok | cast:O:V:28380:19310
+ticked | -
 applied | -
-applied | -
+none | -
+cant | -
 c_failed | -
-c_failed | -
+ok | cast:O:V:28377:18137
+failed | -
 applied | remove:45073
+ok r=5 | cast:O:E:12723:50002
 applied | -
 none | -
-applied | amount:18463:0:20
-none | -
+c_ok | -
+ok | -
+applied | remove:21009
+ok | cast:O:V:23552:23551
+applied | -
+regen 43b0cf80 3fa292a3 | -
+failed st=17733 | -
 c_failed | -
-applied | -
-none | -
-failed | -
+ok | cast:O:V:58186:58185
 c_failed | -
+applied | removecaster:C:58126:1
 failed | -
-none | -
-ok | custom:O:O:26170:4:26169
-applied | -
-dealt | -
 c_failed | -
 ok | custom:O:O:12008:121999:14079
 applied | removetype:78
@@ -1142,73 +1137,79 @@ ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clear
 none | -
 failed | -
 ok | cast:O:V:23402:23401
-pdamage 00000000 | -
+trig cleared | power:1:-100 custom:O:O:22845:146864:22896
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+failed | -
+none | -
+none | -
+none | -
+applied | -
+ok | cast:O:V:24406:19573
+failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
+applied | -
+applied st=0 | -
+failed | -
+pamount 00000000 | -
+pdamage 439168b9 | -
+failed | -
+failed | -
+failed | -
+ok | custom:O:O:21267:100:0
+failed | -
+failed | -
+none | -
+none | -
+failed | -
+applied | -
+ok | cast:O:V:28724:28716
+ticked | -
+none | -
+failed | -
+cant | -
+ok | custom:O:O:20166:256:0
+ok | custom:O:O:23280:152:0
+applied | speed
+applied | cast:C:O:46701:46700
 dealt | -
-failed | -
-init p=1:5000:5000 pos=0 | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-failed | -
-ok | custom:O:O:51619:2380:51624
+ok | cast:O:V:9466:46432
+regen 3f6985f0 00000000 | -
 none | -
-c_failed | -
 applied | -
-regen 43a1f94b 00000000 | -
-applied | -
-c_failed | -
+ticked | -
 failed | -
-ticked | -
 none | -
-c_failed | -
-c_failed | -
-ok | cast:O:V:28750:28744
-applied | -
-ok | cast:O:O:28848:28847
-ok | castas:O:O:3263:52395:V
-ok | custom:O:O:51671:24:51435
-ticked | -
-ok | castas:V:V:20267:20185:V
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-ok | cast:O:V:24406:19572
+ok | custom:V:V:52513:-1:52514
+ok | cast:O:V:14:14070
+none | -
+applied | remove:45073
+failed | -
+none | -
+none | -
+ok | cast:O:V:28824:28823
+none | -
 cant | -
 failed | -
-ticked | amount:18463:0:341
-c_failed | -
-ok | cast:O:V:23583:23582
-c_roll | -
+ok | cast:O:V:51020:0
+failed | -
+failed st=21634 | -
+applied | removecaster:C:58126:1
+failed | -
+regen 42aacd91 426cba78 | -
+ok | custom:O:O:58131:503:16266
+failed | -
 applied | -
-applied | -
-ok | custom:O:V:26470:339:26467
+cant | -
+failed | -
+regen 00000000 4233978d | -
+ok | custom:O:O:28742:224:28719
+ok r=5 | cast:O:E:12723:50002
+applied | cast:C:O:51278:0 cast:C:O:51279:0 cancel:51277
 none | -
-ok | castas:C:V:26367:945:C cast:O:O:51847:0
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
-applied | -
-failed | -
-applied | -
-ok | custom:O:O:52657:541:51697
-applied | spellmod:0:108:19:52502:200000:-24190:1
-failed | -
-ok r=5 | custom:O:E:12723:1:12292
-ok | energize:27991:56:0
-failed | -
-ok | cast:O:V:23583:23582
-failed | -
-none | -
-failed | -
-ticked | amount:18463:0:14
-ok | cast:O:V:8103:46432
-applied | -
-failed st=0 | -
-ticked | -
-failed | -
-applied | -
-failed | -
+cant | -
+applied | spellmod:0:136:99:52502:200000:1:1
+trig cleared | -
 c_failed | -
-regen 435e8838 3f19999a | -
-ok | cast:O:V:23402:23401
-none | -
-c_failed | -
-ok | custom:O:V:26470:1:26467
-failed | -
+ok | custom:O:O:29077:183606:29076
 failed | -
 applied | -
 ticked | amount:18464:0:0
@@ -1226,24 +1227,27 @@ failed | -
 c_failed | -
 failed | -
 applied | mask:2000
-ticked | -
-ok | custom:O:O:58131:178:16266
-failed | -
+trig cleared | -
 none | -
+ticked | amount:18464:0:6
+ok | custom:O:V:19631:42949644:15060
 failed | -
-none | -
 c_failed | -
-ok st=0 | custom:O:O:52942:7734263:52943
+cant | -
 failed | -
-ok | refresh:O:51526:O
-dealt | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
 failed | -
-c_ok | -
-none | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-c_roll | -
-ok | custom:O:O:29077:74:29075
+cant | -
+regen 00000000 41242c3d | -
+c_failed | -
+ok | cast:O:O:28682:11129
+ok | modhp:1
+ok | custom:O:V:51514:69:51511
+regen 44091a22 422b9be5 | -
+dealt | cast:C:C:18662:0
+failed | -
+ok | custom:O:V:26470:20503270:26467
+failed | -
+ok | custom:O:O:51619:1:51624
 applied | -
 c_failed | -
 failed | -
@@ -1339,97 +1343,111 @@ none | -
 ok | custom:O:O:20272:64:20210
 none | -
 applied | -
-ticked | cast:O:O:47358:23384
-ticked | -
-ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:28236582:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:28236582:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:28236582:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:28236582:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:28236582:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:28236582:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:28236582:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:28236582:58108
-c_failed | -
-ok | custom:O:O:20108:303:0
-ok | custom:O:O:51619:1:51623
-c_failed | -
-ticked | -
-cant | -
-ok r=5 | custom:O:E:12723:31651501:50000
-ok | custom:O:O:27813:14234323:27811
-applied | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+trig cleared | remove:28820
+ok | cast:O:V:18093:18096
+failed st=19841 | -
 failed | -
-ticked | -
-ok | cast:O:V:28377:18137
+failed | -
+applied | -
+applied | remove:C:45663
+failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | -
+regen 00000000 00000000 | -
 c_failed | -
 none | -
-none | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+init p=0:0:5700 pos=1 | -
 failed | -
-ok | cast:O:V:28824:28823
-c_failed | -
-pdamage 00000000 | -
+applied | cast:O:O:51278:0 cast:O:O:51279:0 cancel:51277
+failed st=0 | - ;; failed st=0 | -
 failed | -
-c_failed | -
-regen 00000000 4067c6a8 | -
-failed | -
+pamount 00000000 | -
+ok | custom:O:O:1670:109314:14079
+applied | -
 cant | -
 failed | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-ok | cast:O:O:51545:19555
-ticked | -
 c_failed | -
-ok | setcharges:51525:5 refresh:O:51525:O
-ok | custom:O:O:13248:264:0
-ok | cast:O:V:51021:0
-init p=0:0:5465 pos=1 | -
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
+ok | refresh:O:58131:O amount:58131:0:434
+trig cleared | power:1:0 custom:O:O:22845:0:22895
+ok | setcharges:45527:4 refresh:O:45527:O
+failed | -
+none | -
+regen 00000000 00000000 | -
+applied | spellmod:0:108:19:52502:200000:3:1 mask:200000
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+init p=0:0:2654 pos=0 | -
+failed | -
+none | -
+c_failed | -
+none | -
+init p=1:5000:5000 pos=1 | -
+ok | cast:O:V:3279:14070
+none | -
+none | -
+none | -
+failed | -
+failed | -
+failed | -
+pamount 4c23d70a | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
 applied | -
+applied | cast:O:O:52504:52503
+failed | -
+ok | cast:O:V:12106:14070
 applied | -
-ticked | amount:18462:0:-36
-ok | cast:O:F:52324:52323
+failed | -
+applied | removecaster:C:58126:1
+c_failed | -
+ticked | -
+none | -
+applied | remove:45073
+ok r=5 | custom:O:E:12723:90:50002
+none | -
+failed | -
+applied | removetype:78
+applied | -
+pamount 00000000 | -
+ticked | cast:O:O:47358:10660
+applied | removetype:78
+failed | -
+none | -
 ok | cast:O:V:23402:23401
-c_failed | -
-failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
-ok | cast:O:O:28810:28809
-ok | cast:O:O:28850:28849
-regen 00000000 3f1a36e3 | -
-ok | cast:O:V:51021:0
 failed | -
-init p=1:5000:5000 pos=0 | -
-ok | custom:O:O:26170:4077303:26169
 failed | -
-failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
-c_failed | -
-ok | custom:O:V:26470:304:26467
-ok | -
-applied | remove:58249
-ok | custom:O:O:51619:28:51625
+cant | -
+ok | cast:O:V:24406:19573
+cant | -
 applied | -
-failed st=22142 | -
+regen 41bf5810 40a08b44 | -
+applied | -
+failed | -
+regen 41fdc952 41ac5a86 | -
+applied | remove:45073
+ok | custom:O:O:23571:52:23572
 failed | -
 init p=1:1000:1000 pos=0 | -
-init p=0:0:3195 pos=0 | -
-none | -
-ok | cast:O:O:28850:28849
-applied | -
 c_failed | -
+applied | amount:18463:0:7
 failed | -
-c_failed | -
 failed | -
-ok | custom:O:O:20272:871:20212
-ok | castas:O:V:26369:8134:O ucd:O:26369:1
 failed | -
-dealt | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-ok | cast:O:V:23583:23582
+trig cleared | power:1:0 custom:O:O:22845:0:22895
 failed | -
-applied | -
-applied | -
-ok | cast:O:V:28723:28716
-failed | -
-failed | remove:11129
-applied | remove:21009
 none | -
 applied | -
-c_ok | -
-c_failed | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-none | -
+ok | cast:O:F:52324:52323
+cant | -
+ok | dropcharge:51533
+applied | -
+ok | cast:O:V:28795:51821
+applied | -
+applied | cast:C:O:44011:44010
+failed | -
+ok | custom:O:O:29077:540:29076
+applied | amount:24907:0:9
+applied | custom:O:O:58232:72:58231
+ok | cast:O:V:15146:46432
+ok | custom:O:O:27005:993652:14079
+ok | custom:V:V:52513:276134:52514 ucd:V:52513:1
+pdamage 438a61e3 | -
 failed | -
 regen 419d6dc6 00000000 | -
 failed | remove:11129
@@ -1442,9 +1460,10 @@ failed | -
 ticked | amount:18463:0:19
 ok | custom:O:O:27813:0:27811
 init p=1:1000:1000 pos=1 | -
-ticked | amount:18462:0:-1
+trig cleared | power:1:-100 custom:O:O:22845:2372:22896
+ok | cast:O:V:18093:18096
+applied | -
 failed | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
 failed | -
 failed | -
 none | -
@@ -1623,99 +1642,91 @@ failed | -
 ok | custom:O:O:3287:17292:14079
 applied | amount:18464:0:20
 c_failed | -
-ticked | amount:18463:0:60
+trig cleared | -
 none | -
-ticked | -
-none | -
-c_failed | -
-applied | -
-ok | modhp:42949647
-none | -
-c_roll | -
-ok | castas:O:O:20132:52395:O
-none | -
-failed | -
-applied | amount:24932:0:4 amount:24907:0:3
-ok | cast:O:O:28810:28809
-none | -
-ticked | -
-init p=0:0:704 pos=1 | -
-ok | custom:V:V:52513:625284:52514 ucd:V:52513:7
-ok | custom:O:O:11830:382:0
-applied | -
-dealt | -
-applied | -
-ok | castas:V:V:26365:325:V cast:O:O:51847:0
-none | -
-failed | -
-failed | -
-dealt | -
-ok | cast:O:V:22858:20230
-ok | custom:O:O:29077:143:29074
-failed | -
-failed | -
-failed | -
-applied | -
-ok | cast:O:O:28810:28809
-c_failed | -
-failed | -
-ok | custom:O:O:20272:17046:20210
-none | -
-none | -
-applied | cast:O:O:45413:0 cancel:45412
-failed | -
-ok | cast:O:V:23552:23551
-applied | -
-init p=0:0:0 pos=0 | -
-ok | custom:V:V:15290:7015851:15286
-ok | custom:O:V:51514:2906060:51511
-applied | -
-regen 41bfcccd 42cb237b | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-regen 00000000 428333de | -
-applied | -
-c_failed | -
-ticked | -
-init p=1:1000:1000 pos=1 | -
-ok | -
-failed | -
-none | -
-regen 43ae5a02 4277ed91 | -
-c_failed | -
-applied | -
+applied | cast:C:O:51278:0 cast:C:O:51279:0 cancel:51277
+ok | custom:C:C:52513:93:52512 ucd:C:52513:1
 applied | -
 cant | -
+failed | -
+failed | -
+ok | removecaster:44080:5 spelldmg:C:O:44080:1:1312:1643:0:0
 none | -
-ok | cast:O:V:28724:28716
-ok | custom:O:O:51994:162:51993 removecaster:51993:5
-ok | castas:O:V:26369:8134:O
-failed st=12723 | -
-ticked | -
-applied | -
-applied | -
-ok | cast:O:V:23583:23582
-dealt | -
-ok | castas:V:V:20267:20185:V
-ok | cast:O:V:12485:12487
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+cant | -
 failed | -
-failed | -
-applied | amount:24932:0:4
-failed | -
-ok | custom:O:O:51994:0:51993 removecaster:51993:9
-ok | cast:O:V:28724:28716
-failed | -
-ok st=4294967296 | custom:O:O:58232:100:58231 remove:58231 ;; ok st=4294967396 | remove:58231 ;; ok st=4294967396 | remove:58231 ;; ok st=4294967396 | remove:58231 ;; ok st=4294967396 | remove:58231
-c_ok | -
-pdamage 4397a58f | -
-ok | cast:O:F:52324:52323
-applied | -
 none | -
-ok | cast:O:V:27808:13983
+trig cleared | custom:O:O:16190:7:16191
+applied | cast:O:O:45662:0
+cant | -
+ok | cast:O:V:10607:14070
+failed st=0 | -
+failed | -
+ok | cast:O:V:58188:58185
+applied | cast:C:O:44001:44000
+cant | -
+applied | -
+applied | remove:45073
+ok | dropcharge:45527 removeholder:45527
+failed st=3698884341 | - ;; failed st=3698884341 | - ;; failed st=3698884341 | -
+ok | cast:O:V:24406:19572
 none | -
 applied | -
-ok | energize:26833:1829753:0
+ok | cast:O:O:28810:28809
+ok | modhp:42949626
 applied | -
+failed | -
+ok | cast:O:O:28848:28847
+none | -
+ok | custom:O:V:51514:7234656:51511
+failed | -
+failed | -
+failed | -
+none | -
+failed | -
+applied | remove:52500
+none | -
+failed | -
+applied | -
+ok | cast:O:V:18093:18096
+ticked | amount:18464:0:20
+ok | custom:O:O:28494:96:14080
+cant | -
+failed | -
+ok | custom:O:O:51619:95181:51624
+applied | cast:O:O:21009:20580
+c_failed | -
+ok | custom:O:V:26470:75:26467
+applied | -
+ok | cast:O:V:28381:19311
+ok | cast:O:O:28810:28809
+ok | cast:O:O:28850:28849
+failed | -
+applied | cast:C:O:44011:44010
+failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
+ok | custom:O:V:51514:5634949:51511
+none | -
+c_failed | -
+failed | -
+none | -
+failed | -
+pamount 00000000 | -
+ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:634:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:634:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:634:58108
+failed | -
+none | -
+applied | -
+ok | custom:O:V:26470:542625:26467
+c_failed | -
+failed | -
+failed | -
+cant | -
+failed | -
+failed | -
+failed | -
+failed | -
+failed | -
+ticked | cast:O:O:47358:23163
+failed | -
 applied st=23 | casttime:0:0
 c_failed | -
 applied | -
@@ -2043,43 +2054,41 @@ failed | -
 failed | -
 failed | -
 c_ok | -
-ticked | cast:O:O:47358:47357
-pdamage 434276eb | -
+trig cleared | -
+failed | -
+ticked | cast:O:O:47358:4293
+failed | -
 applied | -
+applied | cast:O:O:21009:20580
+failed | -
+c_roll | -
+pdamage 00000000 | -
+ok | cast:O:F:52324:52323
 c_failed | -
+c_ok | -
 failed | -
+applied | -
 none | -
-ok | cast:O:V:51021:0
-ok r=5 | cast:O:E:26654:50001
-ok | cast:O:V:23583:23582
-applied st=0 | -
+c_ok | -
+c_ok | -
+ok | custom:O:O:21708:256:0
+ticked | -
+c_ok | -
+ok | custom:O:O:28742:0:28719
 failed | -
-applied | remove:45073
+applied | -
+applied | cancel:45412
 c_failed | -
-failed st=120 | - ;; failed st=120 | -
-applied | -
-ok | cast:O:V:28071:14071
-ok | custom:O:O:51671:143:51433
-ok | custom:O:O:27817:0:27815
-failed st=0 | -
-none | -
+failed | remove:11129
 cant | -
-ok | custom:O:V:26470:446:26467
-ticked | -
+applied | -
 none | -
 failed | -
-pdamage 42b4b141 | -
-applied | -
-ok st=1317211865 | castas:O:O:15067:51363:V ;; ok st=1317215775 | castas:O:O:15067:51363:V ;; failed st=1317215775 | - ;; ok st=1317216574 | castas:O:O:15067:51363:V
-applied | -
-cant | -
-ok | cast:O:V:23301:46432
+none | -
 failed | -
 failed | -
-ticked | -
-applied | -
-regen 421c20c5 41ee703b | -
-failed | -
+regen 00000000 4010710d | -
+ok | custom:O:O:27818:14316557:27816
 c_failed | -
 applied | -
 c_ok | -
@@ -2097,25 +2106,24 @@ failed | -
 applied | -
 applied | spellmod:0:125:19:52502:200000:1:1 mask:200000
 ok | cast:O:V:51019:0
-ticked | -
+trig keep | -
 c_failed | -
-applied st=0 | casttime:0:0
-failed | -
-cant | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-c_failed | -
-c_roll | -
-ticked | -
-failed | -
-failed | -
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+none | -
 ok | custom:O:V:26470:0:26467
 failed | -
-ok | clearcd:20473 clearcd:20930 clearcd:51786
-ok | setcharges:51533:5 refresh:O:51533:O
-ok | cast:O:V:23552:23551
-init p=1:1000:1000 pos=1 | -
+c_failed | -
+init p=0:0:1000 pos=0 | -
+none | -
+ok | custom:O:O:45987:9129:0
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+none | -
+cant | -
+ok | custom:O:O:11275:513162:14080
 failed | -
-ok | cast:O:O:28810:28809
+ok | castas:O:V:26365:325:O ucd:O:26365:1
+ok | custom:O:O:23571:63:23572
+c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
 applied | -
 applied | remove:58248 remove:58249 remove:58250 cast:O:O:58249:29079
 failed | -
@@ -2148,68 +2156,73 @@ ok | custom:O:O:25934:354:0
 ok | cast:O:V:24406:19573
 cant | -
 failed | -
-ticked | -
-ok | cast:O:O:28850:28849
-applied | -
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
-failed | -
-ok | custom:O:O:21800:388133:14080
-ok | cast:O:V:18658:46432
-c_failed | -
-ok | cast:O:V:18093:18073
-ok st=71 | - ;; ok st=4294967296 | custom:O:O:58232:221:58231 remove:58231 ;; ok st=4294967517 | remove:58231 ;; ok st=4294967517 | remove:58231
-ok | custom:O:O:29077:747:29074
-applied | -
-failed | -
-none | -
-c_failed | -
-c_failed | -
-ok | custom:O:O:28742:0:28719
-failed | -
-ok | refresh:V:1020:O refresh:V:1026:O cast:O:V:52736:52734
-failed | -
-failed | -
-failed | -
-pdamage 00000000 | -
-cant | -
-ticked | cast:O:O:47358:47357
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-pamount 3f800000 | -
-c_failed | -
-ok | cast:O:V:28722:28716
-failed | -
-c_ok | -
-c_failed | -
-ok | custom:O:O:26170:180:26169
-ok | custom:O:O:45987:3903:0
-ok | cast:O:V:24102:13983
-failed | -
-applied | -
-ok | setcharges:51525:6 refresh:O:51525:C
-failed | -
-c_failed | -
-c_failed | -
-none | -
-applied st=0 | casttime:0:1
-dealt | -
-ok | cast:O:V:28795:51821
-c_failed | -
-ok | custom:O:O:28742:56:28719
-applied | -
-none | -
-failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+trig cleared | -
 applied | removetype:78
+failed | -
+ok | -
+failed | -
+c_failed | -
+ok st=1449 | custom:O:O:52942:4:52944
+ok | cast:O:V:28826:28823
+failed | -
+pamount 00000000 | -
+applied | -
 applied | -
 none | -
-init p=1:5000:5000 pos=0 | -
-ok | custom:O:O:27818:111:4445
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+c_failed | -
+applied | -
+applied | -
+c_roll | -
+applied | -
+failed | -
+failed | -
+failed | -
+applied | -
 none | -
 failed | -
+applied | -
+c_failed | -
+applied | cancel:51277
+cant | -
+failed | -
+ok | castas:O:V:26367:945:O ucd:O:26367:51
+ok | custom:O:O:20272:184:20215
+ok | cast:O:V:28378:19308
+dealt | -
+failed | -
+c_failed | -
+applied st=0 | casttime:0:0
+failed | -
+failed | remove:11129
+applied | -
+ok | custom:O:O:16062:42:14079
+ok | cast:O:V:28791:51821
+applied | -
+applied | removetype:78
+failed | -
+ok | custom:O:O:10490:292:0
+applied | -
+c_failed | -
+init p=0:0:1000 pos=1 | -
+failed | -
+failed | remove:11129
+pamount 50fc24d3 | -
+failed | -
+failed | -
+ok | cast:O:V:18093:18073
+ok | cast:O:F:52324:52323
+ok | cast:O:V:28793:51821
+failed | -
+cant | -
+c_failed | -
 none | -
-ok | cast:O:V:2282:46432
-ticked | cast:O:O:47358:11497
-none | -
+c_failed | -
+failed | -
+failed | -
+ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:11586280:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:11586280:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:11586280:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:11586280:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:11586280:58108
+failed | -
+ok | custom:O:V:51514:33:51511
+failed | -
 none | -
 cant | -
 ticked | -
@@ -2314,35 +2327,38 @@ applied | -
 none | -
 regen 00000000 422f0505 | -
 none | -
-ticked | -
-ticked | -
-failed | -
-applied | cast:C:O:44011:44010
-applied | -
-applied | dealheal:C:O:51397:5124
-none | -
+trig keep | -
+regen 4362842c 43453b57 | -
 c_failed | -
-init p=1:1000:1000 pos=0 | -
+none | -
+applied | amount:18462:0:150
 applied | -
-ticked | amount:18462:0:828
 applied | -
+applied st=511 | casttime:15:0 spellmod:10:107:-511:12966:200000:0:1
+init p=0:0:1000 pos=0 | -
+ok | custom:O:O:28742:40358830:28719
+applied | -
+ok | cast:O:V:23552:23551
+failed | -
+failed | -
+ok | cast:O:O:28848:28847
 applied | -
 none | -
+ok | custom:O:O:23571:0:23572
 c_failed | -
-ok | cast:O:V:28793:51821
-failed | -
-failed | -
-none | -
-c_roll | -
-none | -
-c_failed | -
-applied | -
-ok | custom:O:O:7923:179:0
-failed | -
-ok | custom:O:V:51514:8177745:51511
-ticked | cast:O:O:47358:31200
-ok | custom:O:V:22482:44333248:0 ;; ok | custom:O:V:22482:44333248:0 ;; ok | custom:O:V:22482:44333248:0 ;; ok | custom:O:V:22482:44333248:0
 ok | -
+none | -
+regen 421eb3eb 00000000 | -
+ok | cast:O:V:23552:23551
+c_failed | -
+pamount 4090c3ca | -
+ok | cast:O:O:28850:28849
+failed | -
+init p=1:1000:1000 pos=1 | -
+applied | remove:45073
+ticked | -
+c_failed | -
+applied | -
 failed | -
 c_failed | -
 ok | cast:O:V:27635:23552
@@ -2400,46 +2416,43 @@ none | -
 cant | -
 failed st=2050 | -
 none | -
+trig cleared | custom:O:O:27171:6:16191
+ok | custom:O:V:51514:4498396:51511
+ok | cast:O:V:18093:18073
+applied | remove:21009
+failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | -
+ok | cast:O:O:28810:28809
+failed | -
+trig cleared | power:1:-100 custom:O:O:22845:0:22895
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
 ticked | -
-ok | custom:O:O:18542:32:14079
-ok | cast:O:V:13579:14070
-applied | -
-pamount 4c4dbbe0 | -
-regen 3eee8a72 40e42681 | -
-applied | -
-failed | -
 c_failed | -
-ok | cast:O:F:52324:52323
-c_failed | -
-ticked | -
+regen 437c9e6a 433078fc | -
 none | -
-cant | -
-ok | cast:O:V:88:46432
-failed st=58110 | - ;; failed st=58110 | - ;; failed st=58110 | - ;; failed st=58110 | - ;; failed st=58110 | - ;; failed st=58110 | -
-none | -
+regen 42037bda 41295495 | -
 failed | -
-failed | -
-cant | -
-failed | -
-pdamage c0400000 | -
-failed | -
-applied | -
-regen 430bec78 3fa0adac | -
-applied | -
-ok st=4294967296 | custom:O:O:58232:226:58231 remove:58231 ;; ok st=4294967522 | remove:58231 ;; ok st=4294967522 | remove:58231
-failed | -
-failed | -
-failed st=1654507360 | - ;; failed st=1654507360 | - ;; failed st=1654507360 | - ;; failed st=1654507360 | - ;; failed st=1654507360 | - ;; failed st=1654507360 | -
-applied | -
-ok | custom:V:V:15290:4272034:15286
+applied | cast:O:O:21009:20580
+c_ok | -
+ok | custom:O:V:28827:42909294:15059
 ok | cast:O:V:27635:23552
+ok | custom:O:O:16979:106:14080
+c_failed | -
+ok | cast:O:V:12484:11185
+ok | custom:O:O:27818:14174394:27816
+applied | amount:24932:0:4 amount:24907:0:9
+c_failed | -
+failed | -
+c_roll | -
+ok | energize:20132:187:0
 applied | -
-ok st=3553123478 | castas:O:O:20132:51363:O ;; ok st=3553126318 | castas:O:O:20132:51363:O ;; ok st=3553126818 | castas:O:O:20132:51363:O ;; ok st=3553131169 | castas:O:O:20132:51363:O ;; failed st=3553131169 | - ;; failed st=3553131169 | -
-ok | cast:O:V:51020:0
-ok | custom:O:O:20272:25:20212
 failed | -
-applied st=300 | casttime:25:0 spellmod:10:107:-300:12970:200000:0:1
 failed | -
+ok | custom:O:O:51442:21639:51445 ucd:O:51442:1
+failed | -
+failed | -
+init p=1:1000:1000 pos=0 | -
+cant | -
+ok | castas:O:O:10209:52395:O
 ok | custom:O:O:28742:40358830:28719
 c_failed | -
 failed | -
@@ -2467,45 +2480,44 @@ c_failed | -
 c_failed | -
 cant | -
 ok | cast:O:O:28848:28847
-ticked | -
-ticked | -
-c_failed | -
-applied | dealheal:C:O:51397:3231
-failed | -
-ok | cast:O:V:8428:14071
-applied | -
-ticked | amount:18463:0:6
-ok | energize:6396:10:0
-failed | -
-regen 43bd47ab 42b4dd22 | -
-cant | -
-applied | speed
-applied | -
-c_failed st=24493 | -
-ok | energize:18968:1:0 ucd:O:18968:1
-failed | -
-ok | custom:O:O:52513:24:52512 ucd:O:52513:51
-applied | -
-applied | -
-cant | -
-failed | -
-c_failed | -
-pdamage 43c90235 | -
-failed | -
+trig cleared | custom:O:O:9861:7:16191
+ok | custom:O:O:52657:99:51697
 none | -
+cant | -
+none | -
+c_failed | -
 failed | -
+c_failed | -
+failed | -
+applied | amount:24907:0:4
+failed | -
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+c_failed | -
+c_failed | -
+failed | -
+ok | cast:O:O:28850:28849
+failed | -
+applied | -
+pdamage 00000000 | -
+regen 43942913 427b6d5d | -
+c_failed | -
+failed | -
+ok | cast:O:V:21200:46432
+init p=1:1000:1000 pos=1 | -
+applied | -
+ok | castas:V:V:51750:51752:V
+failed | -
+applied | -
+regen 435c3c78 432be219 | -
+cant | -
+applied | cast:O:O:52504:52503
 ticked | -
+applied st=0 | casttime:15:0
+ok | custom:O:O:3871:-1:14079
+applied | -
 ok | custom:O:V:26470:0:26467
-applied | -
 failed | -
-applied | -
-failed | -
-c_failed | -
-ok | stack:V:12654:4:1649
-none | -
-c_failed | -
-applied | remove:58248 remove:58249 remove:58250 cast:O:O:58248:16266
-regen 430f654d 433a1c15 | -
+ok | castas:O:V:26363:10432:O
 failed | -
 c_failed | -
 ticked | -
@@ -2538,28 +2550,29 @@ c_failed | -
 ticked | -
 ok | dropcharge:51533
 applied | -
-pdamage 439247aa | -
-applied st=0 | casttime:25:0
-failed | -
-failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+trig cleared | -
 c_failed | -
-applied | cast:C:O:51278:0 cast:C:O:51279:0 cancel:51277
+ok | custom:O:O:20272:0:20212
+ok | cast:O:O:28810:28809
 applied | -
+failed st=25865 | -
+pdamage c0400000 | -
+none | -
+failed | -
+applied | removetype:78
 none | -
 c_failed | -
 failed | -
 c_failed | -
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
+ok | cast:O:V:18093:18073
+ok | custom:O:O:28742:51:28719
+none | -
+none | -
 applied | -
 failed | -
-ok | cast:O:V:23402:23401
-ok | cast:O:V:58188:58185
-ok st=3326065700 | castas:O:O:16665:51363:V ;; ok st=3326066201 | castas:O:O:16665:51363:V
-failed | -
 none | -
-failed | -
-ok | custom:V:V:52513:469407:52512
-regen 00000000 00000000 | -
+ok | castas:O:V:26370:10431:O
+pamount 4c23d70a | -
 regen 00000000 41d29bda | -
 c_failed | -
 ok | custom:O:O:8060:64463:14080
@@ -2600,84 +2613,82 @@ ok st=26854 | custom:O:O:52942:318:52944
 c_ok | -
 ok | cast:O:O:28810:28809
 applied | custom:O:O:58232:241:58231
-ticked | -
-ok | cast:O:F:52324:52323
+trig cleared | power:1:-50 custom:O:O:22845:0:22895
 failed | -
+ok | heal:42949648:51494
+c_failed | -
 failed | -
-failed | -
-ok | cast:O:O:28848:28847
-failed | -
-applied | remove:45073
-applied | -
+c_failed | -
+c_ok | -
 applied | -
 failed | -
+c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
+ok | cast:O:V:28826:28823
+ok | cast:O:V:22877:13983
+failed | remove:11129
 cant | -
-ok | custom:O:O:8522:2:14080
-ok | custom:O:O:23571:25610465:23572
-applied | -
-init p=0:0:1000 pos=1 | -
-pamount 43ec075f | -
-failed st=3849338901 | - ;; failed st=3849338901 | - ;; failed st=3849338901 | - ;; failed st=3849338901 | - ;; failed st=3849338901 | - ;; failed st=3849338901 | - ;; failed st=3849338901 | - ;; failed st=3849338901 | - ;; failed st=3849338901 | -
-ok | cast:O:O:28810:28809
-pdamage 4395bcad | -
-ok | energize:27859:5430:0
-applied | -
-ok | custom:O:O:51994:1357:51993 removecaster:51993:9
-failed | -
-ok | cast:O:V:28827:28823
-ok | cast:O:V:16817:46432
 c_failed | -
-ok | custom:O:O:51619:2950:51624
+none | -
+failed | -
+ok | cast:O:V:24406:19573
+failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
+failed | -
 dealt | -
-applied | remove:58248 remove:58249 remove:58250 cast:O:O:58250:29080
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:1280:0:0:1280
-ok | cast:O:V:58186:58185
-pdamage 439fae9b | -
 failed | -
-failed | -
-c_roll | -
-ok | cast:O:O:51544:19554
+applied | -
+applied | -
 c_failed | -
+ok r=8 | custom:O:E:12723:1:18765
 c_failed | -
-failed | -
-ticked | -
-c_failed | -
+ok | custom:O:V:20356:0:20293 itemcombat:0
+applied | -
+ok st=4294967296 | custom:O:O:58232:274:58231 remove:58231 ;; ok st=4294967570 | remove:58231 ;; ok st=4294967570 | remove:58231 ;; ok st=4294967570 | remove:58231 ;; ok st=4294967570 | remove:58231 ;; ok st=4294967570 | remove:58231 ;; ok st=4294967570 | remove:58231
+ok | cast:O:O:28848:28847
+ok | -
 none | -
+ok | custom:O:O:28742:40358830:28719
 c_failed | -
-applied st=0 | -
+ok | stack:V:12654:5:1714
+ok | custom:O:V:26470:0:26467
+c_failed st=20372 | -
+ok | cast:O:V:58187:58185
+c_failed st=22482 | -
+failed | -
+none | -
+applied | -
+none | -
+c_ok | -
+applied | -
+applied | -
+failed | -
+none | -
+pamount 3f800000 | -
+applied | cast:O:O:21009:20580
+ok | modhp:39012942
+applied | -
+ok | custom:O:O:26170:144:26169
+c_failed | -
+c_failed | -
 c_failed | -
 applied | -
-ticked | -
-ok | castas:V:V:51750:51752:V
-c_failed | -
-ok | cast:O:V:58188:58185
-applied | remove:45073
-c_failed | -
-c_failed st=12009 | -
-failed | -
-c_failed | -
-ok | custom:O:O:23571:36:23572
-regen 4334de9e 410d5a86 | -
-ticked | cast:O:O:45073:27850
-c_failed | -
-failed | -
-c_failed | -
-failed | -
-none | -
-ok | custom:O:O:51443:61:51444 ucd:O:51443:30
 c_failed | -
 none | -
-failed | -
-ok | cast:O:V:23402:23401
 applied | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-ok | cast:O:V:28377:18137
+pdamage 43c6b5f4 | -
+pdamage 40b36ed6 | -
+applied | -
 none | -
-failed st=0 | - ;; failed st=0 | -
-c_roll | -
-none | -
-failed st=4294967040 | - ;; failed st=4294967040 | -
-ok | cast:O:O:28850:28849
+ok | cast:O:V:17453:46431
+ok st=9528 | custom:O:O:52942:470:52943
+c_failed st=2054 | -
+c_failed | -
+ok | cast:O:V:28750:28744
+ok | modhp:74
+ok r=8 | custom:O:E:12723:162:18765
+ok | -
+ok | custom:O:O:6675:82:0
+failed | -
+c_failed | -
 ok | custom:O:O:26170:300000000:26169
 ok | cast:O:O:51549:19554
 ok | removecaster:44080:5 spelldmg:C:O:44080:1:2059:3459:0:0
@@ -2689,7 +2700,7 @@ pamount 00000000 | -
 init p=0:0:0 pos=1 | -
 applied | -
 applied | -
-pdamage c0400000 | -
+trig cleared | remove:28820
 failed | -
 ok r=5 | -
 c_failed | -
@@ -2837,12 +2848,12 @@ applied | cast:C:O:46095:46094
 failed | -
 none | -
 applied | -
-ticked | -
-c_failed | -
-ticked | -
+trig keep | -
+cant | -
 failed | -
 failed | -
-failed | -
+applied | remove:52500
+cant | -
 applied | -
 c_failed st=0 | -
 pdamage c0400000 | -
@@ -2868,9 +2879,9 @@ applied | -
 ok | custom:O:O:27817:790:27815
 failed | -
 failed | -
-dealt | -
-regen 4067c361 413f9f56 | -
-ok | custom:O:O:45987:6546:0
+trig cleared | power:1:-100 custom:O:O:22845:174369952:22895
+applied | -
+failed | -
 ok | custom:O:O:14383:-1:14079
 ok | custom:O:V:51514:42013081:51511
 ok | custom:O:O:20272:42949669:20212
@@ -3035,9 +3046,9 @@ cant | -
 ok | cast:O:V:27635:23552
 ticked | -
 c_failed | -
-pdamage c0400000 | -
-applied | -
-ok st=26654 | custom:O:O:52942:1688064:52944
+trig cleared | custom:O:O:15576:5:16191
+c_roll | -
+applied | cast:O:O:52504:52503
 failed | -
 none | -
 applied | speed amount:2645:1:93
@@ -3063,199 +3074,195 @@ applied | -
 applied | -
 failed | - ;; failed | -
 applied | -
-ticked | amount:18462:0:747
-applied | cast:O:O:21009:20580
-ticked | -
+trig cleared | -
+ok | cast:O:V:28377:18137
+none | -
+applied | -
 failed | -
+failed | -
+trig cleared | remove:28820
+ok | setcharges:51526:9 refresh:O:51526:O
+failed | -
+ok | castas:V:V:20267:20185:V
+applied | -
+ticked | cast:O:O:47358:20880
+ok | castas:V:V:20267:20185:V
+ok | castas:V:V:20343:20346:V
+c_failed | -
+ok | cast:O:V:58186:58185
+ok | custom:O:O:29442:9231:29444
+failed | -
+ok | castas:V:V:20267:20185:V
+applied | -
+ok | setcharges:45525:11 refresh:O:45525:O
+ticked | amount:18463:0:-93
+failed | -
+applied | -
+applied | removetype:78
+failed | - ;; failed | - ;; failed | -
+failed | -
+ok | custom:O:O:27818:346200:4445
+dealt | -
+none | -
+regen 4203c37b 3f46c227 | -
+applied | -
+c_failed | -
+ok | cast:O:V:23552:23551
+failed | -
+c_failed | -
+applied | -
+ok | custom:O:O:45987:53:0
+regen 00000000 42169326 | -
+none | -
+none | -
+c_failed | -
+failed st=219 | - ;; failed st=219 | - ;; failed st=219 | -
+pdamage c0400000 | -
+none | -
+applied | -
+c_failed | -
+c_failed | -
+failed | -
+applied | -
+failed | -
+applied | -
+failed | -
+failed | -
+failed st=341 | - ;; failed st=341 | - ;; failed st=341 | - ;; failed st=341 | - ;; failed st=341 | - ;; failed st=341 | - ;; failed st=341 | -
+ok | custom:O:O:21538:130:0
+regen 41e324a9 409df8a1 | -
+c_failed | -
+c_failed | -
+failed | -
+ticked | -
+none | -
+failed | -
+failed | remove:11129
+applied | -
+none | -
+failed | -
+failed | -
+failed | -
+applied | spellmod:0:108:-2896:52502:200000:23531:1 mask:200000
+failed | -
+c_failed | -
+applied | -
+ok | custom:O:V:26470:106:26467
+ok | custom:O:O:29077:2257897:29075
+ticked | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+ok r=5 | cast:O:E:12723:12292
+applied | -
+applied | -
+init p=0:0:1000 pos=0 | -
 failed | -
 applied | amount:24932:0:4 amount:24907:0:9
-ok | custom:O:O:21866:107:14080
-c_failed | -
-none | -
-c_failed | -
-none | -
-c_failed | -
-c_ok | -
-c_failed | -
-ok | castas:V:V:20268:20186:V
-none | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-ok | castas:V:V:20343:20346:V
-regen 438f068a 41db48b4 | -
-ok | custom:O:O:26170:75:26169
-applied | amount:24932:0:4
-ok | custom:O:O:28742:140:28719
-pdamage 43fdc846 | -
-c_failed | -
-c_failed | -
-c_failed | -
-failed | -
-ok | castas:O:V:26366:905:O ucd:O:26366:29
-failed | -
-applied | -
-failed | -
-ok | energize:16246:25610465:0
-pdamage 43adf973 | -
-applied | -
-applied st=0 | casttime:20:0
-ok | cast:O:V:18093:18073
-applied | remove:21009
-applied | remove:52500
-none | -
-none | -
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
-ok | cast:O:O:28810:28809
-ok | custom:O:V:26470:0:26467
-failed | -
-none | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-failed | -
-applied | -
-ok | custom:O:V:12654:340:12847
-pdamage 00000000 | -
-failed | -
-ticked | -
-applied | -
-ok | modhp:28
-c_failed | -
-ticked | kill:O:57926
-pdamage 432c35e1 | -
-ok | cast:O:V:28824:28823
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-applied | -
-ticked | -
-ok | cast:O:V:12484:11185
-init p=0:0:1000 pos=1 | -
-ok | cast:O:V:27635:23552
-applied | -
-c_failed | -
-failed | -
-failed | -
-failed | -
-c_failed | -
-cant | -
-ok | cast:O:V:28793:51821
-dealt | -
-failed | -
-cant | -
-ticked | -
-ok | custom:O:O:27817:0:27815
-none | -
-pdamage 41c25f9b | -
-none | -
-none | -
-c_failed | -
-failed | -
-ok | stack:V:12654:4:40
-cant | -
-failed | -
 applied | -
 applied | -
 c_failed | -
-pamount 4cd17614 | -
-c_failed | -
-pamount 00000000 | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
 none | -
-ok st=4294967296 | custom:O:O:58232:13:58231 remove:58231 ;; ok st=4294967309 | remove:58231 ;; ok st=4294967309 | remove:58231 ;; ok st=4294967309 | remove:58231 ;; ok st=4294967309 | remove:58231
-cant | -
-c_failed | -
-pamount 00000000 | -
-ok | custom:O:O:27818:14308259:4445
-c_ok st=58110 | - ;; c_ok st=58110 | - ;; c_ok st=58110 | - ;; c_ok st=58110 | - ;; c_ok st=58110 | - ;; c_ok st=58110 | - ;; c_ok st=58110 | - ;; c_ok st=58110 | -
-pamount 441dc6fd | -
 failed | -
-ok | custom:O:O:27818:318:4445
-none | -
-applied | -
-c_failed | -
-regen 422582cc 3fa2d0e5 | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-ok | castas:V:V:26367:945:V cast:O:O:51847:0
-failed | -
-cant | -
-none | -
-ok | custom:O:O:15957:117:14080
-failed | -
-regen 421b2f00 412a7a78 | -
-c_roll | -
 init p=1:1000:1000 pos=1 | -
 failed | -
-none | -
-ok | custom:O:O:27818:14316550:4445
-failed | -
-c_ok | -
+ok | custom:O:O:3340:-1:14080
 applied | -
-failed | -
-failed | -
-none | -
+ok | cast:O:O:28850:28849
 c_failed | -
-ticked | -
-none | -
+applied | -
+ok | custom:O:O:8971:325:0
+failed | -
+failed | -
+ok | castas:O:V:51360:0:O
+failed | -
+failed | -
+ok | cast:O:V:8289:14070
+trig cleared | power:1:-50 custom:O:O:22845:0:22895
+failed | -
+ok | custom:O:O:20272:0:20210
+pdamage 00000000 | -
+cant | -
+c_roll | -
+failed | -
+ok r=5 | cast:O:E:12723:12292
+applied | -
+ticked | remove:45073
+c_failed | -
+cant | -
+init p=0:0:0 pos=0 | -
+ok | cast:O:V:51019:0
+failed | -
+ok r=5 | cast:O:E:12723:50002
+ok | energize:1920:1974759:0
 ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
 c_failed | -
-applied | remove:52500
-c_failed | -
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
-ok st=6570 | custom:O:O:52942:95:52943
-failed | -
-ok r=5 | custom:O:E:12723:1775598:50001
-failed | -
-ok | custom:O:V:26470:1:26467
-failed | -
-applied | speed amount:2645:1:193
-ok | castas:O:V:26364:324:O ucd:O:26364:1
+ok | modhp:5276259
 applied | -
+failed | -
+ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:16402616:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:16402616:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:16402616:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:16402616:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:16402616:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:16402616:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:16402616:58108
+ok | custom:O:O:23571:0:23572
+failed | -
+none | -
 none | -
 c_failed | -
 none | -
-regen 417fc227 3fcccccd | -
-failed st=0 | - ;; failed st=0 | -
+c_roll | -
 failed | -
-applied | -
-failed | -
-applied | -
-c_failed | -
-init p=0:0:6138 pos=1 | -
-failed | -
+ok | castas:O:V:51561:0:O
 applied st=0 | casttime:10:1
-c_failed | -
-none | -
-c_ok | -
-ok | cancel:16246 cast:O:O:46761:16164
-cant | -
-c_failed | -
-ok | custom:O:O:28742:185:28719
-applied | -
-applied | -
-applied st=0 | -
-c_failed | -
-ok | -
-failed | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-none | -
 none | -
 c_failed | -
-ok | cast:O:O:28810:28809
-failed st=0 | -
-ok | custom:O:O:29077:3845371:29074
+failed | -
+regen 41ae50e5 4165a9fc | -
 c_failed | -
 failed | -
-ok | cast:O:V:58187:58185
-ok | cast:O:V:28382:19312
-applied | -
-init p=1:5000:5000 pos=0 | -
-ok r=8 | custom:O:E:12723:17:50000
+c_roll | -
+ok | modhp:21798691
 failed | -
-ok r=5 | cast:O:E:12723:50001
-applied | spellmod:0:140:1554:52502:200000:2197:1 mask:200000
-applied | mask:2000
-cant | -
+c_failed | -
+failed | -
+ticked | -
 ok | cast:O:V:28750:28744
 c_failed | -
-applied st=0 | casttime:2014:1
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
+applied | removetype:78
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+applied | mask:2000
+applied | -
+ticked | -
 failed | -
+applied | -
+none | -
+ok | cast:O:O:28850:28849
+c_failed | -
+failed | -
+failed | -
+failed | -
+failed st=0 | -
+ok | energize:14716:1:0
+failed | -
+c_failed | -
+ok | custom:O:V:51514:1390705:51511
+applied | -
+ok | custom:O:O:11440:298:0
+c_failed | -
+none | -
+trig cleared | -
+ok | custom:O:O:28742:0:28719
+ok r=5 | cast:O:E:12723:50002
+c_failed | -
+pdamage 41f8271c | -
+ok | cast:O:V:58186:58185
+applied st=0 | -
+c_failed | -
+failed | -
+ok | custom:O:O:10586:75:14080
+none | -
+none | -
+ok r=5 | custom:O:E:12723:15:18765
+applied | -
+none | -
+c_failed | -
+failed | -
+ok | custom:O:O:20272:1337:20212
 failed | -
 c_roll | -
 failed | -
@@ -3263,57 +3270,50 @@ ok | custom:O:O:4119:353480:14080
 cant | -
 ok | cast:O:O:28810:28809
 ok | custom:O:O:20272:42949666:20210
-ticked | -
-failed | -
-dealt | -
-failed | -
-none | -
+trig cleared | power:1:-50 custom:O:O:22845:28268:22896
 c_failed | -
-none | -
+ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:9086927:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:9086927:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:9086927:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:9086927:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:9086927:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:9086927:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:9086927:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:9086927:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:9086927:58108
 cant | -
-applied | -
-applied | -
-applied | -
+ticked | cast:O:O:47358:34456
+failed | -
 c_failed | -
+ticked | amount:18464:0:0
+failed st=15164 | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+ok | energize:9706:104215:0 ucd:O:9706:1
+failed | - ;; failed | - ;; failed | - ;; failed | -
+ok | custom:V:V:15290:17621747:15286 custom:V:V:45966:112:15286
+failed | -
+ok st=4294967550 | remove:58231 ;; ok st=4294967550 | remove:58231 ;; ok st=4294967550 | remove:58231 ;; ok st=4294967550 | remove:58231 ;; ok st=4294967550 | remove:58231 ;; ok st=4294967550 | remove:58231 ;; ok st=4294967550 | remove:58231
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
 cant | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+pamount 43998120 | -
+cant | -
+c_failed | -
+ok | custom:O:O:20272:0:20212
+ok | cast:O:V:28750:28744
+regen 4368df0c 42e40081 | -
 failed | -
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:21:0:0:21
-failed | -
-failed | -
-failed | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+ok | cast:O:F:52324:52323
 applied | -
-none | -
 failed | -
-none | -
-c_failed | -
-c_failed | -
-applied | cast:O:O:21009:20580
-ok | cast:O:V:18093:18096
+ok | custom:O:O:28742:81:28719
+failed | -
+ok | cast:O:O:28848:28847
+ok | cast:O:O:28850:28849
+regen 00000000 41e51518 | -
+ok | custom:O:V:26470:0:26467
+init p=1:1000:1000 pos=1 | -
+ok | cast:O:V:28750:28744
 ok | -
-ticked | -
-pamount 3f800000 | -
-c_failed | -
-none | -
-ticked | -
-ok | custom:O:O:15767:167:0
-regen 402df6fd 432bd3d0 | -
-ok | cast:O:V:23583:23582
-ok r=5 | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+ok | custom:O:O:51994:0:51993 removecaster:51993:9
+applied | cast:C:O:44011:44010
+ok | custom:O:O:26170:4764019:26169
+ok | cast:O:V:28793:51821
 failed | -
-failed | -
-c_ok | -
-c_failed | -
-c_failed | -
-none | -
-failed | -
-c_failed | -
-applied | -
-pdamage 4419e47c | -
-ok | custom:O:O:23571:71:23572
-c_failed | -
-failed | -
-ok | custom:O:O:28742:40358830:28719
-ok | cast:O:V:28379:19309
 failed | -
 c_failed | -
 ok | modhp:322
@@ -3346,8 +3346,8 @@ applied | amount:24932:0:4 amount:24907:0:9
 failed | -
 ok | cast:O:O:51542:19552
 failed | -
-dealt | -
-none | -
+trig keep | -
+ok | custom:O:O:23571:0:23572
 ok | cast:O:V:23552:23551
 failed | -
 ok | cast:O:O:28848:28847
@@ -3462,99 +3462,108 @@ c_roll | -
 applied | -
 failed | -
 cant | -
-ticked | remove:45073
-c_failed | -
-none | -
-failed | -
-c_failed | -
-none | -
-ok | setcharges:45525:32 refresh:O:45525:O
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-ok | custom:O:O:13992:182:0
-none | -
-failed | -
-failed | -
+trig cleared | remove:28820
+ok | custom:O:O:51619:1:51625
+regen 4399f5bf 43442ed3 | -
+applied | speed amount:2645:1:0
+ok | custom:O:O:1545:317:0
+ok | castas:O:V:26364:324:O
 applied | -
-pdamage 42ac79e8 | -
+c_failed | -
+c_failed | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+c_failed st=58111 | - ;; c_failed st=58111 | - ;; c_failed st=58111 | - ;; c_failed st=58111 | -
+failed | -
+ok | castas:O:V:51561:0:O
+ok | custom:O:O:51994:0:51993 removecaster:51993:9
+c_failed | -
+cant | -
 failed | -
 failed | -
+ok | custom:O:O:29442:10146638:29444
+failed | -
+failed | -
+failed | -
+none | -
+ok | cast:O:V:23583:23582
+ticked | -
+ok | cast:O:V:51021:0
+applied | -
+applied | -
+ok | setcharges:45527:4 refresh:O:45527:C
 ticked | -
 applied | -
-ok | cast:O:V:23552:23551
-ok | cast:O:V:28750:28744
+ok | custom:O:O:28742:40358830:28719
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+c_failed | -
+applied | -
+ok | custom:O:O:20272:644:20210
 failed | -
-ok | dropcharge:45527
+regen 4af1b5cb 48bc9afb | -
+none | -
+init p=0:0:0 pos=1 | -
+ok | addcur:52736
+c_failed | -
+cant | -
+none | -
+c_failed | -
+c_failed | -
+applied | -
+ok | castas:O:V:51562:0:O
+c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
+ok | cast:O:V:12485:12488
+cant | -
+c_failed | -
+regen 43bc3b5e 40a06f69 | -
+c_failed | -
+failed | -
+c_failed | -
+applied | -
+failed | -
+failed | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+ok r=5 | custom:O:E:12723:1594:12292
+ok | custom:O:V:12654:169:12847
+dealt | cast:C:C:18662:0
+trig cleared | power:1:-100 custom:O:O:22845:0:22842
+applied st=275 | casttime:15:0 spellmod:10:107:-275:12969:200000:0:1
+failed st=22716 | -
+regen 00000000 40d252bd | -
+ticked | -
+init p=1:1000:1000 pos=0 | -
+ok | energize:24239:493621:0 ucd:O:24239:1
+c_failed | -
 ok | cast:O:O:28848:28847
+failed st=0 | -
+applied | -
+applied | removecaster:C:58126:1
+applied | -
 failed | -
-applied | cast:C:O:46095:46094
+failed | -
+applied | -
+none | -
+ok | energize:23480:177:0 ucd:O:23480:1
+failed | -
 failed | -
 pamount 00000000 | -
-c_failed | -
-c_failed | -
-cant | -
-none | -
-none | -
-none | -
-c_failed | -
-ok | custom:O:O:20272:535:20215
-ok r=5 | custom:O:E:12723:55:50001
-ok | custom:O:O:28742:40358830:28719
-none | -
 applied | -
-c_failed st=26228 | -
-ok | custom:O:O:51994:0:51993 removecaster:51993:9
-cant | -
-failed | -
-none | -
-ok | custom:O:O:971:627899:14080
-applied | -
-failed | -
-failed | -
-applied | amount:24932:0:3 amount:24907:0:3
-applied | cast:C:O:44001:44000
-failed | -
-failed | -
-failed | -
 ticked | -
-ok | cast:O:O:28848:28847
-failed | -
-dealt | -
-failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+init p=0:0:1000 pos=0 | -
+dealt | cast:C:C:18662:0
+c_failed st=58109 | - ;; c_failed st=58109 | -
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+ok | custom:V:V:15290:581:15286
 c_failed | -
+ok | cast:O:O:28850:28849
+ok | custom:O:V:26470:144:26467
 c_failed | -
-ok | custom:O:O:20272:0:20212
-applied | -
-applied | amount:24907:0:4
+ok | custom:O:O:23571:299:23572
 cant | -
 failed | -
 failed | -
-cant | -
-regen 3fd31f8a 41d5f9db | -
-c_failed | -
-ok | custom:O:O:21775:92:14080
-ok | custom:O:O:26170:244:26169
+none | -
+ok | cast:O:O:28850:28849
 applied | -
-ok | custom:O:O:51671:149:51435
-ok | custom:O:O:23571:297:23572
-failed | -
-failed | -
-ok | custom:O:V:26470:0:26467
-ok | -
-ok | cast:O:V:58187:58185
-applied | -
-applied | amount:18464:0:7
-ok | cast:O:O:3023:51340
-ok | energize:3487:171:0 ucd:O:3487:1
-failed | -
-failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | -
-failed | -
-cant | -
-ticked | cast:O:O:47358:47357
-ok | custom:O:O:29077:456:29076
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-ok | custom:O:O:23571:39:23572
-c_ok | -
-ticked | cast:O:O:45073:27850
 cant | -
 ticked | -
 cant | -
@@ -3618,16 +3627,18 @@ failed st=58111 | - ;; failed st=58111 | - ;; failed st=58111 | - ;; failed st=5
 regen 00000000 418a809d | -
 failed | -
 applied | -
-ticked | -
-c_failed | -
+trig keep | -
+init p=1:5000:5000 pos=0 | -
+applied | -
+ok r=8 | cast:O:E:12723:50000
+applied | -
+none | -
+applied | amount:18464:0:20
 failed | -
-c_failed | -
-regen 423ffe5d 00000000 | -
-ok r=5 | cast:O:E:12723:50000
-pamount 00000000 | -
-none | -
-ok | custom:V:V:52513:-1:52514
-none | -
+ok | custom:O:O:51619:92393:51623
+c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
+regen 43600a1d 41fd954d | -
+c_roll | -
 failed | -
 applied | mask:2000
 c_failed | -
@@ -3716,21 +3727,24 @@ ok | custom:O:O:51442:5:51445 ucd:O:51442:30
 c_failed | -
 c_failed | -
 ok | cast:O:V:14018:46432
-ticked | remove:45073
-regen 41b66b1c 4206befa | -
-ok | cast:O:F:52324:52323
-none | -
-ticked | amount:18464:0:19
-c_failed st=0 | -
-c_failed | -
-ok | cast:O:V:23552:23551
-c_failed | -
-ok | cast:O:V:23583:23582
-failed | -
-failed | -
+trig cleared | remove:28820
+applied | -
 failed | -
 none | -
-ok | custom:O:O:28742:0:28719
+applied | -
+dealt | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+ok | -
+regen 411987fd 41b0a4a9 | -
+failed | -
+c_failed | -
+failed | -
+ok | -
+failed | -
+applied | -
+ok | custom:O:V:26470:0:26467
+applied | remove:58248 remove:58249 remove:58250 cast:O:O:58248:16266
+failed | -
 applied | -
 none | -
 applied | cast:C:C:45663:0
@@ -3817,35 +3831,30 @@ ok | castas:O:V:26366:905:O
 failed | -
 c_ok st=7 | - ;; c_ok st=7 | - ;; c_ok st=7 | - ;; c_ok st=7 | - ;; c_ok st=7 | - ;; c_ok st=7 | - ;; c_ok st=7 | - ;; c_ok st=7 | - ;; c_ok st=7 | -
 init p=0:0:0 pos=0 | -
-ticked | -
-ok r=5 | custom:O:E:12723:33413909:50000
-applied | -
-failed | cast:O:O:28682:11129
-failed | -
-ok | cast:O:V:28825:28823
-ok st=2246147907 | castas:O:O:20132:51363:O ;; ok st=2246151713 | castas:O:O:20132:51363:O ;; ok st=2246152213 | castas:O:O:20132:51363:O ;; ok st=2246152714 | castas:O:O:20132:51363:O ;; ok st=2246154294 | castas:O:O:20132:51363:O ;; ok st=2246155293 | castas:O:O:20132:51363:O ;; failed st=2246155293 | -
-none | -
-dealt | -
-failed | -
-applied | -
-applied | -
-regen 00000000 00000000 | -
-ok | cast:O:V:28824:28823
-failed | -
-applied st=376 | casttime:25:0
-init p=1:1000:1000 pos=0 | -
+trig cleared | remove:28820
+applied | removecaster:C:58126:1
 c_failed | -
-applied | -
-ok | custom:O:V:51514:3620700:51511
 failed | -
-applied | remove:21009
+ok | custom:O:O:23571:194:23572
+ok | energize:16246:374:0
+ok | energize:14800:704:0
+applied | -
+ok st=4294967296 | custom:O:O:58232:4549:58231 remove:58231 ;; ok st=4294971845 | remove:58231
+ok | custom:O:O:27817:494:27815
+failed | -
+regen 439c0a19 423a7fcc | -
+pamount 43318000 | -
+ok | custom:O:V:12654:69:12848
 failed | -
 none | -
-ok | custom:O:O:22035:322:0
+failed st=58110 | - ;; failed st=58110 | - ;; failed st=58110 | - ;; failed st=58110 | - ;; failed st=58110 | - ;; failed st=58110 | - ;; failed st=58110 | -
+c_failed | -
+none | -
 applied | -
-ok | custom:V:V:15290:3587150:15286
-ticked | -
 failed | -
+ok | cast:O:V:27635:23552
+ok | cast:O:O:28848:28847
+failed st=0 | - ;; failed st=0 | -
 failed | -
 init p=0:0:930 pos=0 | -
 failed | -
@@ -3936,17 +3945,19 @@ ok | cast:O:V:22858:20230
 failed | -
 c_failed | -
 ticked | amount:18462:0:13
-ticked | amount:18463:0:702
-c_failed | -
-none | -
-applied | remove:21009
-ok | cast:O:F:52324:52323
-c_failed | -
-ok | castas:O:V:26366:905:O ucd:O:26366:10
-ok | cast:O:V:28750:28744
+trig cleared | remove:28820
 failed | -
-pamount 3f800000 | -
+applied | cast:C:O:51278:0 cast:C:O:51279:0 cancel:51277
 failed | -
+trig keep | -
+applied st=0 | casttime:15:1
+applied | custom:O:O:58232:84:58231
+failed | -
+failed | -
+ok | cast:O:V:23583:23582
+c_failed | -
+c_failed st=8659 | -
+c_failed | -
 failed | -
 regen 434d75b5 41bed97f | -
 failed | remove:11129
@@ -3964,19 +3975,19 @@ none | -
 none | -
 ok | custom:O:O:52735:65:52733
 applied | spellmod:0:107:19:52502:200000:0:1
-pdamage 43d00e3d | -
-pdamage 43f660e7 | -
-c_failed | -
-applied | -
-failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | -
-applied | -
-ok | castas:V:V:20268:20186:V
-c_failed | -
-ticked | -
-none | -
-ok | cast:O:V:24406:19573
-dealt | -
+trig cleared | -
 failed | -
+applied | remove:45073
+ok | custom:O:O:26170:57:26169
+c_failed | -
+init p=0:0:0 pos=0 | -
+applied | -
+applied st=0 | casttime:25:1
+c_ok | -
+cant | -
+failed st=0 | -
+regen 40fcb0f2 424f83ca | -
+ok | cast:O:V:22157:46432
 ok | cast:O:V:23583:23582
 ok | removecaster:44080:5 spelldmg:C:O:44080:1:2479:0:0:2479
 failed | -
@@ -4036,39 +4047,36 @@ none | -
 applied | -
 ok | cast:O:V:58188:58185
 ok | cast:O:V:18093:18073
-dealt | -
-regen 4acd5f8a 4b9ebfff | -
+trig cleared | power:1:-100 custom:O:O:22845:0:22896
+none | -
 failed | -
-ok | custom:O:O:28742:144:28719
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+ok | custom:O:O:51443:57:51445 ucd:O:51443:55
+ok | castas:V:V:20343:20346:V
+failed | -
+failed | -
+cant | -
+failed | -
+init p=0:0:0 pos=1 | -
+ok | castas:O:V:26364:324:O ucd:O:26364:1
 applied | -
-ok | cast:O:O:28850:28849
-c_roll | -
-none | -
-init p=1:5000:5000 pos=1 | -
-failed | -
-regen 43739a02 42e34a72 | -
-applied | removetype:78
-ok | cast:O:V:28722:28716
-failed | -
-init p=1:1000:1000 pos=1 | -
-applied | cast:C:O:46095:46094
-failed | -
-ok | cast:O:O:28850:28849
-dealt | -
-ticked | -
-none | -
-c_failed | -
-applied | remove:21009
+applied | -
 c_failed | -
 ok | cast:O:V:22858:20230
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-ok | cast:O:O:28810:28809
+failed | -
+failed | -
+ok | cast:O:O:28848:28847
+regen 00000000 00000000 | -
 applied | -
-cant | -
-ok | cast:O:V:28795:51821
-none | -
 failed | -
+ok | modhp:1
 failed | -
+ok | cast:O:V:28793:51821
+failed | -
+c_failed | -
+applied | -
+failed | -
+applied | dealheal:C:O:51397:491
 none | -
 applied | -
 init p=1:1000:1000 pos=1 | -
@@ -4090,11 +4098,11 @@ failed | -
 failed | -
 ok | stack:V:12654:2:76
 failed | -
-ticked | cast:O:O:45073:27850
-ok st=10738 | custom:O:O:52942:616:52944
-c_failed | -
+trig cleared | remove:28820
 ok | cast:O:O:28848:28847
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+none | -
+ok | custom:O:O:19328:54:0
+ok | cast:O:V:22858:20230
 failed | -
 failed | -
 ok | cast:O:O:28810:28809
@@ -4413,86 +4421,81 @@ failed | -
 c_failed | -
 failed | -
 failed | -
-ticked | -
-failed | -
-cant | -
-failed | -
-ok | cast:O:O:28810:28809
+trig keep | -
+ok | cast:O:V:51021:0
 none | -
-ok | cast:O:V:28750:28744
-failed st=58111 | - ;; failed st=58111 | -
+ok | cast:O:V:13735:14071
+ok | -
+c_failed | -
+c_ok | -
+applied | remove:C:45662
+applied | -
+cant | -
+none | -
+ok | custom:O:O:29442:0:29444
+failed | -
+applied | -
+failed | -
+c_failed | -
+ok | custom:O:O:21556:250:0
+c_failed | -
+ok | castas:O:V:26363:10432:O
+failed | -
+applied | amount:24907:0:4
+failed | -
+ok | custom:O:O:27818:0:27816
+ok | cast:O:V:14253:14070
+ok | cast:O:V:11835:14070
+ok | modhp:1
+ok | modhp:1
+none | -
+none | -
+failed | -
+failed | -
+ticked | cast:O:O:47358:69
+applied | amount:24932:0:3
+c_failed st=0 | -
+ok r=5 | custom:O:E:22482:0:13877
+c_failed | -
+applied | -
+regen 421f2bba 428e4320 | -
+cant | -
+ok | -
+c_failed | -
+none | -
+applied | spellmod:0:107:-50:52502:200000:-27324:1
+cant | -
+ok | custom:V:V:52513:8:52512
+failed | -
+c_failed | -
+failed | -
+failed | -
+none | -
+regen 41fc147b 00000000 | -
+c_failed | -
+failed | -
+ok | clearcd:20473 clearcd:20930 clearcd:51786
+applied st=131 | casttime:30:0
+failed | -
+ok r=8 | custom:O:E:12723:183:12292
 cant | -
 failed | -
-failed | -
-failed | -
-ok | cast:O:V:23583:23582
 ticked | -
 applied | -
 c_failed | -
+failed | -
+none | -
+ok | cast:O:V:24406:19572
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
 applied | remove:21009
 failed | -
-ok | custom:O:V:26470:2178218:26467
-pamount 3f7353f8 | -
-failed | -
-c_failed | -
-regen 00000000 00000000 | -
-none | -
-none | -
-ok | cast:O:V:27635:23552
-applied | amount:18463:0:7
-c_failed | -
-failed | -
-none | -
-c_failed | -
-none | -
-ok | custom:O:V:26654:63:0 ;; ok | custom:O:V:26654:63:0 ;; ok | custom:O:V:26654:63:0 ;; ok | custom:O:V:26654:63:0 ;; ok | custom:O:V:26654:63:0 ;; ok | custom:O:V:26654:63:0 ;; ok | custom:O:V:26654:63:0 ;; ok | custom:O:V:26654:63:0
-failed | -
-regen 432c74f8 4346620e | -
-failed | -
-applied | remove:52500
-c_failed | -
 applied | -
-ok | custom:O:O:18933:31:14080
-failed | -
+ok | cast:O:V:23583:23582
+applied | amount:24932:0:9 amount:24907:0:4
+ok | custom:O:O:29442:39980233:29444
+ok | custom:O:O:27817:7362634:27815
 c_failed | -
-ok | cast:O:V:18093:18096
-applied | removetype:78
-none | -
 failed | -
-failed st=0 | -
-applied | -
-ok | cast:O:V:23402:23401
-applied st=0 | casttime:0:0
-applied | remove:45073
-failed | -
-regen 41b25a1d 41bd0f5c | -
-regen 00000000 41bf52bd | -
-applied | cast:C:O:44011:44010
-none | -
-applied | -
-c_roll | -
-c_roll | -
-applied | -
-ticked | -
-failed | -
-cant | -
-ok | refresh:O:58131:O amount:58131:0:593
-applied st=0 | casttime:0:1 spellmod:10:107:-442:12968:200000:0:0
-dealt | -
-failed st=58110 | - ;; failed st=58110 | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-cant | -
-failed | -
-pamount 00000000 | -
-none | -
-ok | cast:O:V:18093:18096
-failed | -
-ok | custom:O:O:20272:4548:20215
-ticked | -
-init p=1:1000:1000 pos=1 | -
-cant | -
-ok | stack:V:12654:2:65
-failed | remove:11129
 failed | -
 ok | custom:O:O:27817:7810523:27815
 applied | -
@@ -4504,11 +4507,11 @@ failed | -
 failed | -
 ok st=4294967296 | custom:O:O:58232:264:58231 remove:58231 ;; ok st=4294967560 | remove:58231 ;; ok st=4294967560 | remove:58231 ;; ok st=4294967560 | remove:58231 ;; ok st=4294967560 | remove:58231 ;; ok st=4294967560 | remove:58231 ;; ok st=4294967560 | remove:58231 ;; ok st=4294967560 | remove:58231
 ok | castas:V:V:20267:20185:V
-dealt | -
-none | -
+trig cleared | power:1:0 custom:O:O:22845:0:22842
+failed | -
 failed | -
 applied | -
-failed | -
+none | -
 c_failed | -
 failed | -
 failed | -
@@ -4527,8 +4530,9 @@ none | -
 c_failed | -
 ok | custom:O:O:51619:7140:51624
 failed | -
-ticked | -
-failed | -
+trig cleared | power:1:0 custom:O:O:22845:0:22896
+init p=1:1000:1000 pos=0 | -
+ok st=0 | custom:O:O:52942:8:52944
 c_failed | -
 failed | -
 c_failed | -
@@ -4563,29 +4567,28 @@ failed | -
 ok | cast:O:V:28750:28744
 failed | -
 none | -
-dealt | -
-ok r=5 | cast:O:E:12723:50000
-failed | remove:11129
-cant | -
+trig cleared | custom:O:O:16190:0:16191
+failed | -
 applied | -
+ok r=5 | cast:O:E:12723:18765
+ok | cast:O:V:28795:51821
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+regen 4187f4a1 40d2b980 | -
+none | -
+none | -
 failed | -
-ok | cast:O:O:28810:28809
-ok | cast:O:V:27635:23552
+failed | -
+failed | -
 c_failed | -
 failed | -
-ok | castas:V:V:51750:51752:V
-ok | cast:O:V:28827:28823
+applied | -
+applied | amount:18462:0:20
+regen 00000000 00000000 | -
+regen 4e31c083 4e3b2caa | -
 failed | -
-cant | -
-ok | custom:O:V:26470:233:26467
-applied | speed amount:2645:1:-7
+none | -
 c_failed | -
-init p=1:5000:5000 pos=1 | -
-init p=1:5000:5000 pos=0 | -
-regen 41d73ac7 00000000 | -
-failed | -
 cant | -
-applied | cast:O:O:51278:0 cast:O:O:51279:0 cancel:51277
 failed | -
 failed | -
 failed | -
@@ -4672,43 +4675,42 @@ c_failed | -
 ticked | -
 none | -
 failed | -
-pdamage 4401a846 | -
-pdamage 4381c949 | -
+trig cleared | remove:28820
+applied | -
+regen 00000000 41ba2090 | -
+failed | -
+ok | custom:O:O:26297:151:0
 c_failed | -
 failed | -
-ok | cast:O:O:6009:51340
-none | -
-failed | -
-init p=0:0:1000 pos=1 | -
-failed | -
-failed | -
-none | -
-ok | custom:O:O:20662:65:14080
-c_failed | -
-applied st=719 | casttime:20:0 spellmod:10:107:-719:12968:200000:0:1
-ok | custom:O:O:23571:191:23572
-ok | power:0:-24 custom:O:V:14836:39923012:15059
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-c_failed | -
-applied | remove:58248 remove:58249 remove:58250 cast:O:O:58248:16266
 failed | -
 ticked | -
-cant | -
-init p=1:1000:1000 pos=0 | -
-ok | -
-applied | -
-failed | -
-failed | -
-c_failed | -
-c_failed | -
-ok | custom:O:O:51442:62:51444 ucd:O:51442:30
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
-failed | -
-ticked | amount:18462:0:6
+c_ok | -
+failed st=282 | - ;; failed st=282 | - ;; failed st=282 | - ;; failed st=282 | - ;; failed st=282 | - ;; failed st=282 | -
 none | -
-init p=1:1000:1000 pos=1 | -
-c_failed | -
+none | -
 applied | -
+failed | -
+failed | -
+none | -
+ok | cast:O:O:28810:28809
+c_ok | -
+failed | -
+none | -
+failed | -
+ticked | cast:O:O:45073:27850
+applied | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+failed | -
+ok | cast:O:O:28850:28849
+none | -
+failed | -
+failed | -
+failed | -
+trig cleared | -
+applied | -
+applied | remove:45073
+ok | cast:O:V:58188:58185
+c_failed | -
 ok | cast:O:O:28850:28849
 pamount 40075dcc | -
 c_failed | -
@@ -4868,55 +4870,54 @@ ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clear
 regen 41b2fd8b 41435b57 | -
 failed | -
 applied | cancel:45412
+trig cleared | power:1:-100 custom:O:O:22845:16775868:22896
+none | -
+applied | -
 ticked | -
 failed | -
-init p=0:0:0 pos=1 | -
-applied | -
-applied | -
-applied | -
-failed | -
-applied | amount:24932:0:3
+ok | cast:O:O:28848:28847
+c_ok | -
 cant | -
+failed | -
 c_failed | -
-failed | -
-applied | remove:58248
-failed | -
-ok | cast:O:V:12485:12488
-failed | -
-none | -
-failed | -
-applied | remove:45073
-ok | cast:O:V:28379:19309
-none | -
+c_failed | -
+applied | cast:O:O:34269:0 cancel:45412
 applied | -
-ok | castas:O:O:5131:52395:O
+failed | -
+failed | -
+regen 4372e2d1 41213dd9 | -
+c_failed | -
+applied | amount:24932:0:3 amount:24907:0:4
+ok | custom:O:O:51994:875:51993 removecaster:51993:5
+cant | -
+applied | -
+failed | -
+applied | remove:45662
+none | -
+c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
+none | -
+none | -
+ok | custom:O:O:51994:851:51993 removecaster:51993:3
+c_roll | -
+c_roll | -
+regen 00000000 41cb5cc6 | -
+ok | custom:O:O:27818:531819:4445
+ok | custom:O:O:27813:781:27811
+ok | cast:O:O:28850:28849
 pamount 00000000 | -
-c_failed | -
-regen 41fa8b6d 00000000 | -
-c_failed st=9723 | -
-c_failed | -
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:409:0:0:409
-ok | custom:O:O:26170:300000000:26169
-ok | cast:O:V:28377:18137
-failed | -
-ok | cast:O:V:28791:28789
-ok st=3045421059 | castas:O:O:20132:51363:C ;; failed st=3045421059 | - ;; failed st=3045421059 | - ;; ok st=3045422359 | castas:O:O:20132:51363:C ;; ok st=3045422860 | castas:O:O:20132:51363:C ;; ok st=3045427044 | castas:O:O:20132:51363:C ;; ok st=3045427545 | castas:O:O:20132:51363:C ;; failed st=3045427545 | -
+applied | -
 none | -
-cant | -
+ok | custom:O:O:45987:20162:0
+ok | custom:O:O:27817:14316556:27815
+c_failed | -
+ok | cast:O:V:58188:58185
+ok st=542690736 | castas:O:O:20132:51363:C ;; ok st=542691736 | castas:O:O:20132:51363:C ;; failed st=542691736 | - ;; ok st=542692236 | castas:O:O:20132:51363:C ;; ok st=542692737 | castas:O:O:20132:51363:C ;; ok st=542694078 | castas:O:O:20132:51363:C ;; ok st=542695077 | castas:O:O:20132:51363:C ;; failed st=542695077 | - ;; ok st=542696075 | castas:O:O:20132:51363:C
+c_failed | -
+trig cleared | power:1:-100 custom:O:O:22845:-300000000:22896
 failed | -
-ticked | -
-failed | -
-pamount 4307c7ae | -
-failed st=11841 | -
-ok r=5 | custom:O:E:22482:188300:13877
-ok | custom:O:O:20272:784:20215
-ok | castas:O:O:5101:52395:O
-applied | -
-applied | -
-failed | -
-applied | spellmod:0:13:527:52502:200000:-19731:1 mask:200000
-ticked | amount:18462:0:21
-ok | castas:V:V:20267:20185:V
+ok | cast:O:O:28850:28849
+c_failed | -
+c_failed | -
 ok | cast:O:V:28379:19309
 applied | -
 applied | -
@@ -4965,13 +4966,12 @@ ok | setcharges:45525:1 refresh:O:45525:O
 applied | -
 regen 00000000 4322d0e5 | -
 applied | cast:C:O:46701:46700
-ticked | cast:O:O:47358:16676
-regen 433de7a8 c09e8f5c | -
-failed | -
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
-ok | cast:O:V:28382:19312
-ok | custom:O:O:23571:232:23572
+trig cleared | -
+ok | custom:O:O:27818:0:27816
 c_failed | -
+ok | cast:O:O:28810:28809
+c_ok | -
+ok | custom:O:O:20272:0:20212
 failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
 failed | -
 applied | remove:58250
@@ -4994,13 +4994,14 @@ failed | -
 failed | -
 ok | custom:O:V:18851:205:21084 itemcombat:0
 none | -
-ticked | -
+trig keep | -
+applied | cast:C:O:46701:46700
+none | -
 ok | cast:O:O:28810:28809
 none | -
-c_failed | -
-regen 41979581 3ecccccd | -
-ok | cast:O:V:5400:46432
-ok | cast:O:O:28848:28847
+applied | -
+none | -
+none | -
 none | -
 applied | -
 regen 00000000 00000000 | -
@@ -5071,20 +5072,19 @@ ok | castas:O:O:10314:52395:V
 ok | cast:O:V:5638:14070
 failed | -
 ticked | cast:O:O:47358:47357
-ticked | amount:18462:0:256
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+trig cleared | remove:28820
 failed | -
-failed | -
+c_failed | -
+c_failed | -
+cant | -
 applied | -
-failed st=58110 | - ;; failed st=58110 | -
-applied | -
 failed | -
+c_failed | -
+c_failed | -
 applied | -
-ok | cast:O:O:0:51345
-ticked | -
-ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:7:285:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:285:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:285:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:285:58108
-failed | -
-ok | cast:O:O:51550:19555
+c_failed | -
+failed | remove:11129
+ok | custom:O:O:15577:103606:14080
 failed | -
 ok | custom:O:O:23304:-5:14079
 c_failed | -
@@ -5146,34 +5146,37 @@ failed | -
 applied | -
 none | -
 c_ok | -
-ticked | amount:18463:0:-3
+trig cleared | remove:28820
+failed | -
+ticked | -
+regen 00000000 41971ad4 | -
+ok | cast:O:O:28848:28847
+c_failed | -
+ok r=5 | custom:O:E:12723:2267:18765
+c_failed | -
+failed | -
+trig cleared | power:1:-100 custom:O:O:22845:-145:22896
+ok | custom:O:O:7152:116:14080
 cant | -
 failed | -
-applied | amount:24907:0:3
+failed | -
+ok | cast:O:V:28750:28744
+pdamage 42962f10 | -
+applied | cast:O:O:52504:52503
+trig cleared | remove:28820
+applied | removetype:78
+ok | custom:O:O:29077:48:29075
+ok | custom:O:O:20272:0:20215
+failed | -
+dealt | -
+ok | cast:O:V:12175:14070
+failed | -
+ok | custom:O:V:51514:34756305:51511
+failed | -
 c_failed | -
+init p=1:1000:1000 pos=1 | -
 applied | -
-c_failed | -
-none | -
-ok | castas:O:V:26365:325:O
-c_failed | -
-ok | castas:O:V:26370:10431:O
 failed | -
-regen 42bb475f 00000000 | -
-c_failed | -
-ok | custom:O:O:29077:476:29074
-failed | -
-applied | remove:58248 remove:58249 remove:58250 cast:O:O:58249:29079
-failed | -
-ok | cast:O:V:51019:0
-ticked | amount:18464:0:20
-failed | -
-failed | -
-none | -
-c_failed | -
-ok | custom:V:V:15290:10165789:15286
-init p=0:0:1000 pos=0 | -
-failed | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
 c_failed | -
 c_failed | -
 none | -
@@ -5290,10 +5293,11 @@ failed | -
 c_failed | -
 ok | stack:V:12654:5:0
 applied | -
-pdamage 43d9d77d | -
-ok | custom:O:O:27818:955:27816
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+trig cleared | remove:28820
+applied st=258 | -
 failed | -
+ok | custom:O:O:28742:207:28719
+none | -
 none | -
 ok | cast:O:V:22858:20230
 ok r=5 | cast:O:E:12723:50002
@@ -5341,15 +5345,18 @@ ok | cast:O:V:23402:23401
 applied | remove:45073
 failed | -
 ok | custom:O:O:26170:2662742:26169
-pdamage 00000000 | -
-ok st=3690024843 | castas:O:O:4353:51363:C ;; ok st=3690025344 | castas:O:O:4353:51363:C ;; ok st=3690026343 | castas:O:O:4353:51363:C ;; failed st=3690026343 | -
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
+trig cleared | remove:28820
 failed | -
-cant | -
-ok | cast:O:F:52324:52323
-cant | -
-cant | -
-ok | -
+failed | -
+none | -
+ok | cast:O:V:27635:23552
+applied | -
+failed | -
+c_failed | -
+regen 4bb4b0cc 499229a7 | -
+regen 430f0141 00000000 | -
+failed | remove:11129
+none | -
 applied | -
 none | -
 applied | -
@@ -5452,13 +5459,13 @@ c_failed | -
 failed | -
 init p=0:0:0 pos=1 | -
 applied | -
-pdamage 440392f7 | -
-ok r=5 | custom:O:E:22482:1202:13877
-none | -
-none | -
-none | -
-none | -
+trig cleared | power:1:-100 custom:O:O:22845:-687:22896
 applied | -
+init p=0:0:1000 pos=0 | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+failed | -
+ok | removecaster:44080:5 spelldmg:C:O:44080:1:88:2108:401:0
+failed | -
 applied | speed amount:2645:1:189
 applied | cast:C:O:44001:44000
 ok | custom:O:V:26470:304:26467
@@ -5557,8 +5564,8 @@ ok | custom:O:V:26470:0:26467
 ok | refresh:O:51526:O
 pamount 4c23d70a | -
 regen 430489e2 416cb368 | -
-ticked | cast:O:O:47358:47357
-failed | -
+trig cleared | -
+ok r=5 | custom:O:E:22482:18923:13877
 failed | -
 failed | -
 failed | -
@@ -5704,78 +5711,81 @@ ok | cast:O:V:23552:23551
 c_failed | -
 ok | cast:O:V:27635:23552
 failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
-ticked | amount:18463:0:639
+trig cleared | power:1:0 custom:O:O:22845:0:22896
+applied | cast:C:O:46701:46700
 failed | -
-applied | -
-applied | remove:58248 remove:58249 remove:58250 cast:O:O:58250:29080
-cant | -
-ok r=5 | custom:O:E:12723:1620:50001
-none | -
-failed | -
-applied | -
-applied | remove:21009
-ticked | -
-applied | cast:C:C:45663:0
-ok | energize:4219:71:0
-c_failed | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-regen 41588eed 40d01c93 | -
-failed | -
-applied | -
-ok | custom:O:V:51514:7514524:51511
-ticked | -
-applied | -
-ok | custom:O:O:27818:0:4445
-applied | -
-ticked | amount:18462:0:7
-c_failed | -
-ok | custom:O:O:23571:25610465:23572
-failed | -
-failed | -
-failed | -
-cant | -
-regen 4056425b 414c9e1b | -
-failed | -
+applied st=0 | casttime:1282:1
 c_failed | -
 ok | cast:O:O:28810:28809
-failed | -
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
-ok | setcharges:51526:6 refresh:O:51526:O
-none | -
-ok | cast:O:O:51542:19552
-cant | -
-none | -
-applied | remove:21009
-ok | cast:O:V:18093:18096
-none | -
-ok | cast:O:O:28850:28849
-cant | -
-pamount 3f800000 | -
-failed | -
-cant | -
-failed | -
-applied | cast:C:O:51278:0 cast:C:O:51279:0 cancel:51277
-failed | -
-failed | cast:O:O:28682:11129
-failed | -
-regen 41abf2bd 419db5a0 | -
-c_roll | -
-none | -
-c_failed | -
-failed | remove:11129
-c_failed | -
-none | -
-ok | custom:O:O:51994:0:51993 removecaster:51993:9
-ticked | amount:18464:0:57
-failed | -
-c_failed | -
-failed | -
-cant | -
-applied | spellmod:0:159:19:52502:200000:0:1
-failed | -
-regen 420c0433 40d51340 | -
 dealt | -
 failed | -
+dealt | -
+applied | mask:2000
+failed | -
+c_failed | -
+c_failed | -
+c_failed | -
+failed | -
+applied | -
+c_failed | -
+trig keep | -
+trig cleared | power:1:0 custom:O:O:22845:0:22895
+none | -
+failed | -
+ok | cast:O:V:28824:28823
+failed | -
+applied | -
+none | -
+c_failed | -
+applied st=0 | casttime:20:0
+pdamage 43addd03 | -
+none | -
+applied | amount:24932:0:3 amount:24907:0:3
+failed | -
+none | -
+ok | custom:O:O:27817:14316552:27815
+ok | energize:23503:17120276:0
+ok | cast:O:O:28848:28847
+dealt | -
+none | -
+failed | -
+failed | -
+pdamage 40cb0b21 | -
+ticked | -
+ok | cast:O:V:28795:51821
+regen 00000000 00000000 | -
+failed | -
+failed | -
+c_failed | -
+ok | custom:O:O:20272:0:20212
+c_failed | -
+applied | -
+failed | remove:11129
+c_failed | -
+c_failed | -
+failed | -
+failed st=7 | - ;; failed st=7 | - ;; failed st=7 | -
+c_failed | -
+c_failed | -
+failed | -
+ok | dropcharge:45527
+applied | -
+applied | -
+c_failed | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+ok | cast:O:V:23552:23551
+applied | -
+c_failed st=0 | -
+failed | -
+c_failed | -
+ok | cast:O:O:28848:28847
+ok | custom:O:O:23571:25610465:23572
+regen 4339b3eb 41b3bf48 | -
+none | -
+applied | amount:18464:0:170
+applied | -
+applied | -
+c_failed | -
 ok | -
 regen 00000000 00000000 | -
 none | -
@@ -5982,38 +5992,37 @@ ok | cast:O:F:52324:52323
 ok | cast:O:O:28810:28809
 cant | -
 applied | spellmod:0:108:99:52502:200000:0:1
+trig cleared | power:1:0 custom:O:O:22845:0:22842
+failed | -
+c_failed | -
+applied | -
+failed | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+failed | -
+regen 41f78e56 41129fbe | -
+ok | custom:O:O:2125:-1:14080
+c_failed | -
+applied st=265 | casttime:30:0
+ok | custom:O:O:20272:0:20212
+ticked | -
+ok | cast:O:O:28810:28809
+failed | -
+failed | -
+ok | castas:V:V:51750:51752:V
+failed | -
 dealt | -
-applied | -
-applied | dealheal:C:O:51397:3037
-none | -
 failed | -
-ok | custom:O:V:12654:1769217:11119
-ok st=197351147 | castas:O:O:20132:51363:V ;; ok st=197352817 | castas:O:O:20132:51363:V ;; ok st=197353318 | castas:O:O:20132:51363:V ;; ok st=197354319 | castas:O:O:20132:51363:V ;; ok st=197358727 | castas:O:O:20132:51363:V ;; failed st=197358727 | - ;; ok st=197361536 | castas:O:O:20132:51363:V ;; failed st=197361536 | - ;; ok st=197362036 | castas:O:O:20132:51363:V
-failed | -
-ok | custom:O:O:25863:54:14080
-cant | -
-ticked | amount:18463:0:20
+ok | custom:O:O:23571:0:23572
 c_failed | -
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:2680:0:0:2680
-c_failed | -
-applied | cast:C:O:44001:44000
 failed | -
-applied | -
+ok | custom:O:O:27813:14316547:27811
+ok r=8 | cast:O:E:12723:50000
+ok | custom:O:O:52513:545395:52514 ucd:O:52513:1
+ok | cast:O:V:51020:0
+ok | cast:O:V:28827:28823
+applied | speed amount:2645:1:0
+ok | cast:O:V:28791:28789
 failed | -
-failed | -
-failed | - ;; failed | - ;; failed | -
-applied | -
-failed | -
-failed | -
-failed | -
-cant | -
-ok | custom:O:O:23571:25610465:23572
-c_failed | -
-ok | custom:O:O:28742:122:28719
-failed | -
-ok | custom:O:O:20272:384:20215
-ok | cast:O:O:28850:28849
-c_failed | -
 failed | -
 ok | custom:O:O:29442:42949592:29444
 failed | -
@@ -6052,66 +6061,66 @@ c_failed | -
 cant | -
 ok | custom:O:O:27818:105:27816
 none | -
-dealt | -
-cant | -
-failed | -
-c_failed st=0 | -
-failed | -
+trig keep | -
+ok | cast:O:V:28723:28716
+c_failed | -
+ok | cast:O:O:28848:28847
+regen 4157f766 00000000 | -
+none | -
 ok | custom:O:O:6849:119:14080
 ok | custom:O:O:51671:139:51433
 ok st=1174659336 | castas:O:O:20132:51363:O ;; ok st=1174659837 | castas:O:O:20132:51363:O ;; failed st=1174659837 | - ;; ok st=1174662619 | castas:O:O:20132:51363:O ;; ok st=1174663618 | castas:O:O:20132:51363:O ;; ok st=1174664118 | castas:O:O:20132:51363:O ;; ok st=1174664618 | castas:O:O:20132:51363:O ;; ok st=1174665118 | castas:O:O:20132:51363:O
-ticked | remove:45073
-ok | cast:O:V:23583:23582
-ok | custom:O:O:4251:6:14080
-failed | -
-ok | custom:O:O:29442:35176708:29444
-ok | cast:O:O:28810:28809
-ok | custom:O:O:51619:49:51624
-failed | -
-applied | -
-applied | -
-ok | cast:O:O:28810:28809
-ticked | -
-c_failed | -
-none | -
-failed | -
-ok | energize:16246:16266:0
-failed | -
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
-failed | -
-ok st=0 | custom:O:O:52942:3013310:52944
-failed | -
-failed | -
-ticked | -
-none | -
-ok | cast:O:V:58188:58185
-regen 41c0315b 40440ebf | -
-none | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-none | -
-failed | -
-ok | -
-c_failed | -
-applied | -
-applied | -
-ok | cast:O:F:52324:52323
+trig cleared | power:1:-50 custom:O:O:22845:0:22896
 failed | -
 init p=1:1000:1000 pos=1 | -
+none | -
+none | -
 c_failed | -
-failed | -
-applied | remove:58248
-ticked | -
-failed | -
-applied | -
 applied | -
 failed | -
-ticked | -
-ok | cast:O:V:18476:13983
-ok | setcharges:51526:8 refresh:O:51526:O
 none | -
 failed | -
-cant | -
+none | -
+none | -
+ok | custom:O:O:27817:337:27815
 failed | -
+c_failed | -
+none | -
+none | -
+none | -
+c_failed | -
+applied | remove:45073
+c_failed st=7 | - ;; c_failed st=7 | - ;; c_failed st=7 | - ;; c_failed st=7 | -
+none | -
+none | -
+failed | -
+failed st=0 | -
+none | -
+applied | -
+ok r=5 | cast:O:E:12723:12292
+applied | -
+ticked | -
+ok | custom:O:V:26470:428:26467
+failed | -
+dealt | -
+ok | custom:O:V:26470:0:26467
+c_failed | -
+pamount 00000000 | -
+ok | cast:O:O:28810:28809
+ok | cast:O:O:28810:28809
+ok | dropcharge:45527
+applied | remove:58248
+trig cleared | power:1:-100 custom:O:O:22845:33:22842
+failed | -
+failed | -
+ok | cast:O:V:23583:23582
+ok | custom:O:V:26470:0:26467
+applied | -
+ok | cast:O:V:23402:23401
+c_failed | -
+applied | -
+cant | -
+cant | -
 none | -
 c_failed | -
 failed | -
@@ -6233,44 +6242,50 @@ ok | custom:O:O:12802:173:0
 c_failed | -
 ok | custom:O:V:20132:30:21084 itemcombat:0
 none | -
-dealt | -
+trig keep | -
+cant | -
+c_failed | -
+ok | cast:O:V:23402:23401
+cant | -
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
+failed | -
+ok | custom:O:V:51514:6905886:51511
+ok | custom:O:O:51619:1:51624
+regen 00000000 431dc7f0 | -
+pdamage 440afd35 | -
+failed | -
+c_failed | -
+none | -
 applied | -
-ok | custom:O:V:20132:1:20293 itemcombat:0
-ok | cast:O:O:28810:28809
-init p=0:0:0 pos=1 | -
-regen 4b155b91 4b83c4c2 | -
+regen 00000000 41534b5e | -
+failed | -
+dealt | -
 failed | -
 failed | -
-none | -
-none | -
-failed | -
-failed | -
-ok | custom:O:O:52513:-1:52512 ucd:O:52513:1
-none | -
+applied | -
+ok | cast:O:V:27594:14071
+c_failed | -
+ok | custom:O:O:51619:3480:51624
+c_failed | -
+ok | custom:O:O:20272:5744:20215
 none | -
 c_failed | -
-failed | -
-ok r=8 | cast:O:E:12723:50002
-pdamage 41a1a7ca | -
-ok | custom:O:V:51514:10908845:51511
-failed | -
+c_failed | -
 none | -
-ok r=5 | -
-failed | -
-ok | cast:O:V:28724:28716
-ok | cast:O:F:52324:52323
-failed | -
-failed | -
-failed | -
-ok | custom:O:O:23571:0:23572
+ok st=3645739910 | castas:O:O:19122:51363:V ;; ok st=3645740910 | castas:O:O:19122:51363:V ;; failed st=3645740910 | - ;; ok st=3645745604 | castas:O:O:19122:51363:V ;; ok st=3645746104 | castas:O:O:19122:51363:V ;; failed st=3645746104 | -
+ok | cast:O:O:51545:19555
+c_roll | -
 none | -
-failed | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-failed | -
+ok | castas:O:V:26369:8134:O ucd:O:26369:12
+c_failed | -
 ok | cast:O:O:28810:28809
-applied st=334 | casttime:15:0 spellmod:10:107:-334:12969:200000:0:1
-ok | custom:O:O:28742:40358830:28719
+regen 41a5f454 418e59b4 | -
+regen 4193fcee 4211d19d | -
+ok | cast:O:V:27635:23552
 failed | -
+applied | -
+dealt | -
+applied | -
 failed | -
 cant | -
 cant | -
@@ -6334,24 +6349,21 @@ applied | -
 failed | -
 none | -
 failed | -
-pdamage 4148eb17 | -
-ok r=5 | -
-init p=1:1000:1000 pos=0 | -
-ticked | -
+trig cleared | remove:28820
 failed | -
-ok | cast:O:V:28750:28744
-c_failed | -
+ok | custom:O:O:52657:1134:51697
+ok | custom:O:O:14691:139:0
+c_failed st=12723 | -
+ok | cast:O:O:28848:28847
+pamount 409f1c43 | -
+ok | custom:O:V:12654:38:11120
+failed | -
+ok | setcharges:51525:11 refresh:O:51525:O
+init p=1:5000:5000 pos=0 | -
+ok | cast:O:V:27635:23552
+ok | custom:O:O:52513:346914:52514 ucd:O:52513:36
 applied | -
-cant | -
-pamount 3f800000 | -
-none | -
 failed | -
-applied | -
-ok | custom:O:V:26470:60:26467
-ok | custom:O:O:18624:277:0
-failed | -
-failed | -
-ok | custom:O:O:23571:0:23572
 ok | cast:O:F:52324:52323
 c_failed | -
 ticked | cast:O:O:47358:47357
@@ -6430,64 +6442,64 @@ ok | custom:O:O:51994:320:51993 removecaster:51993:1
 none | -
 none | -
 init p=1:1000:1000 pos=1 | -
-pdamage c0400000 | -
+trig cleared | remove:28820
+applied | speed
+applied | -
+failed | -
+applied | amount:18463:0:20
+failed | -
+failed | -
+failed | -
+ok | cast:O:V:23583:23582
+failed | -
+ok | cast:O:V:28750:28744
+applied st=0 | -
+ticked | amount:18463:0:5
+cant | -
+ok | cast:O:V:1537:13983
+applied st=0 | casttime:0:1 spellmod:10:107:-267:12968:200000:0:0
 ok | cast:O:O:28810:28809
-applied | -
-ok | cast:O:O:28848:28847
+ok | custom:O:O:28742:93:28719
+applied | speed amount:2645:1:-50
 none | -
-ok | custom:O:O:23571:20:23572
-c_failed | -
-c_failed | -
-ok | custom:O:O:52657:11654251:51697
-failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | - ;; failed st=7 | -
 none | -
+none | -
+cant | -
+dealt | -
 failed | -
 none | -
-ok | cast:O:V:12485:12487
-cant | -
-ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:7:42371911:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:42371911:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:42371911:58108
-init p=0:0:0 pos=0 | -
+c_failed | -
+c_failed | -
+failed | -
+applied | cancel:51277
+ok | cast:O:V:51021:0
+ok | custom:V:V:15290:2599351:15286
+failed | -
+ok | setcharges:51536:2 refresh:O:51536:O
+applied | -
+applied | -
+c_failed | -
+ticked | -
+failed st=271 | - ;; failed st=271 | - ;; failed st=271 | - ;; failed st=271 | - ;; failed st=271 | - ;; failed st=271 | - ;; failed st=271 | - ;; failed st=271 | -
+ok | custom:O:O:27818:0:27816
 none | -
 ticked | -
+cant | -
+none | -
+none | -
+failed | -
+failed | -
+failed | -
+failed | -
+none | -
+failed | -
 ok | cast:O:F:52324:52323
-failed | -
-ok | cast:O:V:12484:12487
-ok | cast:O:O:51542:19552
-cant | -
-failed | -
-ok | energize:9514:1:0 ucd:O:9514:11
-none | -
-none | -
-applied | -
-applied | remove:C:45663
-ticked | -
-applied | amount:24932:0:9
-ok | custom:O:V:6266:34699682:15058
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
-ticked | -
-none | -
-none | -
-failed | -
-ok | cast:O:V:23552:23551
-failed | -
-ok | custom:O:O:6067:112021:14079
-applied | -
-ticked | -
-none | -
-none | -
-applied | -
-pdamage 43a1e5a7 | -
-ticked | -
-ok | custom:O:O:29077:33:29074
-ok | castas:O:V:26370:10431:O
-c_failed | -
+ok | cast:O:O:28848:28847
 failed | -
 failed | -
-ok st=1141491720 | castas:O:O:20132:51363:V ;; ok st=1141492721 | castas:O:O:20132:51363:V
-ok | cast:O:O:28850:28849
+pamount 42cf12d7 | -
 failed | -
-ok | cast:O:V:28791:51821
-applied | -
+ok | custom:O:V:12654:189:12847
 applied | -
 applied | -
 ok | custom:O:O:23571:0:23572
@@ -6543,8 +6555,8 @@ ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clear
 ok | cast:O:O:28848:28847
 applied | -
 cant | -
-dealt | -
-c_failed | -
+trig cleared | power:1:-100 custom:O:O:22845:0:22896
+failed | -
 none | -
 applied | -
 ok | cast:O:O:28850:28849
@@ -6572,45 +6584,53 @@ applied | -
 failed | -
 ok | custom:O:O:26170:300000000:26169
 ok | cast:O:V:58186:58185
-ticked | amount:18462:0:14
-applied | -
-failed | -
-ok r=5 | custom:O:E:12723:21760:12292
-failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
-failed | -
-ok | cast:O:V:22858:20230
-pdamage 43dfb77a | -
-ok | castas:O:O:20132:52395:O
+trig cleared | power:1:-50 custom:O:O:22845:67:22895
 failed | -
 applied | -
+ok | heal:42949670:51494
+none | -
+c_failed | -
+dealt | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+none | -
+ok | custom:O:O:23571:0:23572
+applied | -
 failed | -
-c_ok | -
-failed | -
-failed | -
+regen 43ce73fa 3f3645a2 | -
 none | -
 failed | -
-ok | cast:O:V:27929:46432
-dealt | -
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
-failed | -
-applied | remove:58249
-failed | -
-failed | -
-failed | -
+c_failed | -
 cant | -
-ok | cast:O:V:24406:19573
-ok | custom:O:O:51994:1046:51993 removecaster:51993:3
-ok | custom:O:V:14788:870:21084 itemcombat:0
-failed | -
-regen 418fabd5 3f9be76d | -
-ok | cast:O:V:23402:23401
-failed | -
-failed | -
-regen 414ea162 429c7f3b | -
+ok | custom:O:O:27817:14316550:27815
+applied | -
 applied | -
 failed | -
+failed | -
 c_ok | -
-failed | - ;; failed | - ;; failed | -
+applied | -
+ticked | -
+failed | -
+ok | -
+regen 00000000 41dbfae1 | -
+ok | custom:V:V:15290:0:15286
+regen 00000000 432b0495 | -
+failed | -
+cant | -
+cant | -
+applied | removetype:78
+ok r=5 | custom:O:E:12723:56:50001
+failed st=0 | -
+failed | -
+applied | -
+pamount 00000000 | -
+failed | -
+applied | -
+applied | -
+ok | custom:O:O:52513:49:52514
+none | -
+applied | cast:O:O:21009:20580
+none | -
+failed | -
 failed | -
 c_failed | -
 ok | custom:O:O:26170:639958:26169
@@ -6622,196 +6642,194 @@ ok | cast:O:O:51545:19555
 applied | amount:18462:0:14
 applied | spellmod:0:192:-50:52502:200000:0:1 mask:200000
 applied | -
-ticked | amount:18462:0:60
-failed | -
-ok | custom:O:V:1449:594:0 ;; ok | custom:O:V:1449:594:0 ;; ok | custom:O:V:1449:594:0 ;; ok | custom:O:V:1449:594:0 ;; ok | custom:O:V:1449:594:0 ;; failed | - ;; failed | - ;; ok | custom:O:V:1449:594:0 ;; ok | custom:O:V:1449:594:0
-ok | cast:O:V:23402:23401
-ok | custom:O:O:29077:422:29076
-failed | -
-ok | setcharges:51526:9 refresh:O:51526:O
+trig cleared | power:1:-100 custom:O:O:22845:0:22895
 c_failed | -
-ok | castas:O:O:24505:52395:V
+failed st=4294967691 | - ;; failed st=4294967691 | - ;; failed st=4294967691 | - ;; failed st=4294967691 | - ;; failed st=4294967691 | - ;; failed st=4294967691 | - ;; failed st=4294967691 | - ;; failed st=4294967691 | - ;; failed st=4294967691 | -
 failed | -
-failed | -
-failed | -
-ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:808:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:808:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:808:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:808:58108
-regen 43bd0000 00000000 | -
 c_failed | -
-applied | -
-failed | -
 ok | cast:O:F:52324:52323
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
 none | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+ticked | -
+c_failed | -
+none | -
+none | -
+applied | cast:C:O:44011:44010
+failed | -
+cant | -
+ok | custom:O:O:29077:314:29075
+failed | -
+failed | - ;; failed | - ;; failed | -
+applied | mask:2000
+cant | -
+cant | -
+c_failed | -
+c_failed | -
 applied | -
+ok | custom:O:V:12654:495828:12846
+failed | -
+ticked | -
+none | -
+failed | -
+failed | -
+failed | -
+dealt | -
+ok | cast:O:O:28848:28847
+ok | custom:O:O:6559:337:0
+applied | -
+regen 4319285f 00000000 | -
+failed | -
+none | -
+none | -
+ok | removecaster:44080:5 spelldmg:C:O:44080:1:1654:0:486:1168
+none | -
+applied | -
+cant | -
+ok | cast:O:O:28850:28849
+none | -
+init p=1:1000:1000 pos=0 | -
+applied | -
+regen 41b63780 00000000 | -
+ok | custom:O:V:26470:73:26467
+regen 419ce944 41e2477a | -
+pdamage 43baf669 | -
+failed | -
+none | -
+pdamage 43a2b525 | -
+ok | custom:O:O:51619:1:51623
+applied | remove:45073
+c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
+applied | -
+none | -
+ok | custom:O:O:27813:143:27811
+applied st=119 | -
+none | -
+failed | -
+c_failed | -
 ok | cast:O:V:18093:18073
 failed | -
-applied | cast:O:O:45413:0 cancel:45412
-ok r=5 | custom:O:E:12723:1441:12292
-ok st=0 | custom:O:O:52942:2949447:52943
-applied | cast:C:O:44011:44010
-ticked | -
-ok | cast:O:V:28791:51821
-failed | -
-applied | speed amount:2645:1:0
-failed | -
-ticked | -
-failed | -
-ok | cast:O:O:28850:28849
-ok | cast:O:V:28380:19310
 none | -
-c_failed | -
-ok st=4294967296 | custom:O:O:58232:195:58231 remove:58231 ;; ok st=4294967491 | remove:58231 ;; ok st=4294967491 | remove:58231 ;; ok st=4294967491 | remove:58231 ;; ok st=4294967491 | remove:58231 ;; ok st=4294967491 | remove:58231
+failed | -
+trig cleared | custom:O:O:22126:784728:16191
+failed | -
+ok | custom:O:O:26170:86:26169
+none | -
+none | -
 applied | -
-ok | custom:O:O:28742:40358830:28719
-c_failed | -
-none | -
-ok | custom:O:O:29077:336:29075
-regen 420c7a93 429c16a1 | -
+pdamage 43de4360 | -
+cant | -
 dealt | -
-ok | castas:V:V:20343:20346:V
-ok | cast:O:V:27001:46432
-ok | cast:O:O:51546:19556
-init p=1:1000:1000 pos=1 | -
-ok | custom:O:O:28742:40358830:28719
-none | -
-ok | cast:O:V:23552:23551
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-applied | -
+ok r=5 | custom:O:E:12723:352:50000
 failed | -
-none | -
-init p=1:5000:5000 pos=1 | -
-ok st=1715953861 | castas:O:O:20132:51363:O ;; ok st=1715954362 | castas:O:O:20132:51363:O ;; ok st=1715955220 | castas:O:O:20132:51363:O ;; failed st=1715955220 | - ;; ok st=1715959257 | castas:O:O:20132:51363:O ;; failed st=1715959257 | - ;; ok st=1715960058 | castas:O:O:20132:51363:O ;; failed st=1715960058 | -
-failed | -
-ok | cast:O:O:51542:19552
+ok | cast:O:V:22858:20230
+ticked | -
 failed | -
 failed | -
-failed | -
-ok | custom:O:O:27818:0:27816
 cant | -
-regen 41cd5cc6 41a97df4 | -
-applied | -
-init p=1:5000:5000 pos=1 | -
-ok | custom:O:O:28742:40358830:28719
-ticked | amount:18462:0:0
-pamount 00000000 | -
-failed | -
-failed | -
-ok | cast:O:V:51020:0
-applied | -
-failed | -
-applied | -
-ok | cast:O:F:52324:52323
-ok | cast:O:V:28826:28823
-ok | custom:O:V:26470:412:26467
-regen 00000000 00000000 | -
-failed | -
 none | -
-ok | cast:O:V:28750:28744
-ticked | -
 failed | -
-ok | custom:O:O:26170:29:26169
+applied | -
+ok | refresh:V:1082:O refresh:V:1073:O addcur:52736
+ok | cast:O:V:28377:18137
+ok | custom:O:O:52513:983461:52512
+none | -
+applied | custom:O:O:58232:367:58231
+ok r=5 | cast:O:E:12723:50002
+failed | -
+ok | custom:O:O:51442:230137:51444 cast:O:O:52336:51444 ucd:O:51442:30
+c_failed | -
+none | -
+c_roll | -
+failed | -
+applied | -
+ok | stack:V:12654:4:965
+none | -
+applied | -
+none | -
+applied st=0 | -
+c_failed | -
+ok | castas:O:O:5796:52395:O
+init p=0:0:0 pos=1 | -
+c_failed | -
+failed | -
+ok | castas:V:V:51750:51752:V
+cant | -
+c_failed | -
+none | -
+applied | removecaster:C:58126:1
+ok | custom:O:V:26470:444:26467
+regen 43b7a855 41922162 | -
+applied | remove:21009
+ok | custom:O:O:20637:-1:14079
 c_failed | -
 cant | -
-failed | -
-c_failed | -
-failed | -
-ticked | -
-ok | custom:O:O:51994:0:51993 removecaster:51993:5
-failed | -
-applied | cast:O:O:21009:20580
-applied | -
-c_ok | -
-c_failed | -
-applied st=250 | casttime:20:0 spellmod:10:107:-250:12967:200000:0:1
-failed | -
-init p=1:5000:5000 pos=0 | -
-applied | -
-failed | -
-failed | -
-ok | cast:O:O:28848:28847
-failed | -
-ok | cast:O:V:58186:58185
-none | -
-applied | -
-none | -
-c_failed | -
-c_failed | -
-ticked | amount:18464:0:42
-failed st=16588 | -
-ticked | -
-cant | -
-ticked | -
-ok | cast:O:V:51021:0
-failed | -
-c_failed | -
 failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-failed | - ;; failed | - ;; failed | -
-applied | cast:O:O:21009:20580
-ok | cast:O:O:51547:19552
-ok | cast:O:O:0:51340
 failed | -
-regen 00000000 00000000 | -
-c_failed | -
-applied | -
-ok st=170488451 | castas:O:O:24538:51363:V ;; ok st=170489452 | castas:O:O:24538:51363:V
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-applied | mask:2000
-c_failed | -
-regen 435ef8f6 42264db5 | -
-pamount 4c23d70a | -
-ok st=52942 | custom:O:O:52942:736:52943
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:6:0:0:6
-failed | -
-ok | custom:O:O:28742:131:28719
 none | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+none | -
+ok | custom:O:O:23571:123:23572
+applied | speed
+applied | -
+none | -
+ok | castas:O:O:20132:52395:O
+failed | -
+c_failed | -
+ok | custom:O:O:58131:60:16266
+ok | cast:O:V:18093:18073
+ok | cast:O:V:22858:20230
+ok | custom:O:O:26170:74:26169
+failed | -
+ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:1925:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:1925:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:1925:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:1925:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:1925:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:1925:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:1925:58108
+regen 42f51893 419ffcb9 | -
+none | -
+ok | cast:O:V:28791:51821
+pdamage 421ebc9f | -
+regen 43c61501 41d35c29 | -
+ok | custom:O:V:2050:116:0 ;; ok | custom:O:V:2050:116:0 ;; ok | custom:O:V:2050:116:0 ;; ok | custom:O:V:2050:116:0 ;; ok | custom:O:V:2050:116:0
+c_failed | -
+ok | custom:O:O:28742:40358830:28719
+failed | -
+failed | -
+ok | cast:O:V:51021:0
+applied | -
 applied | -
 c_failed | -
 failed | -
-cant | -
-ok | custom:O:O:27813:10712264:27811
-init p=1:5000:5000 pos=1 | -
+c_failed | -
+none | -
+trig cleared | remove:28820
 failed | -
-applied st=0 | casttime:25:1
+dealt | cast:C:C:18662:0
+ok | cast:O:V:23552:23551
+failed | -
+trig cleared | -
+ok | cast:O:O:28850:28849
+ok | custom:O:O:27818:0:27816
+failed | -
+failed | -
 applied | -
 failed | -
+applied | -
 c_failed | -
-failed | -
-ok | custom:O:O:3261:-1:14080
-ok | custom:O:V:10:744:0 ;; ok | custom:O:V:10:744:0 ;; ok | custom:O:V:10:744:0 ;; ok | custom:O:V:10:744:0
-applied | cast:C:O:46095:46094
-failed | -
+none | -
+ok | cast:O:V:1645:14071
+applied | remove:58248
 applied | remove:21009
 failed | -
-failed | -
-ok | cast:O:O:28850:28849
+ok | custom:O:O:51994:340:51993 removecaster:51993:9
 none | -
+trig cleared | -
+applied | -
+init p=1:1000:1000 pos=0 | -
+trig keep | -
+failed | -
+failed | -
 ticked | -
 c_failed | -
-failed | -
-applied | -
-ticked | amount:18464:0:348
-none | -
-applied | -
-failed | -
-ok | custom:O:O:20272:14420:20212
-none | -
-applied | amount:18463:0:7
-failed | -
-ok | custom:O:O:51619:1:51624
-failed | -
-failed | -
-c_failed | -
-failed | -
-failed | -
-failed | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-applied | -
-applied | -
-ok | -
-regen 41c6a9c7 41bcc9ef | -
-failed st=0 | -
+failed | - ;; failed | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+ok | cast:O:V:25696:46431
+ok | cast:O:V:27635:23552
 failed | -
 c_failed | -
 c_failed | -
@@ -6904,125 +6922,124 @@ ok | custom:O:O:52657:14276563:51697
 failed | -
 applied | remove:21009
 ok | custom:O:O:51619:9:51623
-ticked | -
+trig cleared | custom:O:O:48929:-3:16191
+none | -
+none | -
+cant | -
+ok | cast:O:V:18093:18073
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+failed | -
+failed | -
+c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | - ;; c_ok st=58109 | -
+trig cleared | remove:28820
+applied | -
+regen 00000000 42e08a54 | -
+ok | energize:16246:6634:0
+ok | custom:O:O:23571:194:23572
+failed | -
+none | -
 failed | -
 applied | -
-ok | cast:O:V:28750:28744
-applied | remove:52500
-ok | custom:O:O:15041:-1:14080
-c_ok | -
+ok | custom:O:O:5096:135:0
+c_failed | -
 none | -
+applied | removetype:78
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+none | -
+ok | custom:V:V:52513:-1:52514
+failed | -
+ok | cast:O:O:28810:28809
+failed | -
+c_failed | -
+applied | mask:2000
+failed | -
+failed | -
+applied | spellmod:0:108:99:52502:200000:0:1 mask:200000
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+ok | cast:O:V:24406:19572
+failed | -
+regen 42b3bd5f 42dc9471 | -
+c_failed | -
+failed | -
+c_failed | -
+none | -
+ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:7:21006540:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:21006540:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:21006540:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:21006540:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:21006540:58108
+failed | -
 applied | -
-ok | custom:V:V:52513:2678:52514 ucd:V:52513:1
-c_failed | -
-ok | cast:O:V:24406:19573
-c_failed | -
-ok | castas:V:V:20267:20185:V
-failed | -
-failed | -
-ticked | cast:O:O:47358:47357
-failed | -
-c_failed | -
-regen 4149dbcd 400c6dc5 | -
-cant | -
-ok | setcharges:51533:5 refresh:O:51533:O
+init p=1:1000:1000 pos=0 | -
+ticked | cast:O:O:47358:24803
 none | -
-applied | remove:58249
+failed | remove:11129
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
 failed | -
-failed | -
+none | -
+ok | cast:O:V:23552:23551
+regen 402554ca 4329577a | -
+none | -
+cant | -
 failed | -
 cant | -
 failed | -
-none | -
 c_failed | -
-pamount 50cf3f51 | -
+none | -
+none | -
+pdamage c0400000 | -
+c_failed | -
+ok | modhp:1
+ok | cast:O:O:51545:19555
+c_failed | -
+ok | custom:O:O:13288:394:0
+applied | -
+failed | -
+regen 00000000 41cf5240 | -
 dealt | -
-none | -
-ok | custom:O:O:23571:248:23572
-failed | -
-failed | -
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:3567:0:0:3567
-pdamage 43a2094b | -
-ok | custom:O:O:52657:6:51697 custom:O:P:52657:6:51697
-ok | custom:O:O:27818:14316555:4445
-c_failed | -
-none | -
+applied st=0 | -
+applied | removetype:78
+regen 00000000 430335ea | -
 applied | -
-none | -
+failed | -
+failed | -
 c_failed | -
 pamount 00000000 | -
 failed | -
-ok | cast:O:O:51550:19555
+ok | cast:O:O:28810:28809
+c_ok | -
 failed | -
-regen 42f32817 41b2c505 | -
-c_failed | -
-ok | cast:O:V:28379:19309
-c_failed | -
-dealt | -
+ticked | cast:O:O:45073:58419
+ok r=5 | custom:O:E:22482:0:13877
+regen 42f72588 00000000 | -
+applied | cancel:51277
+none | -
 failed | -
-ok | castas:V:V:20343:20346:V
-ok | cast:O:V:58188:58185
+ok r=8 | cast:O:E:12723:50000
+none | -
+none | -
+ok | custom:O:O:23571:158:23572
+applied | -
+none | -
+ok | cast:O:V:1829:46432
+failed | -
+ok | cast:O:F:52324:52323
+failed | -
+c_failed | -
+failed | -
+failed | -
+ok | cast:O:O:28850:28849
+failed | -
+ok r=8 | cast:O:E:12723:12292
+failed | -
+none | -
+none | -
+ok | custom:O:O:51619:2:51623
+failed | -
+c_ok | -
+ok | cast:O:V:12629:14071
 ticked | -
-regen 40220f91 41e7f3eb | -
-applied | dealheal:C:O:51397:281
-ok | custom:O:O:51619:1:51623
-ok | custom:O:O:51994:936:51993 removecaster:51993:9
-cant | -
-pdamage 00000000 | -
-c_roll | -
-none | -
-ok | setcharges:51525:6 refresh:O:51525:O
-ok | setcharges:51525:9 refresh:O:51525:O
-ticked | amount:18462:0:-1
-ok | custom:O:O:28742:40358830:28719
-failed | -
-applied | cast:O:O:52504:52503
-failed | -
-failed | -
-ok | cast:O:V:23552:23551
-c_failed | -
-failed | -
-ok | cast:O:V:58186:58185
-ok | custom:O:V:26470:48:26467
-cant | -
-failed | -
-none | -
+ok | cast:O:O:28810:28809
 none | -
 failed | -
-applied | -
-c_failed | -
-applied | -
-init p=0:0:8184 pos=1 | -
-c_failed | -
-ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:37911402:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:37911402:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:37911402:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:37911402:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:37911402:58108
-ticked | -
-cant | -
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:410:0:0:410
-c_failed | -
-cant | -
-ok st=3231271112 | castas:O:O:1347:51363:O ;; failed st=3231271112 | - ;; ok st=3231271911 | castas:O:O:1347:51363:O ;; ok st=3231273052 | castas:O:O:1347:51363:O ;; ok st=3231274053 | castas:O:O:1347:51363:O ;; ok st=3231275052 | castas:O:O:1347:51363:O ;; failed st=3231275052 | -
-failed st=5359 | -
 none | -
-failed | -
-ok | energize:25714:1010372:0
-applied | cast:C:O:44011:44010
-failed | - ;; failed | -
-applied | -
-applied | cast:C:C:45662:0
-failed | -
-regen 41727cee 00000000 | -
-ok | -
-failed | -
-cant | -
-applied | removetype:78
-init p=0:0:2366 pos=0 | -
-c_failed | -
-applied | -
-failed | -
-ok | cast:O:V:22144:46432
-ticked | amount:18462:0:324
-none | -
-ok st=917822685 | castas:O:O:10917:51363:V ;; ok st=917823686 | castas:O:O:10917:51363:V ;; ok st=917824687 | castas:O:O:10917:51363:V ;; ok st=917827491 | castas:O:O:10917:51363:V
+ok | cast:O:O:28810:28809
 ok | cast:O:V:58187:58185
 failed | -
 failed | -
@@ -7145,46 +7162,41 @@ c_failed | -
 failed | -
 c_ok | -
 c_ok | -
-ticked | cast:O:O:47358:33832
+trig cleared | remove:28820
+c_failed | -
+failed | -
+ok | cast:O:O:28848:28847
+c_failed | -
 none | -
-regen 414bc5d6 404c0d1b | -
-failed st=0 | -
-ok | cast:O:V:11628:13983
-ticked | amount:18463:0:7
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-ok | -
+cant | -
 failed | -
-ok | custom:O:O:29077:404:29075
+applied | mask:2000
+c_ok | -
+cant | -
+dealt | -
+ok | clearcd:6603 clearcd:51786
+ticked | cast:O:O:45073:27850
+ok | custom:O:O:4452:-1:14080
 failed | -
-ok | custom:O:V:51514:1370:51511
-ok | castas:O:O:20132:52395:O
-ok | cast:O:V:28825:28823
 c_failed | -
-applied | -
-applied | -
-ok | custom:O:O:58131:113:16266
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+failed | -
+c_failed | -
+c_failed | -
+c_failed | -
+failed | -
+ok | custom:O:O:29077:627247:29076
 none | -
-ok | custom:O:O:23571:25610465:23572
+ok | setcharges:51525:6 refresh:O:51525:O
+none | -
 failed | -
-ok | custom:O:O:1812:389:0
-failed | -
-failed | -
-c_roll | -
-ok | cast:O:V:22858:20230
-failed | -
-failed | remove:11129
-ok | stack:V:12654:4:2594289
-c_failed | -
-pdamage c0400000 | -
-ok | custom:O:O:51671:71:51434
-ok | cast:O:V:6260:14071
+ok | custom:O:O:27813:321:27811
+ok | custom:O:V:26470:5878212:26467
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+ok | custom:O:O:28742:140:28719
 applied | -
-ok | cast:O:O:28850:28849
-c_failed | -
-failed r=5 | -
-ok | custom:O:O:18971:82:0
-pamount 3f800000 | -
+failed | -
+failed st=883953509 | - ;; failed st=883953509 | - ;; failed st=883953509 | - ;; failed st=883953509 | - ;; failed st=883953509 | - ;; failed st=883953509 | - ;; failed st=883953509 | - ;; failed st=883953509 | -
 failed | -
 failed | -
 c_failed | -
@@ -7281,11 +7293,11 @@ applied | -
 ok r=8 | cast:O:E:12723:12292
 none | -
 failed | -
-dealt | -
-failed | -
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
-ok r=5 | cast:O:E:26654:50000
-applied | remove:21009
+trig cleared | power:1:-50 custom:O:O:22845:568:22895
+applied | -
+ok | castas:O:O:20132:52395:C
+none | -
+none | -
 failed | -
 dealt | -
 failed | -
@@ -7412,10 +7424,10 @@ cant | -
 applied st=137 | casttime:10:0 spellmod:10:107:-137:12968:200000:0:1
 ok | cast:O:V:18093:18073
 failed | -
-ticked | -
-ok | cast:O:V:58187:58185
-ok | custom:O:O:29077:587:29074
-ok | cast:O:O:28850:28849
+trig keep | -
+failed | -
+none | -
+failed | -
 none | -
 failed | -
 failed | -
@@ -7440,25 +7452,22 @@ failed | -
 ok | custom:O:O:26170:4418916:26169
 applied | spellmod:0:63:-50:52502:200000:-16733:1 mask:200000
 failed | -
-ticked | cast:O:O:45073:27850
+trig cleared | -
 failed | -
-ok | custom:O:O:51619:1:51624
 failed | -
-ok | custom:O:O:26170:115:26169
-ok | cast:O:V:23552:23551
-applied | -
-applied | -
-c_failed | -
-ok | custom:O:O:21254:-2:14080
-failed | -
-c_failed | -
-failed | -
+ok | -
+ok | custom:O:O:5009:263:0
 none | -
-c_failed | -
-applied | remove:58249
-applied | -
+cant | -
+ok | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+applied | cancel:45412
+none | -
+none | -
+ok | remove:20132 cast:O:O:20132:51340
 failed | -
-c_failed | -
+regen 00000000 41aa9581 | -
+ok | stack:V:12654:3:1621
 init p=1:5000:5000 pos=1 | -
 failed | -
 failed | -
@@ -7508,47 +7517,48 @@ failed | -
 failed | -
 failed | -
 failed | -
-ticked | cast:O:O:47358:35613
-init p=1:5000:5000 pos=0 | -
+trig cleared | custom:O:O:56:440872:1
 failed | -
-c_failed | -
-failed | -
-c_failed | -
-ok | cast:O:V:23583:23582
-c_failed | -
-ok | custom:O:V:26470:0:26467
-ok | cast:O:O:28810:28809
-applied | remove:58248 remove:58249 remove:58250 cast:O:O:58248:16266
-failed | -
-c_failed | -
-applied | mask:2000
-failed | -
-cant | -
-ticked | -
-ok | custom:O:O:27813:3615192:27811
-ok | cast:O:V:18093:18096
-failed | -
-ok | cast:O:V:28379:19309
-failed | -
-cant | -
-failed | -
-regen 00000000 3fb9999a | -
-failed | -
-failed | -
-failed | -
-c_failed | -
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:1186:0:-434:1620
-c_failed st=0 | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+ok st=4294967296 | custom:O:O:58232:85:58231 remove:58231 ;; ok st=4294967381 | remove:58231 ;; ok st=4294967381 | remove:58231 ;; ok st=4294967381 | remove:58231
+ok | cast:O:V:28724:28716
 none | -
-cant | -
-applied | cast:O:O:51278:0 cast:O:O:51279:0 cancel:51277
-ok | cast:O:V:18093:18096
-ok | custom:O:O:45987:81:0
-ok | custom:O:V:26470:15:26467
-applied | -
-ticked | -
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
+ok | energize:16246:29277798:0
+none | -
 failed | -
+failed | -
+ok | custom:O:O:29442:5369:29441
+none | -
+applied | amount:24932:0:4 amount:24907:0:3
+c_failed | -
+applied | -
+none | -
+ticked | amount:18463:0:14
+ok | cast:O:O:28850:28849
+ok | cast:O:V:58188:58185
+failed | -
+applied | amount:24932:0:9
+failed | -
+c_failed | -
+c_failed | -
+c_ok | -
+failed | -
+applied | cast:C:O:51278:0 cast:C:O:51279:0 cancel:51277
+none | -
+ticked | -
+applied | -
+none | -
+applied st=280 | -
+ok | custom:O:O:27813:2880028:27811
+ok | cast:O:V:24406:19572
+applied | -
+c_failed | -
+failed | -
+ok | custom:O:V:26470:0:26467
+regen 00000000 4c25bfb3 | -
+failed | -
+ok st=1296293418 | castas:O:O:20326:51363:V ;; ok st=1296293918 | castas:O:O:20326:51363:V ;; failed st=1296293918 | -
+ok | cast:O:O:28810:28809
 ok | cast:O:V:58188:58185
 c_ok | -
 ok | cast:O:O:824:51345
@@ -7849,31 +7859,36 @@ failed | -
 ok | custom:O:O:26170:151:26169
 failed | -
 ok | -
-ticked | -
-failed | -
-ok | castas:O:V:26367:945:O ucd:O:26367:3
-applied | custom:O:O:58232:345:58231
-applied | -
-failed | -
-ok | custom:O:V:26470:128:26467
-init p=0:0:1000 pos=0 | -
+trig cleared | custom:O:O:16190:6:1
+applied | amount:24907:0:9
+regen 00000000 00000000 | -
 cant | -
-ok | cast:O:V:3132:14070
+ok | custom:O:O:27818:79:27816
+failed | -
+failed | -
+applied | speed amount:2645:1:0
 none | -
-failed | -
-failed | -
-ok | cast:O:O:51545:19555
 applied | -
-regen 00000000 4b59343e | -
-ok | energize:25655:165893:0
 failed | -
-ok | stack:V:12654:5:0
-regen 41f701d8 432f20c5 | -
+failed | -
+failed | -
+applied | -
+ok | custom:O:V:12654:1314142:11120
+ok | custom:O:O:27813:3068643:27811
+failed | -
+applied | remove:21009
+ticked | amount:18462:0:462
+ok | custom:O:O:29077:622:29074
+failed | -
+failed | -
 none | -
-ok | setcharges:51526:8 refresh:O:51526:O
-ok | energize:20132:1:0 ucd:O:20132:53
-c_failed | -
-ok | energize:20132:157:0
+applied | -
+ok | cast:O:V:51019:0
+applied | remove:21009
+ok | custom:O:O:25995:-1:14080
+regen 43fa7fa2 436143a2 | -
+failed | -
+ticked | -
 ok | modhp:1
 init p=1:5000:5000 pos=0 | -
 applied | -
@@ -7881,20 +7896,23 @@ c_failed | -
 failed | -
 c_failed | -
 failed | -
-ticked | -
-c_failed | -
-failed | -
-regen 41e5adac 4331823a | -
-none | -
-c_failed | -
-failed | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-ok | cast:O:V:23583:23582
-ok | cast:O:V:2208:14070
-ok | custom:O:V:12654:26:11119
-ok | cast:O:O:51544:19554
+trig cleared | custom:O:O:1651:5:1
 ok | cast:O:O:28810:28809
 failed | -
+ok | cast:O:O:28810:28809
+applied | -
+c_ok | -
+applied st=0 | casttime:25:1 spellmod:10:107:-459:12969:200000:0:0
+ok | cast:O:V:24406:19572
+applied | cast:O:O:45413:0 cancel:45412
+ok | modhp:1
+none | -
+regen 42349375 00000000 | -
+trig keep | -
+applied | removetype:78
+failed | -
+failed | -
+ok | custom:O:V:26470:49:26467
 none | -
 none | -
 applied | -
@@ -7930,37 +7948,43 @@ failed | -
 c_failed | -
 ok | custom:O:O:51994:834:51993 removecaster:51993:9
 none | -
-ticked | remove:45073
-c_ok | -
-ok | -
-failed | -
-ok | cast:O:V:28795:51821
-ok | custom:O:O:51994:0:51993 removecaster:51993:1
-cant | -
-init p=1:5000:5000 pos=1 | -
-ok | custom:O:O:51619:6:51623
-failed | -
-ok | cast:O:V:22858:20230
-failed | -
-failed | -
-applied | amount:24932:0:3 amount:24907:0:4
-ok | cast:O:V:24406:19573
-failed | -
-ok | cast:O:O:28850:28849
-c_failed | -
-failed | -
+trig cleared | power:1:-100 custom:O:O:22845:0:22842
 none | -
-cant | -
 failed | -
-ok | custom:O:V:26470:2848058:26467
-none | -
-ok | custom:O:O:51671:165:51434
-applied | speed amount:2645:1:55
+ok | cast:O:V:28826:28823
+applied | -
+ticked | -
+failed st=0 | -
+init p=1:1000:1000 pos=1 | -
+applied | cast:C:O:44001:44000
+ok | custom:O:O:11785:-1:14079
+ok | custom:O:V:26470:3928647:26467
+ok | cast:O:V:18093:18096
+failed | -
 applied | remove:21009
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-ok | cast:O:V:52736:52734
-regen 41a2b74c 414c566d | -
+regen 43c2de84 00000000 | -
+applied | removetype:78
 failed | -
+c_failed | -
+none | -
+applied st=0 | casttime:20:1 spellmod:10:107:-310:12967:200000:0:0
+none | -
+applied | -
+failed | -
+cant | -
+failed | -
+applied | -
+none | -
+ok | -
+applied | -
+failed | -
+init p=0:0:0 pos=0 | -
+applied | -
+ok | castas:O:V:26365:325:O ucd:O:26365:1
+failed | -
+ok | custom:O:V:51514:14529433:51511
+applied | -
+none | -
 ok | cast:O:O:28850:28849
 c_failed | -
 failed | remove:11129
@@ -8200,35 +8224,35 @@ ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:7:663:58108 ;; o
 none | -
 ok | custom:O:O:28742:0:28719
 failed | -
-ticked | cast:O:O:47358:12628
-failed | -
-ok | setcharges:51533:2 refresh:O:51533:O
-applied | -
-failed | -
+trig cleared | remove:28820
 none | -
-applied | -
-regen 00000000 42b42b78 | -
-failed | -
-failed | -
-failed | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-ok | -
-init p=1:1000:1000 pos=0 | -
-none | -
-ok | custom:O:O:26170:150:26169
-applied | -
-ok | cast:O:V:28750:28744
+regen 432f209d 00000000 | -
 none | -
 failed | -
-ok | custom:O:O:4856:316:0
-ok | cast:O:O:51543:19553
-none | -
-applied | spellmod:0:121:19:52502:200000:0:1
-ok st=0 | custom:O:O:52942:245:52944
-c_failed st=8854 | -
 ok | cast:O:O:28850:28849
-ok | cast:O:O:28810:28809
+c_failed | -
+ok | custom:O:V:12654:2447871:12848
+ok r=5 | cast:O:E:26654:50002
+none | -
 failed | -
+ok | custom:O:O:52657:891:51697 custom:O:M:52657:891:51697
+applied | cancel:45412
+ok r=5 | custom:O:E:12723:7:50001
+ok | cast:O:O:51546:19556
+failed st=0 | - ;; failed st=0 | -
+failed | -
+ok | cast:O:V:58187:58185
+ticked | amount:18462:0:42
+trig cleared | -
+failed | -
+applied | -
+applied | -
+c_failed st=58111 | - ;; c_failed st=58111 | -
+init p=1:1000:1000 pos=0 | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+ok | castas:O:V:51360:0:O
+ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:9968005:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:9968005:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:9968005:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:9968005:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:9968005:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:9968005:58108
+ok | cast:O:O:28848:28847
 failed | -
 applied | -
 applied | -
@@ -8290,14 +8314,13 @@ ok | cast:O:O:28810:28809
 applied | remove:45073
 ticked | -
 none | -
-ticked | -
-c_failed | -
-regen 42491aa0 3fba9f5a | -
-ok | custom:O:O:52657:836:51697 custom:O:M:52657:836:51697
-applied | cast:C:O:44001:44000
+trig keep | -
+init p=1:1000:1000 pos=0 | -
 none | -
-ticked | -
-ok | cast:O:O:28810:28809
+cant | -
+failed | -
+c_failed | -
+ok | cast:O:V:28793:28789
 failed | -
 applied | -
 failed | -
@@ -8307,47 +8330,42 @@ c_failed | -
 failed | -
 ok | cast:O:V:28723:28716
 failed | -
-ticked | -
-dealt | -
-dealt | -
-init p=0:0:0 pos=0 | -
-ok | custom:O:O:28742:0:28719
-applied | -
-c_failed | -
+trig cleared | remove:28820
 failed | -
-c_failed | -
-applied | cast:C:O:46095:46094
-ok | cast:O:V:24406:19573
-none | -
-applied | mask:2000
-ok r=5 | cast:O:E:26654:50000
-applied | cast:C:C:45663:0
-ok | custom:O:O:51619:16716:51623
-failed | -
-none | -
-ok | modhp:42949668
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
-applied | cast:C:O:44011:44010
-ok | cast:O:O:28850:28849
-c_failed | -
-ticked | -
-c_failed | -
+ok | castas:O:V:26364:324:O ucd:O:26364:3
 applied | -
-c_ok | -
-c_failed | -
-applied | -
-ok | custom:O:O:19921:5:14079
-applied | speed amount:2645:1:40
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
-failed st=0 | -
-c_ok st=1449 | -
+none | -
+failed | remove:11129
 failed | -
-none | -
-none | -
+failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | -
 applied | -
 cant | -
 failed | -
+none | -
+pamount 4c23d70a | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+applied | spellmod:0:83:99:52502:200000:0:1 mask:200000
+c_failed | -
+c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
+failed | -
+none | -
+c_failed | -
+failed | -
+ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:33522892:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:33522892:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:33522892:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:33522892:58108 ;; ok st=58111 | remove:58109 remove:58110 remove:58111 custom:O:V:58110:33522892:58108 ;; ok st=58109 | remove:58109 remove:58110 remove:58111 custom:O:V:58111:33522892:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:33522892:58108
+cant | -
+failed | -
+c_failed | -
+applied | removecaster:C:58126:1
+failed | -
+trig cleared | power:1:-50 custom:O:O:22845:-2147483648:22842
+failed | -
+applied | removetype:78
+ok | cast:O:V:28378:19308
+ok | clearcd:20929 clearcd:20930 clearcd:51786
+failed | -
+failed | -
+applied | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
 regen 00000000 00000000 | -
 failed | -
 ok | custom:O:O:51671:246:51435
@@ -8384,74 +8402,67 @@ failed | -
 init p=1:5000:5000 pos=0 | -
 regen 00000000 00000000 | -
 ok | cast:O:O:28848:28847
-ticked | -
-applied | -
+trig cleared | power:1:-100 custom:O:O:22845:0:22842
+applied | cast:C:O:46701:46700
+none | -
+failed | -
+ok r=8 | custom:O:E:12723:64:50002
+ok st=1893743183 | castas:O:O:20132:51363:V ;; ok st=1893743684 | castas:O:O:20132:51363:V ;; ok st=1893744683 | castas:O:O:20132:51363:V ;; ok st=1893745184 | castas:O:O:20132:51363:V ;; ok st=1893746184 | castas:O:O:20132:51363:V ;; ok st=1893746685 | castas:O:O:20132:51363:V ;; ok st=1893747686 | castas:O:O:20132:51363:V
+failed | -
+failed | -
 c_failed | -
-regen 417c1e4f 41bf1a6b | -
 applied | -
-dealt | -
-ok | custom:O:O:51442:50100:51445 ucd:O:51442:1
+ok | energize:11538:858137:0
+applied | -
+failed | -
+pdamage 427c7a9c | -
+failed | -
+failed st=78 | - ;; failed st=78 | -
+c_ok | -
 failed | -
 failed | -
-pdamage 00000000 | -
+none | -
+c_failed | -
+trig cleared | power:1:0 custom:O:O:22845:0:22896
+ok | cast:O:V:28825:28823
+none | -
+ticked | -
 failed | -
 failed | -
-ok | custom:V:V:52513:-1:52512
-applied | removecaster:C:58126:1
-applied | custom:O:O:58232:360:58231
-pdamage 40c4a71e | -
+ok | castas:V:V:20267:20185:V
+c_failed | -
+failed | -
+failed | -
+cant | -
+none | -
+applied | -
+failed | -
+ok | castas:O:V:26370:10431:O ucd:O:26370:1
+ok | cast:O:V:18093:18073
+ok | custom:O:O:28742:160:28719
+ok | cast:O:V:18093:18096
+applied st=0 | -
+none | -
+c_failed | -
+none | -
+failed | -
+ok r=5 | cast:O:E:12723:50000
+ticked | -
+ok | cast:O:O:28848:28847
+failed | -
+failed | -
+init p=1:1000:1000 pos=0 | -
 c_failed | -
 cant | -
+applied | -
 failed | -
+none | -
+none | -
+failed | -
+applied | cast:C:O:44001:44000
+c_failed st=0 | -
 c_failed | -
-applied | -
-c_failed | -
-ok | castas:O:O:23844:52395:C
-none | -
-pdamage 44019187 | -
-none | -
-failed | -
-failed | -
-failed | -
-none | -
-ok | cast:O:V:58188:58185
-ok | custom:O:O:27818:66:4445
-failed | -
-ok | castas:O:V:26369:8134:O cast:O:O:51847:0
-ticked | cast:O:O:45073:27850
-ok | custom:O:O:51994:1120:51993 removecaster:51993:9
-ok | -
-failed | remove:11129
-ok | custom:O:O:516:722176:14079
-failed | -
-failed | -
-ok r=5 | custom:O:E:12723:61:50002
-applied | -
-failed | -
-failed st=0 | -
-applied | -
-ok | custom:O:V:26470:0:26467
-applied | remove:52500
-failed | -
-ok | custom:V:V:15290:40419355:15286
-regen 00000000 00000000 | -
-failed | -
-failed | -
-applied | spellmod:0:108:99:52502:200000:0:1 mask:200000
-pamount 3f10cb29 | -
-ok | custom:O:O:28742:54:28719
-applied | -
-none | -
-ticked | -
-none | -
-failed | -
-applied | -
-ok | cast:O:V:22858:20230
-none | -
-failed | -
-failed | -
-failed | -
-ticked | -
+pamount 00000000 | -
 regen 40b2a8c1 42cc07bb | -
 applied | -
 failed | -
@@ -8493,21 +8504,20 @@ failed | -
 failed | -
 applied | remove:58248 remove:58249 remove:58250 cast:O:O:58248:16266
 pdamage 43867a87 | -
-ticked | -
-regen 00000000 41cde354 | -
+trig cleared | -
 none | -
-applied | remove:21009
-applied | remove:21009
-failed | -
-cant | -
-cant | -
-dealt | -
-failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+c_failed | -
+applied | -
+applied | -
+c_failed | -
 failed | -
 failed | -
-cant | -
+applied | -
+none | -
 failed | -
-applied | remove:45662
+c_failed | -
+regen 435f71f9 00000000 | -
+c_failed | -
 c_failed | -
 applied | -
 failed | -
@@ -8560,76 +8570,71 @@ failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; fail
 cant | -
 none | -
 none | -
-ticked | -
-none | -
-ok | custom:V:V:52513:-1:52512
-ok | custom:O:O:6308:106:14080
-ok | cast:O:V:28381:19311
-cant | -
-applied | removetype:78
-init p=1:1000:1000 pos=1 | -
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:1:793:0:0
-failed | -
-applied | spellmod:0:107:-50:52502:200000:1:1 mask:200000
-none | -
-failed | remove:11129
-cant | -
-c_failed | -
-regen 00000000 00000000 | -
+trig cleared | remove:28820
 applied | -
-applied | -
-c_failed | -
-ticked | cast:O:O:47358:47357
-cant | -
-c_failed | -
-failed r=5 | -
-applied | -
-c_failed | -
-failed | -
-failed | -
-failed | -
-applied | dealheal:C:O:51397:3048
-failed | -
-regen 00000000 41f524ff | -
-c_failed | -
-applied | remove:45073
-failed | -
-regen 41aba2d1 428cf965 | -
 failed | -
 none | -
-failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
-c_failed | -
+applied | -
+applied | amount:24932:0:3
+pdamage 430a16d6 | -
 failed | -
+ok | cast:O:V:18093:18073
+applied | amount:24932:0:9 amount:24907:0:9
+ok | cast:O:O:51551:19556
 failed | -
-failed | -
-failed | -
-ok | custom:O:O:16275:87:0
-pdamage 438d6558 | -
-cant | -
 none | -
 failed | -
+ok | cast:O:V:27635:23552
+ok | custom:O:O:51619:90902:51623
 failed | -
+applied | -
+ok | cast:O:O:51550:19555
+failed | -
+ok | cancel:46761 cast:O:O:46761:16164
+c_failed | -
+ok | custom:O:V:26470:0:26467
+ok | custom:V:V:15290:26820806:15286
+failed | -
+ok | custom:O:V:51514:26905886:51511
+ok st=2966252172 | castas:O:O:20132:51363:O ;; failed st=2966252172 | -
+ok | cast:O:V:1025:46432
+cant | -
+ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
+applied | cast:C:O:44011:44010
+ok | setcharges:45525:3 refresh:O:45525:O
+regen 41a679a7 42587141 | -
+init p=0:0:1000 pos=1 | -
+failed | -
+ok r=8 | custom:O:E:12723:76:12292
+failed | -
+init p=0:0:1000 pos=0 | -
+failed | -
+none | -
+ok | castas:V:V:20268:20186:V
+failed | -
+ok | cast:O:V:12484:12488
+applied | amount:24932:0:4
+failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | - ;; failed | -
+failed | -
+none | -
+applied | remove:21009
 failed st=0 | -
-dealt | -
-failed | remove:11129
-applied | -
+ok | cast:O:O:28810:28809
+ok | cast:O:O:28848:28847
 failed | -
-ok | -
-applied | -
-applied | -
-applied | -
-ok | cast:O:V:7712:13983
-failed | -
-applied | mask:2000
-c_failed | -
-c_failed | -
-regen 00000000 4320a7fd | -
-ok | cast:O:V:9446:46432
-cant | -
-ok | custom:O:O:23850:64:14080
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
 none | -
-ok | setcharges:45527:6 refresh:O:45527:C
-regen 3e95182b 41d1f34d | -
+applied | -
+ok st=2225722752 | castas:O:O:5232:51363:V ;; ok st=2225723752 | castas:O:O:5232:51363:V ;; failed st=2225723752 | - ;; ok st=2225725251 | castas:O:O:5232:51363:V
+applied | -
+failed | -
+c_failed | -
+ok | custom:O:O:6807:154:0
+applied | removetype:78
+c_failed | -
+c_failed | -
+cant | -
+none | -
 none | -
 failed | -
 init p=1:1000:1000 pos=1 | -
@@ -8747,39 +8752,40 @@ c_failed | -
 failed | -
 applied | -
 failed | -
-ticked | cast:O:O:47358:18266
+trig cleared | remove:28820
 failed | -
+applied | amount:24907:0:3
+regen 00000000 00000000 | -
 failed | -
-failed | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-none | -
-none | -
-ok | cast:O:O:28848:28847
-ok | cast:O:V:12484:11185
-ok | cast:O:V:28793:51821
-failed | -
-applied | -
-cant | -
+dealt | -
+failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | - ;; failed st=58109 | -
 c_failed | -
-none | -
-none | -
+c_failed | -
+c_failed | -
 c_failed | -
 failed | -
-ok | custom:O:V:26470:21:26467
-applied | -
-applied | cast:O:O:52504:52503
-applied | -
-applied | -
-applied | -
-cant | -
-none | -
-c_failed | -
 failed | -
-applied | -
+ok | custom:O:V:3999:12936166:15059
+ok r=8 | cast:O:E:12723:18765
 c_failed | -
-cant | -
-cant | -
+applied | amount:24932:0:4 amount:24907:0:4
+failed | -
+applied | remove:21009
+ok | cast:O:V:51018:0
+ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:181:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:181:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:181:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:181:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:181:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:181:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:181:58108 ;; ok st=58110 | remove:58109 remove:58110 remove:58111 custom:O:V:58109:181:58108
 none | -
+none | -
+failed | -
+regen 00000000 43056396 | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+ok | custom:O:V:26470:20503270:26467
+ok | custom:O:O:26170:287:26169
+ok | custom:O:V:26470:314:26467
+ok | energize:10802:1771091:0 ucd:O:10802:28
+applied | -
+ok | cast:O:O:28810:28809
+pamount 4014ea4b | -
+applied | -
 failed | -
 applied | -
 cant | -
@@ -9192,31 +9198,27 @@ ticked | -
 failed | -
 applied | remove:45073
 pdamage 4398bdc0 | -
-pdamage 4343601c | -
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:1231:0:153:1078
-ticked | kill:O:29956
+trig cleared | remove:28820
+ok | cast:O:O:28850:28849
+ok | cast:O:V:28826:28823
+init p=0:0:0 pos=0 | -
+ok | cast:O:V:28826:28823
+ok | cast:O:O:28850:28849
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+regen 43a3aaa3 00000000 | -
 c_failed | -
-c_failed st=58110 | - ;; c_failed st=58110 | - ;; c_failed st=58110 | - ;; c_failed st=58110 | -
-applied | custom:O:O:58232:8:58231
-failed st=16352 | -
-applied | -
-applied | -
-applied | -
-applied | -
-ok | custom:V:V:15290:0:15286
+applied | cast:C:O:46701:46700
 cant | -
-cant | -
-applied | removetype:78
-ok st=10 | custom:O:O:52942:680:52944
-applied | removetype:78
-dealt | -
-none | -
+ok | cast:O:V:23583:23582
+failed st=0 | -
+regen 43a8bd1b 00000000 | -
 applied | -
+failed | - ;; failed | - ;; failed | -
+ticked | -
 none | -
-applied | -
-init p=1:1000:1000 pos=0 | -
-failed | -
-failed | -
+ok | -
+c_failed | -
+ok st=27874 | custom:O:O:52942:2361:52943
 failed | -
 applied | speed amount:2645:1:40
 applied | -
@@ -9224,30 +9226,34 @@ failed | -
 regen 435fbd2f 41e702de | -
 ok | energize:16246:7438233:0
 c_failed | -
-ticked | -
+trig cleared | custom:O:O:16190:6:1
 c_failed | -
-failed | -
-applied | remove:21009
-failed | -
-ok | castas:V:V:20343:20346:V
-ok | custom:O:O:28742:85:28719
-none | -
-ok | custom:O:O:23571:0:23572
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-failed | -
-pamount 3f800000 | -
+ok | energize:20132:1:0
+trig cleared | power:1:-100 custom:O:O:22845:4:22895
+cant | -
+regen 00000000 498f0592 | -
+applied | -
 failed | -
 applied | -
-regen 421b28a7 41852993 | -
-none | -
-ok | custom:O:V:26470:139:26467
-cant | -
-c_failed | -
+ok | custom:O:O:51619:75618:51624
+failed st=22482 | -
+ok | cast:O:V:23583:23582
 failed | -
-applied | remove:21009
-c_failed | -
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
-cant | -
+applied | cancel:51277
+applied | -
+failed | -
+applied | -
+applied | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+regen 41946560 00000000 | -
+failed | -
+ok | cast:O:O:28850:28849
+init p=0:0:2226 pos=0 | -
+none | -
+failed | -
+ok | custom:O:V:26470:112:26467
+applied | -
+ok | cast:O:V:23583:23582
 applied | amount:18462:0:179
 ok | custom:O:O:28742:10:28719
 applied | -
@@ -9526,38 +9532,38 @@ applied | -
 ok | castas:O:O:6112:52395:C
 failed | -
 failed | -
-pdamage 43dc190a | -
-pdamage 43c51a58 | -
-ok | energize:7465:33581:0
-ok | cast:O:F:52324:52323
-ok | cast:O:F:52324:52323
-failed | -
-ok | cast:O:V:28382:19312
-failed | -
-failed | -
-failed | -
-failed | -
-failed | -
-ok | custom:V:V:52513:84:52512 ucd:V:52513:1
+trig cleared | -
+ok | custom:O:O:20272:42949669:20210
+ticked | amount:18464:0:18
+ok | custom:O:O:23571:25610465:23572
 none | -
+ticked | kill:O:12042
+ok | refresh:O:51525:O
+failed | -
+pamount 00000000 | -
+failed | -
+ok | custom:O:O:23571:25610465:23572
+none | -
+ok | cast:O:V:18093:18073
+c_failed | -
+none | -
+failed | -
+regen 00000000 4105d896 | -
+failed st=4294967040 | - ;; failed st=4294967040 | - ;; failed st=4294967040 | -
+ok | custom:O:O:28742:0:28719
+regen 42f6b611 42c9b98c | -
+applied | cast:O:O:51356:0 cancel:45412
+init p=0:0:1000 pos=1 | -
 ticked | -
-ok | cast:O:O:28810:28809
-failed st=27592 | -
-cant | -
-failed | -
+ok | castas:V:V:20267:20185:V
 applied | -
-dealt | -
-applied | -
-c_failed | -
-c_roll | -
-applied | dealheal:C:O:51397:14
 failed | -
-failed | -
-applied | remove:45073
-c_failed | -
-applied st=152 | casttime:0:0
+ok | custom:O:O:8794:13:0
+ok | cast:O:V:23583:23582
 none | -
-failed | -
+none | -
+ok | castas:O:O:20453:52395:O
+c_failed | -
 failed | -
 none | -
 failed | -
@@ -9660,34 +9666,36 @@ ok | custom:O:O:27317:-1:14079
 failed | -
 ok | cast:O:V:23583:23582
 pdamage 43d56fb1 | -
-ticked | -
-failed | -
+trig cleared | -
+cant | -
 none | -
 failed | -
-cant | -
-ok | cast:O:V:24406:19573
-applied st=410 | casttime:10:0 spellmod:10:107:-410:12968:200000:0:1
-applied | removecaster:C:58126:1
-ticked | -
-ok | cast:O:V:28723:28716
 failed | -
-c_failed | -
+init p=1:5000:5000 pos=0 | -
+ok | cast:O:V:28826:28823
+failed | -
+ok r=5 | custom:O:E:12723:29:50000
 none | -
 failed | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-c_failed | -
-ok | cast:O:O:28810:28809
-c_failed | -
-applied | custom:O:O:58232:71:58231
-ok | custom:O:V:12654:131:12848
-applied | cast:C:O:46701:46700
-cant | -
+failed | -
 cant | -
 failed | -
-ticked | -
-none | -
 failed | -
+applied | -
+applied | cast:C:O:51278:0 cast:C:O:51279:0 cancel:51277
+trig cleared | -
 c_failed | -
+trig cleared | power:1:0 custom:O:O:22845:0:22842
+dealt | -
+failed | -
+ok | cast:O:V:58188:58185
+cant | -
+ok r=5 | cast:O:E:26654:12292
+failed | -
+failed | -
+ok | custom:O:O:23571:25610465:23572
+failed | -
+applied | -
 failed | -
 ok | cast:O:O:28848:28847
 cant | -
@@ -9715,9 +9723,9 @@ failed | -
 none | -
 cant | -
 ok | cast:O:V:28750:28744
-dealt | -
-failed | -
-failed | -
+trig cleared | power:1:0 custom:O:O:22845:0:22896
+none | -
+none | -
 ok r=5 | cast:O:E:12723:12292
 failed | -
 applied | -
@@ -9728,46 +9736,50 @@ dealt | -
 failed | -
 failed | -
 ok | cast:O:O:28848:28847
+trig cleared | -
+cant | -
+none | -
+ok | cast:O:F:52324:52323
+failed | -
+ok | custom:O:O:11503:179:0
+failed | -
+ticked | amount:18462:0:272
+none | -
+failed | -
+applied | cast:O:O:21009:20580
+failed | -
+ticked | amount:18462:0:0
+ok | custom:O:O:20272:14902:20210
+ok | cast:O:V:18093:18096
 ticked | -
 failed | -
-c_failed | -
-applied | amount:24932:0:3 amount:24907:0:3
-applied | cast:C:C:45662:0
-applied | -
-c_failed | -
-ok | removecaster:44080:5 spelldmg:C:O:44080:1:1069:0:58:1011
+failed | -
+failed | -
+failed | -
+ok st=1308974125 | castas:O:O:20132:51363:V ;; ok st=1308975124 | castas:O:O:20132:51363:V ;; failed st=1308975124 | - ;; ok st=1308975923 | castas:O:O:20132:51363:V
+failed | -
+regen 43529a23 412672b0 | -
+failed | -
+applied | amount:24932:0:4 amount:24907:0:3
+none | -
+failed | -
+failed | -
 applied | remove:45073
-failed | -
-ticked | -
-failed | -
-c_failed | -
 none | -
 failed | -
-applied | removetype:78
-c_failed st=58109 | - ;; c_failed st=58109 | - ;; c_failed st=58109 | -
-applied | -
-cant | -
 failed | -
+ok | cast:O:F:52324:52323
+failed | -
+applied | -
 c_failed | -
-ok st=6384 | custom:O:O:52942:342:52944
-ok | cast:O:V:28793:28789
-ok | custom:O:V:26470:269:26467
-failed | -
-ok | custom:O:O:27818:10:27816
-failed | -
-failed | -
 applied | -
-failed | -
-ok | clearcd:19434 clearcd:20900 clearcd:20901 clearcd:20902 clearcd:20903 clearcd:20904 clearcd:27632 cast:O:O:52921:52920
-ok | custom:O:V:26654:-18:0 ;; ok | custom:O:V:26654:-18:0 ;; ok | custom:O:V:26654:-18:0 ;; ok | custom:O:V:26654:-18:0 ;; ok | custom:O:V:26654:-18:0 ;; ok | custom:O:V:26654:-18:0
+ok | cast:O:O:28848:28847
 none | -
-ok | castas:O:O:7237:52395:V
+init p=1:5000:5000 pos=1 | -
 failed | -
-failed | -
-cant | -
-ok | cast:O:V:5211:46432
-c_failed | -
-applied | -
+ok | castas:V:V:51750:51752:V
+none | -
+regen 43bd141c 00000000 | -
 ok | cast:O:O:28810:28809
 cant | -
 none | -
@@ -9845,42 +9857,40 @@ applied | -
 none | -
 applied | -
 pdamage 436ae784 | -
-dealt | -
-cant | -
-init p=0:0:0 pos=1 | -
-cant | -
-failed | -
-ok | cast:O:V:23781:46432
-ok | custom:O:O:7646:-1:14080
-applied | remove:52500
+trig cleared | power:1:-100 custom:O:O:22845:-88:22895
 applied | -
+ok | cast:O:V:28825:28823
+ok | castas:V:V:20343:20346:V
+applied | -
+failed | -
+none | -
+ok | custom:O:V:12654:6996255:12848
+init p=1:1000:1000 pos=0 | -
 c_failed | -
+ok | cast:O:O:28848:28847
+c_failed | -
+failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | - ;; failed st=0 | -
+none | -
+applied | remove:45073
+applied | -
+ok | custom:V:V:15290:897093:15286
+ticked | -
 none | -
 applied | -
+applied | spellmod:0:108:19:52502:200000:3:1
+ok | cast:O:V:27635:23552
+applied | -
+failed | -
+ok | cast:O:V:27347:46432
 failed | -
 applied | -
-pdamage 43d97bc5 | -
-c_roll | -
-ok | castas:V:V:20343:20346:V
-failed st=0 | -
-failed | -
-c_failed | -
 cant | -
-ok | cast:O:F:52324:52323
-ok | custom:O:V:26470:20503270:26467
-ticked | -
-ticked | -
 c_failed | -
+ok st=1883468824 | castas:O:O:20132:51363:O ;; ok st=1883469824 | castas:O:O:20132:51363:O ;; ok st=1883470824 | castas:O:O:20132:51363:O ;; ok st=1883471825 | castas:O:O:20132:51363:O ;; failed st=1883471825 | - ;; ok st=1883472824 | castas:O:O:20132:51363:O ;; ok st=1883473825 | castas:O:O:20132:51363:O ;; failed st=1883473825 | -
 failed | -
-applied | -
-ok | custom:O:O:2193:996654:14080
-ticked | -
-ok | energize:25160:422923:0 ucd:O:25160:1
-cant | -
+ok | cast:O:V:28380:19310
+ok | cast:O:V:22858:20230
 failed | -
-applied | -
-applied | -
-failed | remove:11129
 ok | custom:O:O:20272:6092:20212
 ok | cast:O:V:18093:18096
 none | -
@@ -9935,19 +9945,22 @@ applied | -
 ticked | -
 ok | custom:O:V:26470:0:26467
 failed | -
-ticked | -
-applied | -
-ok | cast:O:O:28850:28849
-ok r=5 | cast:O:E:12723:12292
-applied | cast:O:O:21009:20580
-ok | cast:O:O:28850:28849
-failed | -
+trig cleared | remove:28820
 c_failed | -
+none | -
+regen 40e0c155 00000000 | -
+failed | -
+failed | -
+dealt | -
+failed | remove:11129
+regen 414aa305 41548ce7 | -
 applied | -
+c_failed | -
 failed | -
-failed r=5 | -
-ok | cast:O:O:51544:19554
-failed | -
+ok | custom:O:O:51619:1:51623
+pamount 00000000 | -
+applied | -
+c_failed | -
 none | -
 applied | cast:C:O:46701:46700
 failed | -
@@ -9985,16 +9998,3 @@ ticked | cast:O:O:45073:31647
 ticked | cast:O:O:47358:44198
 failed | -
 failed | -
-regen 436afa09 40b83886 | -
-c_failed | -
-ok | cast:O:O:28850:28849
-failed | -
-applied | -
-ok | cast:O:O:28850:28849
-ok | cast:O:V:24406:19573
-ok | custom:O:O:28742:36:28719
-failed | -
-ok | cast:O:V:23552:23551
-failed | -
-ok | custom:V:V:15290:1201:15286
-pdamage 438bd9e0 | -

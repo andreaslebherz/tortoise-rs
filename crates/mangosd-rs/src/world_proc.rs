@@ -143,6 +143,10 @@ impl ProcWorld for WorldView<'_> {
         self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_POWER1 + power as u16))
     }
 
+    fn owner_stat(&self, stat: u32) -> f32 {
+        self.w.side_fields(self.owner).map_or(0.0, |f| f.get(UNIT_FIELD_STAT0 + stat as u16) as f32)
+    }
+
     fn owner_max_power(&self, power: u32) -> u32 {
         self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_MAXPOWER1 + power as u16))
     }

@@ -468,3 +468,19 @@ pub(super) fn discombobulate_after_apply(hk: &super::AuraHook, out: &mut Vec<Pro
         out.push(ProcAction::RemoveAuraType { unit: ProcUnit::Owner, aura_type: crate::defines::aura::SPELL_AURA_MOUNTED });
     }
 }
+
+/** @brief `spell_item_earthshatterer_t3_aura::OnPeriodicTrigger`: 28820 drops once no Lightning Shield is up;
+ * the trigger itself never casts. */
+pub(super) fn earthshatterer_t3_trigger(world: &dyn ProcWorld, out: &mut Vec<ProcAction>) -> bool {
+    use crate::defines::class_flag::CF_SHAMAN_LIGHTNING_SHIELD;
+    use crate::defines::family::SPELLFAMILY_SHAMAN;
+    let shield = world
+        .unit_auras(ProcUnit::Owner)
+        .iter()
+        .any(|a| a.family == SPELLFAMILY_SHAMAN && a.family_flags & (1u64 << CF_SHAMAN_LIGHTNING_SHIELD) != 0);
+    if !shield {
+        out.push(super::hook_remove(ProcUnit::Owner, 28820));
+    }
+    false
+}
+
