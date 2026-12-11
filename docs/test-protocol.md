@@ -119,6 +119,8 @@ items cannot be moved, equipped or deleted yet.
 | C28 | Druid: Rip with 1 and 5 combo points | Rip lasts 10 s with 1 point, 18 s with 5 (TWoW script) |
 | C29 | Shaman with Earthen Bulwark and Rockbiter: build the shield, then take hits | Each hit is only partly absorbed (5/10/15 % per rank) until the shield is used up; the shield does not vanish after one hit |
 | C30 | Fight mobs with poison/disease procs (e.g. Living Decay in EPL: Withered Touch; spiders' poisons) | The debuff ticks shadow/nature damage on you with combat log lines; it kills you if left alone (before 2026-12-11: no ticks, "not ported yet" in the log) |
+| C31 | Pull one mob of a group standing close together (e.g. Skeletal Executioners in Western Plaguelands) | About 1.5 s later its neighbours of the same faction join the fight |
+| C32 | Kite a mob more than 10 yards from its spawn past other mobs | Friendly mobs within its call-for-help range join while it chases you |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
 procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in

@@ -1233,11 +1233,24 @@ impl World {
     /** @brief `AttackStart` of a creature on a player: fight state, combat flag, target, SMSG_ATTACKSTART; the
      * threat area is around where the creature stands now. */
     pub(super) fn creature_attack_start(&mut self, index: usize, target: u64, now: i64) {
+        self.creature_attack_start_with(index, target, now, false);
+        self.call_assistance(index, target);
+    }
+
+    /** @brief `AttackStart` of a creature answering an assistance call (`SetNoCallAssistance(true)`). */
+    pub(super) fn creature_attack_start_assisting(&mut self, index: usize, target: u64, now: i64) {
+        self.creature_attack_start_with(index, target, now, true);
+    }
+
+    /** @brief `AttackStart` without the assistance call; `called_assist` survives a target switch. */
+    fn creature_attack_start_with(&mut self, index: usize, target: u64, now: i64, assisting: bool) {
         let ms = self.world_ms();
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         let Some(c) = self.creatures.unit_mut(index) else { return };
         let start = c.position(ms);
+        let called_assist = assisting || c.fight.is_some_and(|f| f.called_assist);
         c.fight = Some(Fight {
+            called_assist,
             target,
             recalc: true,
             need_path: true,

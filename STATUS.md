@@ -228,6 +228,13 @@ on the victim (`proc_cast` creature -> player), amounts rolled at the creature's
 Dazed went through the target's level before, same value). Gaps: no hit roll for those procs, weapon-class DoTs
 use the white-swing damage taken, no procs from the tick. Probe: Living Decay's Withered Touch on Garric,
 93 shadow every 10 s.
+Creature assistance (`world_assist.rs`): `CallAssistance` once per fight at AttackStart (same faction template,
+`CanAssistTo`, 10 yd + bounding radii, LOS, `CreatureFamilyAssistanceRadius/Delay`), the delayed event runs the
+assistants last-found first without their own call; `CallForHelp(call_for_help_range)` each second while a
+fighter is more than 10 yd from its spawn (friendly factions, assistants call further). Search covers the
+victim's visible creatures. Gaps: linked leash timers, creature victims. Probe: Garric pulls a Skeletal
+Executioner, two neighbours join (36 creature swings in 30 s).
+Low-health flee is script-only in vMaNGOS (SCRIPT_COMMAND_FLEE / EventAI), not core: waits for EventAI.
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

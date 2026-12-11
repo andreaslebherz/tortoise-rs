@@ -50,6 +50,9 @@ mod periodic;
 mod channel;
 #[path = "world_flee.rs"]
 mod flee;
+#[path = "world_assist.rs"]
+mod assist;
+pub use assist::AssistConfig;
 pub use loot::CorpseDecay;
 
 /** @brief Length of one world tick. */
@@ -158,6 +161,10 @@ pub struct World {
     faction_templates: std::collections::HashMap<u32, combat::FactionTemplate>,
     /** @brief `Death.Ghost.RunSpeed.World`. */
     ghost_run_speed: f32,
+    /** @brief Creature assistance settings. */
+    assist: assist::AssistConfig,
+    /** @brief Pending `AssistDelayEvent`s. */
+    assist_events: Vec<assist::AssistEvent>,
     /** @brief Last corpse low GUID handed out. */
     corpse_counter: u32,
     /** @brief Graveyards by zone. */
@@ -204,6 +211,7 @@ pub struct Setup {
     pub graveyards: tw_world::graveyard::Graveyards,
     pub world_db: Pool,
     pub ghost_run_speed: f32,
+    pub assist: AssistConfig,
     /** @brief `WorldBossLevelDiff`: world bosses fight as this many levels above their target. */
     pub world_boss_level_diff: u32,
     pub combat_rates: CombatRates,
@@ -250,6 +258,8 @@ impl World {
             terrain: Default::default(),
             loot_tables: setup.loot_tables,
             corpse_decay: setup.corpse_decay,
+            assist: setup.assist,
+            assist_events: Vec::new(),
             world_boss_level_diff: setup.world_boss_level_diff,
             combat_rates: setup.combat_rates,
             pending_values: BTreeSet::new(),
@@ -369,6 +379,8 @@ impl World {
         self.update_auras();
         self.update_creature_auras();
         self.update_aggro();
+        self.update_assist_events();
+        self.update_call_for_help(TICK.as_millis() as i32);
         self.update_combat();
         self.update_death();
         self.run_aura_scripts();

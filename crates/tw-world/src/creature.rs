@@ -125,6 +125,8 @@ pub struct CreatureTemplate {
     pub school_immune_mask: u32,
     /** @brief Mechanics the creature is permanently immune to (bit = mechanic - 1). */
     pub mechanic_immune_mask: u32,
+    /** @brief `call_for_help_range` (`m_callForHelpDist`). */
+    pub call_for_help_range: f32,
 }
 
 /** @brief One row of `creature`. */
@@ -218,7 +220,7 @@ impl CreatureData {
                  base_attack_time, ranged_attack_time, unit_class, unit_flags, dynamic_flags, ranged_dmg_min, \
                  ranged_dmg_max, ranged_attack_power, type, holy_res, fire_res, nature_res, frost_res, \
                  shadow_res, arcane_res, inhabit_type, equipment_id, flags_extra, phase_quest_id, subname, type_flags, beast_family, \
-                 pet_spell_list_id, civilian, racial_leader, loot_id, gold_min, gold_max, gossip_menu_id, detection_range, dmg_school, school_immune_mask, mechanic_immune_mask FROM creature_template",
+                 pet_spell_list_id, civilian, racial_leader, loot_id, gold_min, gold_max, gossip_menu_id, detection_range, dmg_school, school_immune_mask, mechanic_immune_mask, call_for_help_range FROM creature_template",
             )
             .map_err(e)?;
         let mut templates: HashMap<u32, CreatureTemplate> = rows
@@ -286,6 +288,7 @@ impl CreatureData {
                     dmg_school: col(&mut r, 54),
                     school_immune_mask: col(&mut r, 55),
                     mechanic_immune_mask: col(&mut r, 56),
+                    call_for_help_range: col(&mut r, 57),
                 };
                 (t.entry, t)
             })

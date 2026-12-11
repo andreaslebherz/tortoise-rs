@@ -162,6 +162,10 @@ fn main() {
         graveyards,
         world_db: world_db.clone(),
         ghost_run_speed: config.value("Death.Ghost.RunSpeed.World", 1.0f32),
+        assist: world::AssistConfig {
+            radius: config.value("CreatureFamilyAssistanceRadius", 10.0f32).max(0.0),
+            delay_ms: config.value("CreatureFamilyAssistanceDelay", 1500u32),
+        },
         world_boss_level_diff: config.value("WorldBossLevelDiff", 3u32),
         combat_rates: world::CombatRates {
             rage_income: config.value("Rate.Rage.Income", 1.0f32),

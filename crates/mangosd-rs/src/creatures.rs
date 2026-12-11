@@ -172,6 +172,10 @@ pub struct Fight {
     pub reachable: bool,
     /** @brief Ms the target has been unreachable (`m_TargetNotReachableTimer`). */
     pub unreachable_ms: i32,
+    /** @brief `CSTATE_ALREADY_CALL_ASSIST`: assistance was called (or the creature came to assist). */
+    pub called_assist: bool,
+    /** @brief Ms until the next `CallForHelp` check (`m_callForHelpTimer`). */
+    pub help_timer_ms: i32,
 }
 
 /** @brief Spawns by map and the creatures built from them. */
