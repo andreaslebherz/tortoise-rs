@@ -923,11 +923,26 @@ impl World {
                             period: ev.aura.periodic,
                             script_state: ev.script_state,
                         };
+                        let before = actions.len();
                         tw_game::scripts::spells::on_after_apply(&hk, &view, &mut actions);
+                        if trace_procs() {
+                            eprintln!(
+                                "aura script {} spell {} eff {} apply {} mode {} -> {:?}",
+                                spell.script_name, ev.spell, ev.aura.eff, ev.apply, ev.remove_mode, &actions[before..]
+                            );
+                        }
                     }
+                }
+                if trace_procs() && !actions.is_empty() {
+                    let spells: Vec<u32> = self.side_auras(side).map_or(Vec::new(), |ua| ua.holders.iter().map(|h| h.spell).collect());
+                    eprintln!("aura script intents to apply, holders before {spells:?}");
                 }
                 for a in &actions {
                     self.apply_proc_action(side, None, a);
+                }
+                if trace_procs() && !actions.is_empty() {
+                    let spells: Vec<u32> = self.side_auras(side).map_or(Vec::new(), |ua| ua.holders.iter().map(|h| h.spell).collect());
+                    eprintln!("aura script intents applied, holders now {spells:?}");
                 }
             }
         }

@@ -1,25 +1,36 @@
 # Manual test protocol (real client)
 
-Checks what the Rust server can do now, on the real 1.12 client. Updated with each slice. Version: 2026-12-09
-(commit 8112e8e: spell damage, DoTs, heals, regen, runtime auras, loot items, warrior abilities incl. Heroic Strike,
-Overpower, Revenge, Execute, Charge).
+Checks what the Rust server can do now, on the real 1.12 client. Updated with each slice. Version: 2026-12-11
+(S8: procs and the proc scripts of all classes, items and specials; S8e part 1: aura apply/remove scripts).
 
 ## Setup
 
-1. Restart the Rust world server with the current build (the one running on 8191 is older):
+1. Build the current code (about 2-4 minutes; no output means success):
    ```
-   # Ctrl+C in its terminal (pts/5), then:
+   cd ~/tortoise-wow/rs
+   export PATH=$HOME/.cargo/bin:$PATH
+   cargo build --release --bins
+   ```
+2. Restart the Rust world server with that build (the one on port 8191 is older). Stop it with Ctrl+C in its
+   terminal, then:
+   ```
    cd ~/tortoise-wow/oracle/run/mangosd-rs && ~/tortoise-wow/rs/target/release/mangosd-rs -c mangosd.conf
    ```
-2. Log in as before (realm "Tortoise RS", account RSTEST).
-3. Optional, for skill-ups (character must be logged out): lower Lixxi's dagger and defense skill.
+   It prints `listening on ...:8191` when ready. With `TWRS_TRACE_PROCS=1` in front of the command it also logs
+   every proc and every aura script it runs (handy when something does not fire).
+3. The login server realmd-rs (port 3725) keeps running; only if it is gone:
+   ```
+   cd ~/tortoise-wow/oracle/run/realmd-rs && ~/tortoise-wow/rs/target/release/realmd-rs -c realmd.conf
+   ```
+4. Log in as before (realm "Tortoise RS", account RSTEST).
+5. If a test character died or is a ghost: `~/tortoise-wow/rs/tools/oracle/reset_test_char.sh <guid>`
+   (Ragebot 2, Hinge 5, Blackforge 6, Lixxi 7, Bubbleboi 10; logged out). It also moves a character, e.g. Lixxi to
+   the fields south of Goldshire (quiet, low mobs, good for Charge): `reset_test_char.sh 7 -9500 -50 57 0`.
+6. Optional, for skill-ups (character must be logged out): lower Lixxi's dagger and defense skill.
    ```
    mysql --defaults-file=$HOME/.config/tortoise-rs/my.cnf -D twrs_char -e \
      "update character_skills set value=150 where guid=7 and skill=173; update character_skills set value=160 where guid=7 and skill=95"
    ```
-4. If a test character died or is a ghost: `~/tortoise-wow/rs/tools/oracle/reset_test_char.sh <guid>`
-   (Ragebot 2, Hinge 5, Lixxi 7, Bubbleboi 10; logged out). It also moves a character, e.g. Lixxi to the fields
-   south of Goldshire (quiet, low mobs, good for Charge): `reset_test_char.sh 7 -9500 -50 57 0`.
 
 ## How to test
 
@@ -92,6 +103,33 @@ items cannot be moved, equipped or deleted yet.
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
 procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in
 1.12 and the C++ server: right-click Shadowform off first.
+
+## E. Procs and spell scripts (new 2026-12-11)
+
+Procs only fire for talents and items the character has; rows for talents a character lacks can be skipped.
+
+| # | Do | Expect |
+|---|---|---|
+| E1 | Warrior with a shield (Ragebot), Defensive Stance, let a mob hit you | On blocks: rage goes up a bit (Shield Specialization, if talented) |
+| E2 | Warrior, fight a mob for a while | After your crits: Flurry buff (if talented), your swings speed up for 3 swings |
+| E3 | Warrior, let a mob crit you | Blood Craze or Enrage buff (if talented) |
+| E4 | Warrior, kill a mob with Execute or other abilities | No error, nothing stuck on the bar (several warrior scripts run on these hits) |
+| E5 | Priest (Hinge/Bubbleboi), heal yourself several times | No error; with matching talents extra effects (e.g. Inspiration-like buffs) |
+| E6 | Warlock (Hexstrike), Shadow Bolt a mob until it crits | Shadow Vulnerability debuff on the mob (if talented) |
+| E7 | Any class, fight 3-4 mobs in a row | Server stays up, no disconnect (every hit now asks all aura scripts) |
+
+## F. Aura scripts on apply and removal (new 2026-12-11)
+
+| # | Do | Expect |
+|---|---|---|
+| F1 | Blackforge (night elf): Shadowmeld out of combat, stand still | You fade into stealth |
+| F2 | Right-click the Shadowmeld buff | It ends, no error; afterwards Shadowmeld still works when cast again |
+| F3 | Any buff with a timer (Battle Shout, Inner Fire): let it run out | It disappears at 0, server stays up (scripts now run on expiry) |
+
+Known missing in E/F: pets and demons (Felstone, Unleashed Potential, Eyes of the Beast do nothing), item procs
+(weapons and trinkets come with item equipping), temporary weapon enchants (Rockbiter), extra attacks, creature
+spells (Impending Doom), totems; aura scripts run at the end of the server tick instead of in the middle of the
+aura change (no visible difference expected).
 
 ## D. Regression (anything)
 

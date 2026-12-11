@@ -103,7 +103,10 @@ Frostbrand, Shadowmeld, Dust of Disappearance, Wisdom of the Makaru, Frostfire, 
 now tracks `AuraRemoveMode` (stack, cancel, death, shield break, expire) and queues a `ScriptEvent` per modifier
 change of a scripted spell; the world runs the hooks at the end of each tick (`run_aura_scripts`, C++ runs them
 inline) and applies their intents (`RemoveAuras` with unit/caster/mode, `RemoveAuraType`, `DealHeal`). L1 mode
-`hook=apply` runs the verbatim C++ hooks. The tick drain is not live-tested yet.
+`hook=apply` runs the verbatim C++ hooks. Live (8192, Blackforge): Shadowmeld's hook casts 21009 on apply and
+removes it on cancel (remove mode 2); open: C++ replaces the learned 21009 passive holder, Rust adds a second one
+(same-spell passive stacking at runtime). `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+(sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:
 `ModifyPower`, `StackAura` (Ignite grows the victim's aura: `UnitAuras::restack`), `OwnerState` (C++ static
