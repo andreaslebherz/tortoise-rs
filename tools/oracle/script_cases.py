@@ -79,7 +79,17 @@ def shape(r, script, t):
     """@brief Steers a share of the cases of hooks whose success needs several things at once into success."""
     if r.random() < 0.4:
         return
-    if script == "spell_druid_eclipse":
+    if script in ("spell_warrior_sweeping_strikes", "spell_adrift_strikes"):
+        put(t, "p_id", r.choice([20647, 20647, 1680, 12294]))
+        put(t, "p_int", 32)
+        put(t, "damage", r.choice([r.randint(1, 3000), 1]))
+        put(t, "victim", "alive")
+        put(t, "v_pct", f"{r.choice([20.0, 19.99, 20.01, 5.0, 80.0]):.2f}")
+        put(t, "v_armor", r.randint(1, 100))
+        put(t, "enemy", 1)
+        put(t, "e_pct", f"{r.choice([20.0, 19.99, 20.01, 5.0, 80.0]):.2f}")
+        put(t, "e_armor", r.choice([1, r.randint(1, 100)]))
+    elif script == "spell_druid_eclipse":
         put(t, "eff", 0)
         put(t, "a_trig", r.choice([51442, 51443, 51443, 7]))
         put(t, "p_id", r.choice([5176, 2912]))

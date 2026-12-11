@@ -303,7 +303,7 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
         SpellEntry {
             id: c.u("p_id"),
             spell_family_name: c.u("p_fam"),
-            spell_family_flags: u64::from_str_radix(c.s("p_ff"), 16).expect("p_ff"),
+            spell_family_flags: u64::from_str_radix(c.s("p_ff"), 16).unwrap_or(0),
             internal: c.u("p_int"),
             school: c.u("p_school"),
             mana_cost: c.u("p_mana"),
