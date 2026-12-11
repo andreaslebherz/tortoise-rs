@@ -121,6 +121,9 @@ items cannot be moved, equipped or deleted yet.
 | C30 | Fight mobs with poison/disease procs (e.g. Living Decay in EPL: Withered Touch; spiders' poisons) | The debuff ticks shadow/nature damage on you with combat log lines; it kills you if left alone (before 2026-12-11: no ticks, "not ported yet" in the log) |
 | C31 | Pull one mob of a group standing close together (e.g. Skeletal Executioners in Western Plaguelands) | About 1.5 s later its neighbours of the same faction join the fight |
 | C32 | Kite a mob more than 10 yards from its spawn past other mobs | Friendly mobs within its call-for-help range join while it chases you |
+| C33 | Fight caster mobs (e.g. Dark Caster in EPL: Shadow Bolt, Shadow Word: Pain; Cursed Mage: Arcane Bolt) | Cast bar on the mob, it stands while casting, the bolt hits or is resisted, DoT ticks; the mob does not melee during a cast (new 2026-12-11: mobs never cast before) |
+| C34 | Fight mobs with self buffs or heals (e.g. Vile Tutor's Shadow Shield) | The buff shows on the mob once and is not recast while it lasts |
+| C35 | Stun a casting mob (Kidney Shot, Hammer of Justice, Charge stun) | The cast bar stops |
 
 Known missing: heals on other players, buffs on others, damage shields/absorbs (Power Word: Shield does nothing),
 procs, wands, creature spells. Holy spells in Shadowform are refused ("can't do that while shapeshifted"), as in

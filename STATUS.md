@@ -235,6 +235,20 @@ fighter is more than 10 yd from its spawn (friendly factions, assistants call fu
 victim's visible creatures. Gaps: linked leash timers, creature victims. Probe: Garric pulls a Skeletal
 Executioner, two neighbours join (36 creature swings in 30 s).
 Low-health flee is script-only in vMaNGOS (SCRIPT_COMMAND_FLEE / EventAI), not core: waits for EventAI.
+S9 creature spell lists (`world_creature_cast.rs`, 35,639 spawns have one): `creature_spells` loaded as C++
+(seconds x 1000, probability 0/over 100 -> 100, min > max skipped, unknown spells dropped), `UpdateSpellsList`
+every 1200 ms in combat, `DoSpellsListCasts` (cooldowns, one cast per pass unless triggered, repeat delays,
+CF_MAIN_RANGED_SPELL stands and stops melee), `TryToCast` flags (aura not present, target casting, melee
+only / not in melee, target unreachable, immune), CheckCast subset (stun, silence, pacify, range with combat
+reach, LOS, mana), chance roll, cast bars (SPELL_START, chase held for movement-interrupt spells, no swings
+while casting, stun/fear interrupt with SPELL_FAILED_OTHER), SPELL_GO with the hit roll (mobs never crit),
+effects: auras on the player at the creature's level, school and weapon damage (done/taken, resist, absorb,
+log, death, pushback), own auras through the creature's aura engine, self heals. Targets: self (0, 6) and the
+victim (1, 4); others, list scripts and other effects are logged once per spell ("creature spell N: ...").
+Gaps: friendly target searches (heals on allies), missiles (applied at once), area spells, player interrupts
+(Kick, Counterspell), school lockouts, creature spell cooldown categories, C++ draw order of the targets.
+Probe: Dark Caster (EPL) chains Shadow Bolt (3 s bar, 374-456 shadow, one resist) and Shadow Word: Pain
+(98/tick); Vile Tutor casts Shadow Shield once.
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

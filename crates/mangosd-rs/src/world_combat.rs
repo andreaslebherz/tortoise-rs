@@ -987,7 +987,12 @@ impl World {
             if self.update_creature_fear(index, control, dt) || control.stunned {
                 continue;
             }
-            if control.rooted {
+            // A cast bar with the movement interrupt flag holds the chase; a ranged caster neither chases
+            // nor swings (CF_MAIN_RANGED_SPELL); any cast holds the swing (IsNonMeleeSpellCasted).
+            let (cast_holds, casting, ranged) = self.creatures.unit(index).map_or((false, false, false), |c| {
+                (c.cast.is_some_and(|k| k.stops_movement), c.cast.is_some(), c.ai.as_ref().is_some_and(|a| a.ranged))
+            });
+            if control.rooted || cast_holds || ranged {
                 if self.creatures.unit_mut(index).is_some_and(|c| c.moving(ms)) {
                     self.stop_moving(index);
                 }
@@ -999,7 +1004,7 @@ impl World {
             if let Some(cm) = self.creatures.unit_mut(index) {
                 cm.fight = Some(Fight { swing_ms: swing.max(0), ..fight });
             }
-            if swing > 0 || !reach {
+            if swing > 0 || !reach || casting || ranged {
                 continue;
             }
             let p = self.sessions[&account].player.as_ref().expect("player");

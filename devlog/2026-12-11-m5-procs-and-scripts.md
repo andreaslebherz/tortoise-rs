@@ -42,6 +42,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8h AuraScript OnAbsorb (Earthen Bulwark) | same harness, `absorb` hook | 1000 / 1000 new cases, 5 of 5 mutations caught |
 | Creature DoTs on players | probe, Garric vs Living Decay (`PROBE_FIGHT_ENTRY`) | Withered Touch 93 per 10 s |
 | Creature assistance and call for help | probe, Garric vs Skeletal Executioners | 2 assistants after 1.5 s |
+| S9 creature spell lists | probe, Garric vs Dark Caster | Shadow Bolt bars, SW:P ticks, Shadow Shield once |
 
 Findings worth telling:
 
@@ -139,6 +140,9 @@ Findings worth telling:
   Rupture would not cast: no combo points. Sinister Strike had never awarded any, and even with points the damage
   formula ignored them. Two missing lines of C++ semantics, invisible to every harness that feeds combo points in
   as a number. The live check exists for exactly this.
+- **Seconds, not milliseconds.** The first creature spell list run had a Vile Tutor recasting its shield
+  every 1.2 s. The table stores timers in seconds and the C++ loader multiplies by 1000, a line I had not
+  read. The live probe caught it in the first minute; no formula harness would have.
 
 Also this week: a Windows update rebooted the machine mid-session and killed the shell. Nothing was lost (the
 work is committed per slice), but the dev servers needed a manual restart.

@@ -127,6 +127,22 @@ pub struct CreatureTemplate {
     pub mechanic_immune_mask: u32,
     /** @brief `call_for_help_range` (`m_callForHelpDist`). */
     pub call_for_help_range: f32,
+    /** @brief `spell_list_id`: the creature_spells list its AI casts from. */
+    pub spell_list_id: u32,
+}
+
+/** @brief One spell of a `creature_spells` list (`CreatureSpellsEntry`). */
+#[derive(Clone, Debug, Default)]
+pub struct CreatureSpell {
+    pub spell_id: u32,
+    pub probability: u32,
+    pub cast_target: u32,
+    pub target_param1: u32,
+    pub target_param2: u32,
+    pub cast_flags: u32,
+    pub delay_initial: (u32, u32),
+    pub delay_repeat: (u32, u32),
+    pub script_id: u32,
 }
 
 /** @brief One row of `creature`. */
@@ -200,6 +216,8 @@ pub struct CreatureData {
     items: HashMap<u32, ItemVisual>,
     displays: HashMap<u32, DisplayModel>,
     guid_scale: HashMap<u64, f32>,
+    /** @brief `creature_spells` by list id: the spells in column order (empty slots dropped). */
+    pub spell_lists: HashMap<u32, Vec<CreatureSpell>>,
 }
 
 /** @brief Column `i` of a row, or the type's default for NULL or a failed conversion. */
@@ -220,7 +238,7 @@ impl CreatureData {
                  base_attack_time, ranged_attack_time, unit_class, unit_flags, dynamic_flags, ranged_dmg_min, \
                  ranged_dmg_max, ranged_attack_power, type, holy_res, fire_res, nature_res, frost_res, \
                  shadow_res, arcane_res, inhabit_type, equipment_id, flags_extra, phase_quest_id, subname, type_flags, beast_family, \
-                 pet_spell_list_id, civilian, racial_leader, loot_id, gold_min, gold_max, gossip_menu_id, detection_range, dmg_school, school_immune_mask, mechanic_immune_mask, call_for_help_range FROM creature_template",
+                 pet_spell_list_id, civilian, racial_leader, loot_id, gold_min, gold_max, gossip_menu_id, detection_range, dmg_school, school_immune_mask, mechanic_immune_mask, call_for_help_range, spell_list_id FROM creature_template",
             )
             .map_err(e)?;
         let mut templates: HashMap<u32, CreatureTemplate> = rows
@@ -289,6 +307,7 @@ impl CreatureData {
                     school_immune_mask: col(&mut r, 55),
                     mechanic_immune_mask: col(&mut r, 56),
                     call_for_help_range: col(&mut r, 57),
+                    spell_list_id: col(&mut r, 58),
                 };
                 (t.entry, t)
             })
@@ -455,7 +474,49 @@ impl CreatureData {
                 t.inhabit_type = 7;
             }
         }
+        let mut spell_lists: HashMap<u32, Vec<CreatureSpell>> = HashMap::new();
+        let cols: String = (1..=8)
+            .map(|k| {
+                format!(
+                    "spellId_{k}, probability_{k}, castTarget_{k}, targetParam1_{k}, targetParam2_{k}, castFlags_{k}, \
+                     delayInitialMin_{k}, delayInitialMax_{k}, delayRepeatMin_{k}, delayRepeatMax_{k}, scriptId_{k}"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        for mut r in c.query::<Row, _>(format!("SELECT entry, {cols} FROM creature_spells")).map_err(e)? {
+            let entry: u32 = col(&mut r, 0);
+            let list = spell_lists.entry(entry).or_default();
+            for k in 0..8 {
+                let b = 1 + k * 11;
+                let spell_id: u32 = col(&mut r, b);
+                if spell_id == 0 {
+                    continue;
+                }
+                // LoadCreatureSpells: probability 0 or above 100 means 100; timers are stored in seconds;
+                // a spell with min above max is skipped.
+                let probability: u32 = col(&mut r, b + 1);
+                let ms = |r: &mut Row, i: usize| col::<u32>(r, i) * 1000;
+                let delay_initial = (ms(&mut r, b + 6), ms(&mut r, b + 7));
+                let delay_repeat = (ms(&mut r, b + 8), ms(&mut r, b + 9));
+                if delay_initial.0 > delay_initial.1 || delay_repeat.0 > delay_repeat.1 {
+                    continue;
+                }
+                list.push(CreatureSpell {
+                    spell_id,
+                    probability: if probability == 0 || probability > 100 { 100 } else { probability },
+                    cast_target: col(&mut r, b + 2),
+                    target_param1: col(&mut r, b + 3),
+                    target_param2: col(&mut r, b + 4),
+                    cast_flags: col(&mut r, b + 5),
+                    delay_initial,
+                    delay_repeat,
+                    script_id: col(&mut r, b + 10),
+                });
+            }
+        }
         Ok(Self {
+            spell_lists,
             templates,
             spawns,
             addons,

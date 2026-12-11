@@ -41,6 +41,10 @@ pub struct Built {
     pub auras: Option<tw_game::aura::UnitAuras>,
     /** @brief Running from fear (`FleeingMovementGenerator`). */
     pub flee: Option<Flee>,
+    /** @brief The AI spell list (made at the first fight update). */
+    pub ai: Option<crate::world::creature_cast::CreatureAi>,
+    /** @brief The spell being cast. */
+    pub cast: Option<crate::world::creature_cast::CreatureCast>,
 }
 
 /** @brief State of `FearMovementGenerator<Creature>` (untimed: fear auras pass no time). */
@@ -266,6 +270,8 @@ impl Creatures {
                         corpse_until: 0,
                         auras: unit_auras,
                         flee: None,
+                        ai: None,
+                        cast: None,
                     })
                 });
                 if built.is_none() {
