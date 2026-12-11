@@ -5,7 +5,7 @@
 
 use tw_common::rng::MtRand;
 
-use super::{ProcWorld, cast, custom, float_to_int32};
+use super::{ProcWorld, cast, custom, float_to_int32, ms_diff};
 use crate::defines::proc_ex::{PROC_EX_CRITICAL_HIT, PROC_EX_IMMUNE};
 use crate::proc_event::{ProcQuery, TriggerCheck};
 use crate::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
@@ -25,15 +25,6 @@ const SPELL_VISUAL_MAGE_BLIZZARD: u32 = 259;
 /** @brief `MAGE_FLASH_FREEZE_IMMUNE_MASK`: MECHANIC_ROOT (7) and MECHANIC_FREEZE (13). */
 const FLASH_FREEZE_IMMUNE_MASK: u32 = (1 << 6) | (1 << 12);
 const RESONANCE_CASCADE: &str = "spell_mage_resonance_cascade";
-
-/** @brief `WorldTimer::getMSTimeDiff`. */
-fn ms_diff(old: u32, new: u32) -> u32 {
-    if old > new {
-        (u32::MAX - old).wrapping_add(new).min(old - new)
-    } else {
-        new - old
-    }
-}
 
 /** @brief `spell_mage_magic_absorption::OnProc`. */
 pub(super) fn magic_absorption(

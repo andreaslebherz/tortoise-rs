@@ -1,6 +1,6 @@
 """
 @brief Copies AuraScript structs out of a scripts/spells/*.cpp file, keeping only their proc hooks (OnProc,
-OnCheckProc) and data members verbatim, so script_kat compiles the original hook bodies against stub classes.
+OnCheckProc), static helpers and data members verbatim, so script_kat compiles the original hook bodies against stub classes.
 Usage: extract_hooks.py FILE STRUCT [...] > out.cpp
 """
 import re
@@ -68,7 +68,8 @@ def main():
             if not s:
                 continue
             is_method = "(" in s.split("{")[0] and s.endswith("}")
-            if not is_method or any(h in s.split("{")[0] for h in HOOKS):
+            # Static member functions are the hooks' own pure helpers (GetRepentAura).
+            if not is_method or s.startswith("static ") or any(h in s.split("{")[0] for h in HOOKS):
                 print("    " + s)
         print("};\n")
 

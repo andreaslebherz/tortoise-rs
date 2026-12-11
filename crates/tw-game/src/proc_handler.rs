@@ -60,6 +60,12 @@ pub enum ProcAction {
     UnitCooldown { unit: ProcUnit, spell: u32, seconds: u32 },
     /** @brief `RefreshHolder()` of `target`'s first holder of `spell` cast by `caster`: full duration again. */
     RefreshAura { target: ProcUnit, spell: u32, caster: u64 },
+    /** @brief `caster->CastSpell(target, spell, ..., originalCaster)`: cast in the name of another unit. */
+    CastAs { caster: ProcUnit, target: ProcUnit, spell: u32, by_spell: u32, original: ProcUnit },
+    /** @brief `EnergizeBySpell(owner, spell, amount, power)`. */
+    Energize { spell: u32, amount: u32, power: u32 },
+    /** @brief `Player::CastItemCombatSpell(victim, att)`: the weapon's chance-on-hit spells. */
+    ItemCombatSpell { att: usize },
     /** @brief `RemoveSpellCooldown(spell)` of the owner. */
     ClearCooldown { spell: u32 },
     /** @brief `DealHeal(owner, amount)`: a direct heal of the owner without a spell cast. */

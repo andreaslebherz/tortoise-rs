@@ -44,6 +44,16 @@ PROC = {
     "spell_hunter_lock_and_load": [52920],
     "spell_hunter_piercing_shots": [51511],
     "spell_hunter_swift_aspects": [19552, 19553, 19554, 19555, 19556, 4446],
+    "spell_paladin_blessed_strikes": [51825],
+    "spell_paladin_daybreak_proc": [52395],
+    "spell_paladin_illumination": [20210, 20212, 20215],
+    "spell_paladin_judgement_of_light_wisdom": [20185, 20346, 20186, 51752, 4446],
+    "spell_paladin_repent": [51363],
+    "spell_paladin_repentance_passive": [51556],
+    "spell_paladin_righteous_defense": [51345, 51340],
+    "spell_paladin_sanctified_command": [45955],
+    "spell_paladin_seal_of_righteousness": [20154, 21084, 20293],
+    "spell_paladin_shield_specialization": [20148, 20149],
 }
 CHECK = {
     "spell_mage_flash_freeze": [51999, 52501],
@@ -57,6 +67,12 @@ CHECK = {
     "spell_hunter_lock_and_load": [52920],
     "spell_hunter_piercing_shots": [51511],
     "spell_hunter_swift_aspects": [19552, 19556],
+    "spell_paladin_conviction_seals": [20375, 20165, 21084, 51000],
+    "spell_paladin_eye_for_an_eye": [9799, 25988],
+    "spell_paladin_improved_lay_on_hands": [20234, 20235],
+    "spell_paladin_repentance_passive": [51556],
+    "spell_paladin_sanctified_command": [45955],
+    "spell_paladin_seal_of_righteousness": [20154, 21084, 20293],
 }
 ENRAGED = [12328, 1719, 12880, 14201, 14202, 14203, 14204, 28682]
 SPECIAL_PROC = [26654, 12723, 1680, 20647, 52942, 2054, 2050, 1449, 10, 22482]
@@ -87,6 +103,37 @@ def put(t, key, value):
     t.append(f"{key}={value}")
 
 
+def paladin_focus(r, script, t):
+    """@brief Lines up the several conditions the paladin hooks need at once."""
+    if script == "spell_paladin_blessed_strikes":
+        put(t, "p_fam", 10)
+        put(t, "p_ff", f"{1 << 35:x}")
+        put(t, "a_bp2", r.choice([99, 99, 49]))
+        for i in (20473, 20929, 20930, 51786):
+            if r.random() < 0.6:
+                t.append(f"cdspell={i}:10:{1 << 21:x}")
+    elif script in ("spell_paladin_conviction_seals", "spell_paladin_seal_of_righteousness"):
+        put(t, "p_id", r.choice([45619, 45620]))
+        put(t, "a_fam", r.choice([10, 10, 0]))
+        put(t, "a_ff", f"{r.choice([1 << 9, 1 << 18, 1 << 25, 1 << 27, 1 << 3]):x}")
+    elif script == "spell_paladin_repentance_passive":
+        put(t, "p_id", r.choice([20066, 51557, 51558]))
+        put(t, "ex", r.choice([8, 0x100, 0x108, 2]))
+        put(t, "v_player", 0)
+        put(t, "victim", "alive")
+    elif script == "spell_paladin_sanctified_command":
+        put(t, "p_id", r.choice([20467, 20963, 20964, 20965, 20966, 1]))
+        put(t, "p_icon", 561)
+        put(t, "p_dc", r.choice([2, 2, 1]))
+        put(t, "p_vis", r.choice([0, 0, 1]))
+    elif script == "spell_paladin_improved_lay_on_hands":
+        put(t, "p_fam", 10)
+        put(t, "p_icon", r.choice([79, 79, 78]))
+        put(t, "p_cat", r.choice([56, 56, 55]))
+    elif script == "spell_paladin_seal_of_righteousness":
+        put(t, "eff", 0)
+
+
 def shape(r, script, t):
     """@brief Steers a share of the cases of hooks whose success needs several things at once into success."""
     if r.random() < 0.4:
@@ -113,6 +160,44 @@ def shape(r, script, t):
         put(t, "state", r.choice([0, 58109, 58110, 58111, 7]))
         for a in r.sample([13165, 25296, 45650, 51501, 58109, 58110, 58111, 1, 2], r.randint(0, 3)):
             t.append(f"o_aura={a}")
+    elif script.startswith("spell_paladin_"):
+        put(t, "victim", r.choice(["alive", "alive", "dead", "none"]))
+        put(t, "v_player", r.choice([0, 0, 1]))
+        put(t, "is_victim", r.choice([0, 0, 1]))
+        put(t, "o_player", r.choice([1, 1, 1, 0]))
+        put(t, "o_alive", r.choice([1, 1, 0]))
+        put(t, "caster", r.choice([1, 1, 9, 5, 3]))
+        put(t, "c_exists", r.choice([1, 0]))
+        put(t, "p_id", r.choice([45619, 45620, 25914, 51787, 20473, 20467, 20966, 20066, 51558, 35395, 633, r.randint(1, 60000)]))
+        put(t, "p_fam", r.choice([10, 10, 0]))
+        put(t, "p_ff", f"{r.choice([1 << 21, 1 << 35, 0, 1 << 9]):x}")
+        put(t, "p_icon", r.choice([79, 561, 0]))
+        put(t, "p_cat", r.choice([56, 0]))
+        put(t, "p_dc", r.choice([2, 1, 0]))
+        put(t, "p_vis", r.choice([0, 0, 1]))
+        put(t, "p_mana", r.randint(0, 1000))
+        put(t, "flag", r.choice([0x20000, 0x20000 | 4, 4, 0]))
+        put(t, "ex", r.choice([2, 8, 0x100, 1, 0x108]))
+        put(t, "a_bp2", r.choice([-1, 0, 9, 19, 99]))
+        put(t, "a_school", r.randint(0, 6))
+        put(t, "atype", r.choice([42, 42, 4]))
+        put(t, "amount", r.choice([r.randint(0, 200), r.randint(-50, 3000)]))
+        put(t, "state", r.choice([0, 0, r.randint(0, 2**32 - 1)]))
+        put(t, "spower", r.choice([0, r.randint(-100, 1500)]))
+        put(t, "a_trig", r.choice([0, 20132, 20132, r.randint(1, 30000)]))
+        put(t, "chance_mod", f"{r.choice([0.0, r.uniform(-20, 30)]):.3f}")
+        put(t, "o_maxpower", r.choice([0, 49, 50, r.randint(1, 20000)]))
+        if r.random() < 0.7:
+            t.append(f"mh={r.choice([1500, 2000, 2600, 3800, 4000, r.randint(1000, 5000)])}:{r.choice([0, 1])}")
+        for i in r.sample([20473, 20929, 20930, 51786, 25912, 133, 6603], r.randint(0, 3)):
+            t.append(f"cdspell={i}:{r.choice([10, 10, 0])}:{r.choice([1 << 21, 1 << 21, 0, 1 << 9]):x}")
+        for i in (20473, 20929, 20930, 51786, 20375, 20915, 20918, 20919, 20920):
+            if r.random() < 0.8:
+                t.append(f"tspell={i}:0:0:0:{r.randint(0, 900)}")
+        for a in r.sample([25780, 25780, 20132, 51345, 1], r.randint(0, 2)):
+            t.append(f"o_aura={a}")
+        if r.random() < 0.5:
+            paladin_focus(r, script, t)
     elif script == "spell_druid_eclipse":
         put(t, "eff", 0)
         put(t, "a_trig", r.choice([51442, 51443, 51443, 7]))
@@ -168,11 +253,11 @@ def proc_spell(r, t):
 
 def steps(r, pid, script):
     """@brief World time steps: game seconds, ms, the owner's cast serial and spell (0 = not casting)."""
-    n = r.randint(2, 9) if script in ("spell_mage_resonance_cascade", "spell_hunter_experimental_ammunition") else 1
+    n = r.randint(2, 9) if script in ("spell_mage_resonance_cascade", "spell_hunter_experimental_ammunition", "spell_paladin_repent") else 1
     gt, ms, serial, out = r.randint(1000, 10**6), r.randint(0, 2**32 - 1), 0, []
     for _ in range(n):
         gt += r.choice([0, 0, 1, 2, 3, 4, r.randint(5, 20)])
-        ms = (ms + r.choice([0, 300, 999, 1000, 1001, r.randint(0, 5000)])) % 2**32
+        ms = (ms + r.choice([0, 300, 499, 500, 501, 999, 1000, 1001, r.randint(0, 5000)])) % 2**32
         if r.random() < 0.6:
             serial += r.choice([0, 1, 1])
             cast = serial and r.choice([pid or 0, pid or 0, 133])
@@ -259,7 +344,7 @@ def main():
             t.append(f"e_pct={r.choice([20.0, 19.99, 20.01, r.uniform(0, 100)]):.2f}")
             t.append(f"e_armor={r.randint(1, 100)}")
         t.append(steps(r, pid, script))
-        if not check or script.startswith("spell_hunter_"):
+        if not check or script.startswith(("spell_hunter_", "spell_paladin_")):
             shape(r, script, t)
         for k in ("r1", "r2"):
             if r.random() < 0.8:

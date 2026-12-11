@@ -49,6 +49,14 @@ S=$CORE/src/scripts/spells
   python3 -I "$HERE/extract_hooks.py" "$S/spell_hunter.cpp" spell_hunter_coordinated_assault \
       spell_hunter_experimental_ammunition spell_hunter_improved_mend_pet spell_hunter_improved_primal_aspects \
       spell_hunter_lock_and_load spell_hunter_piercing_shots spell_hunter_swift_aspects
+  sed -n '/^enum PaladinSpells/,/^};/p' "$S/spell_paladin.cpp"
+  python3 -I "$HERE/extract_functions.py" "$S/spell_paladin.cpp" 'void ResetHolyShockCooldowns(' \
+      'int32 CalculateSealOfRighteousnessSpellPowerBonus('
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_paladin.cpp" spell_paladin_blessed_strikes spell_paladin_conviction_seals \
+      spell_paladin_daybreak_proc spell_paladin_eye_for_an_eye spell_paladin_illumination \
+      spell_paladin_improved_lay_on_hands spell_paladin_judgement_of_light_wisdom spell_paladin_repent \
+      spell_paladin_repentance_passive spell_paladin_righteous_defense spell_paladin_sanctified_command \
+      spell_paladin_seal_of_righteousness spell_paladin_shield_specialization
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

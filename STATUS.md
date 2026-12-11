@@ -80,14 +80,18 @@ intent; lowest-HP friend = players only; `RefreshAura` sends no duration update 
 Improved Primal Aspects, Lock and Load, Piercing Shots, Swift Aspects; procs: Experimental Ammunition rotation
 in `Holder::script_state` via `HolderState`, Improved Mend Pet, Improved Primal Aspects `Heal`, Lock and Load
 `ClearCooldown`, Piercing Shots ticks from `spell_duration`, Swift Aspects; `ProcQuery.att`; Heal of creature
-owners not applied). L1 now 10000/10000
+owners not applied), paladin (13 hooks: Blessed Strikes Holy Shock reset, Conviction seal rolls, Daybreak,
+Eye for an Eye, Illumination, Improved Lay on Hands, Judgement of Light/Wisdom, Repent 500 ms gate in holder state,
+Repentance, Righteous Defense, Sanctified Command, Seal of Righteousness with weapon speed and spell power,
+Shield Specialization; new intents `CastAs` (original caster not modelled in the world yet), `Energize`,
+`ItemCombatSpell` (no-op until M6 items)). L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:
 `ModifyPower`, `StackAura` (Ignite grows the victim's aura: `UnitAuras::restack`), `OwnerState` (C++ static
 per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spell*`), creature
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT S8d paladin/shaman/warlock/item/special, creature casts (S9) and EventAI (step 6),
+NEXT S8d shaman/warlock/item/special, creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

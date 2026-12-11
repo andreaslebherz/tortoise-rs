@@ -24,6 +24,8 @@ float katChanceMod = 0.0f;
 Unit* katAuraCaster = nullptr;
 uint64 katOwnerGuid = 0;
 int32 katDuration = 0;
+int32 katSpellPower = 0;
+Unit* katAuraTarget = nullptr;
 
 char katName(ObjectGuid g)
 {
@@ -59,6 +61,19 @@ int main()
         {"spell_rogue_improved_ambush", [] { return new spell_rogue_improved_ambush(); }},
         {"spell_rogue_setup", [] { return new spell_rogue_setup(); }},
         {"spell_druid_aessinas_bloom", [] { return new spell_druid_aessinas_bloom(); }},
+        {"spell_paladin_blessed_strikes", [] { return new spell_paladin_blessed_strikes(); }},
+        {"spell_paladin_conviction_seals", [] { return new spell_paladin_conviction_seals(); }},
+        {"spell_paladin_daybreak_proc", [] { return new spell_paladin_daybreak_proc(); }},
+        {"spell_paladin_eye_for_an_eye", [] { return new spell_paladin_eye_for_an_eye(); }},
+        {"spell_paladin_illumination", [] { return new spell_paladin_illumination(); }},
+        {"spell_paladin_improved_lay_on_hands", [] { return new spell_paladin_improved_lay_on_hands(); }},
+        {"spell_paladin_judgement_of_light_wisdom", [] { return new spell_paladin_judgement_of_light_wisdom(); }},
+        {"spell_paladin_repent", [] { return new spell_paladin_repent(); }},
+        {"spell_paladin_repentance_passive", [] { return new spell_paladin_repentance_passive(); }},
+        {"spell_paladin_righteous_defense", [] { return new spell_paladin_righteous_defense(); }},
+        {"spell_paladin_sanctified_command", [] { return new spell_paladin_sanctified_command(); }},
+        {"spell_paladin_seal_of_righteousness", [] { return new spell_paladin_seal_of_righteousness(); }},
+        {"spell_paladin_shield_specialization", [] { return new spell_paladin_shield_specialization(); }},
         {"spell_hunter_coordinated_assault", [] { return new spell_hunter_coordinated_assault(); }},
         {"spell_hunter_experimental_ammunition", [] { return new spell_hunter_experimental_ammunition(); }},
         {"spell_hunter_improved_mend_pet", [] { return new spell_hunter_improved_mend_pet(); }},
@@ -83,9 +98,11 @@ int main()
         katOut.clear();
         katRadius = 0.0f;
         katDuration = 0;
+        katSpellPower = 0;
         katPowerCost = 0;
         Unit owner, victim, enemy, third;
         third.name = 'C';
+        third.guid.raw = 5;
         bool thirdExists = false;
         uint32 cooldown = 0;
         bool isVictim = false;
@@ -97,6 +114,7 @@ int main()
         owner.guid.raw = 1000 + ++caseNo;
         owner.isPlayer = true;
         katOwnerGuid = owner.guid.raw;
+        Item mainhand;
         Unit lowFriend;
         lowFriend.name = 'F';
         std::deque<SpellAuraHolder> listHolders;
@@ -151,6 +169,33 @@ int main()
             else if (k == "combo") owner.combo = u();
             else if (k == "att") att = WeaponAttackType(u());
             else if (k == "dur") katDuration = i();
+            else if (k == "spower") katSpellPower = i();
+            else if (k == "v_player") victim.isPlayer = v == "1";
+            else if (k == "p_icon") proc.SpellIconID = u();
+            else if (k == "p_cat") proc.Category = u();
+            else if (k == "p_dc") proc.DmgClass = u();
+            else if (k == "a_bp2") holder.proto.EffectBasePoints[2] = i();
+            else if (k == "a_school") holder.proto.School = u();
+            else if (k == "a_fam") holder.proto.SpellFamilyName = u();
+            else if (k == "a_ff") holder.proto.SpellFamilyFlags = std::stoull(v, nullptr, 16);
+            else if (k == "mh")
+            {
+                auto c = v.find(':');
+                mainhand.proto.Delay = std::stoul(v.substr(0, c));
+                mainhand.oneHanded = v.substr(c + 1) == "1";
+                owner.mainhand = &mainhand;
+            }
+            else if (k == "cdspell")
+            {
+                std::istringstream f(v);
+                std::string x;
+                SpellEntry t;
+                std::getline(f, x, ':'); t.Id = std::stoul(x);
+                std::getline(f, x, ':'); t.SpellFamilyName = std::stoul(x);
+                std::getline(f, x, ':'); t.SpellFamilyFlags = std::stoull(x, nullptr, 16);
+                sSpellMgr.spells[t.Id] = t;
+                owner.cooldowns.insert(t.Id);
+            }
             else if (k == "form") owner.form = u();
             else if (k == "crit") owner.crit = std::stof(v);
             else if (k == "friend") owner.lowestFriend = v == "1" ? &lowFriend : nullptr;
@@ -166,6 +211,8 @@ int main()
                 std::getline(f, x, ':'); t.EffectBaseDice[0] = std::stoul(x);
                 if (std::getline(f, x, ':'))
                     t.EffectAmplitude[0] = std::stoul(x);
+                if (std::getline(f, x, ':'))
+                    t.manaCost = std::stoul(x);
                 sSpellMgr.spells[t.Id] = t;
             }
             else if (k == "aura")
@@ -266,6 +313,9 @@ int main()
         if (auto* e = dynamic_cast<spell_hunter_experimental_ammunition*>(s))
             if (state)
                 e->m_nextState = state;
+        if (auto* r = dynamic_cast<spell_paladin_repent*>(s))
+            r->m_lastProcTime = state;
+        katAuraTarget = &owner;
         MTRand rand(seed);
         katRand = &rand;
         std::map<uint64, Spell> casts;
@@ -309,6 +359,8 @@ int main()
                 res += " st=" + std::to_string(b->m_previousHealingSpell);
             if (auto* e = dynamic_cast<spell_hunter_experimental_ammunition*>(s))
                 res += " st=" + std::to_string(e->m_nextState);
+            if (auto* r = dynamic_cast<spell_paladin_repent*>(s))
+                res += " st=" + std::to_string(r->m_lastProcTime);
             if (katRadius != 0.0f)
             {
                 std::ostringstream r;

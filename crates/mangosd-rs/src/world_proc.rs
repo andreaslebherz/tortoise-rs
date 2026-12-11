@@ -293,6 +293,45 @@ impl ProcWorld for WorldView<'_> {
         duration
     }
 
+    fn unit_exists(&self, unit: ProcUnit) -> bool {
+        self.side(unit).is_some()
+    }
+
+    fn victim_is_player(&self) -> bool {
+        matches!(self.other, Some(ProcSide::Player(_)))
+    }
+
+    fn owner_cooldown_spells(&self) -> Vec<u32> {
+        let ProcSide::Player(a) = self.owner else { return Vec::new() };
+        let Some(p) = self.w.sessions.get(&a).and_then(|s| s.player.as_ref()) else { return Vec::new() };
+        let mut v: Vec<u32> = p.casting.cooldowns.keys().copied().collect();
+        v.sort_unstable();
+        v
+    }
+
+    fn owner_mainhand(&self) -> Option<(u32, bool)> {
+        let ProcSide::Player(a) = self.owner else { return None };
+        let w = self.w.sessions.get(&a)?.player.as_ref()?.stats.weapons[0]?;
+        // Item::isOneHandedWeapon: axe, mace, sword, exotic, fist, dagger.
+        Some((w.delay, w.class == 2 && matches!(w.subclass, 0 | 4 | 7 | 11 | 13 | 15)))
+    }
+
+    fn owner_spell_mod(&self, spell: &tw_game::spell::SpellEntry, op: u32, value: f32) -> f32 {
+        let ProcSide::Player(a) = self.owner else { return value };
+        let Some(p) = self.w.sessions.get(&a).and_then(|s| s.player.as_ref()) else { return value };
+        let game = &self.w.game;
+        let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+        let mut v = value;
+        p.auras.apply_spell_mod_f32(&ad, spell, op, &mut v);
+        v
+    }
+
+    fn owner_spell_power(&self, school_mask: u32) -> i32 {
+        let ProcSide::Player(a) = self.owner else { return 0 };
+        let Some(p) = self.w.sessions.get(&a).and_then(|s| s.player.as_ref()) else { return 0 };
+        tw_game::spell_damage::base_damage_done(&World::player_combatant(&self.w.game, p), &self.w.game.spells, school_mask)
+    }
+
     fn victim_creature_immune_mask(&self) -> Option<u32> {
         let Some(ProcSide::Creature(i)) = self.other else { return None };
         let c = self.w.creatures.unit(i)?;
@@ -822,6 +861,28 @@ impl World {
                 }
             }
             ProcAction::HolderState { .. } => {}
+            // The original caster (threat, credit) is not modelled yet: the cast goes out as the caster's own.
+            ProcAction::CastAs { caster, target, spell, .. } => self.proc_cast(unit(caster), unit(target), spell, None, 0),
+            ProcAction::Energize { spell, amount, power } => {
+                if let ProcSide::Player(account) = owner
+                    && let Some(p) = self.player_mut(account)
+                    && !p.combat.dead
+                {
+                    let max = p.fields.get(UNIT_FIELD_MAXPOWER1 + power as u16);
+                    let idx = UNIT_FIELD_POWER1 + power as u16;
+                    p.fields.set(idx, p.fields.get(idx).saturating_add(amount).min(max));
+                    let guid = p.guid;
+                    let mut b = Vec::new();
+                    tw_game::spell_damage::pack_guid(&mut b, guid);
+                    tw_game::spell_damage::pack_guid(&mut b, guid);
+                    b.extend_from_slice(&spell.to_le_bytes());
+                    b.extend_from_slice(&power.to_le_bytes());
+                    b.extend_from_slice(&amount.to_le_bytes());
+                    self.send_to_viewers(guid, &Packet::new(op::SMSG_SPELLENERGIZELOG, b));
+                }
+            }
+            // Chance-on-hit item spells come with M6 (items).
+            ProcAction::ItemCombatSpell { .. } => {}
             ProcAction::ModifyPower { power, delta } => {
                 if let ProcSide::Player(account) = owner
                     && let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut())

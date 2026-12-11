@@ -7,6 +7,7 @@
 mod druid;
 mod hunter;
 mod mage;
+mod paladin;
 mod priest;
 mod rogue;
 mod warrior;
@@ -87,6 +88,18 @@ pub trait ProcWorld {
     fn lowest_hp_friend(&self, radius: f32) -> Option<u64>;
     /** @brief `spell->CalculateDuration(owner, victim)` in ms (-1 = permanent). */
     fn spell_duration(&self, spell: &SpellEntry) -> i32;
+    /** @brief Whether the unit is in the world (`Aura::GetCaster()` is not null). */
+    fn unit_exists(&self, unit: ProcUnit) -> bool;
+    /** @brief `victim->IsPlayer()`. */
+    fn victim_is_player(&self) -> bool;
+    /** @brief The spells in the owner's cooldown map, ascending. */
+    fn owner_cooldown_spells(&self) -> Vec<u32>;
+    /** @brief The owner's main hand weapon: attack delay in ms and `isOneHandedWeapon()`. */
+    fn owner_mainhand(&self) -> Option<(u32, bool)>;
+    /** @brief `GetSpellModOwner()->ApplySpellMod(spell, op, value)`; unchanged without a mod owner. */
+    fn owner_spell_mod(&self, spell: &SpellEntry, op: u32, value: f32) -> f32;
+    /** @brief `SpellBaseDamageBonusDone(school_mask)` of the owner. */
+    fn owner_spell_power(&self, school_mask: u32) -> i32;
 }
 
 /** @brief One aura effect on a unit, with what scripts read of its spell. */
@@ -216,6 +229,24 @@ impl ProcWorld for NoWorld {
     fn spell_duration(&self, _: &SpellEntry) -> i32 {
         0
     }
+    fn unit_exists(&self, _: ProcUnit) -> bool {
+        false
+    }
+    fn victim_is_player(&self) -> bool {
+        false
+    }
+    fn owner_cooldown_spells(&self) -> Vec<u32> {
+        Vec::new()
+    }
+    fn owner_mainhand(&self) -> Option<(u32, bool)> {
+        None
+    }
+    fn owner_spell_mod(&self, _: &SpellEntry, _: u32, value: f32) -> f32 {
+        value
+    }
+    fn owner_spell_power(&self, _: u32) -> i32 {
+        0
+    }
 }
 
 /** @brief `OnProc` of the holder's script; None when it has none or it defers to the aura type handler. */
@@ -232,6 +263,16 @@ pub fn on_proc(
         "spell_rogue_blade_flurry" => rogue::blade_flurry(ctx, h, eff, rng, out),
         "spell_druid_aessinas_bloom" => return druid::aessinas_bloom(ctx, h),
         "spell_hunter_experimental_ammunition" => hunter::experimental_ammunition(ctx, h, aura, out),
+        "spell_paladin_blessed_strikes" => paladin::blessed_strikes(ctx, h, rng, out),
+        "spell_paladin_daybreak_proc" => paladin::daybreak_proc(ctx, h, eff, out),
+        "spell_paladin_illumination" => paladin::illumination(ctx, h, aura, out),
+        "spell_paladin_judgement_of_light_wisdom" => paladin::judgement_of_light_wisdom(ctx, h, out),
+        "spell_paladin_repent" => paladin::repent(ctx, h, eff, out),
+        "spell_paladin_repentance_passive" => paladin::repentance_passive(ctx, out),
+        "spell_paladin_righteous_defense" => paladin::righteous_defense(ctx, h, eff, out),
+        "spell_paladin_sanctified_command" => paladin::sanctified_command(ctx, aura, out),
+        "spell_paladin_seal_of_righteousness" => return paladin::seal_of_righteousness(ctx, h, eff, aura, rng, out),
+        "spell_paladin_shield_specialization" => paladin::shield_specialization(ctx, h, eff, cooldown, out),
         "spell_hunter_improved_mend_pet" => hunter::improved_mend_pet(ctx, h, aura, rng, out),
         "spell_hunter_improved_primal_aspects" => hunter::improved_primal_aspects(ctx, h, eff, aura, out),
         "spell_hunter_lock_and_load" => hunter::lock_and_load(h, out),
@@ -284,6 +325,12 @@ pub fn on_check_proc(
         "spell_rogue_setup" => Some((rogue::setup_check(aura_spell, q, world, rng), None)),
         "spell_druid_aessinas_bloom" => druid::aessinas_bloom_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_hunter_coordinated_assault" => hunter::coordinated_assault_check(q, world).map(|c| (c, None)),
+        "spell_paladin_conviction_seals" => paladin::conviction_seals_check(aura_spell, q, rng).map(|c| (c, None)),
+        "spell_paladin_eye_for_an_eye" => Some((paladin::eye_for_an_eye_check(q), None)),
+        "spell_paladin_improved_lay_on_hands" => Some((paladin::improved_lay_on_hands_check(q), None)),
+        "spell_paladin_repentance_passive" => Some((paladin::repentance_passive_check(q, world), None)),
+        "spell_paladin_sanctified_command" => Some((paladin::sanctified_command_check(q), None)),
+        "spell_paladin_seal_of_righteousness" => paladin::seal_of_righteousness_check(q, rng).map(|c| (c, None)),
         "spell_hunter_experimental_ammunition" => Some((hunter::experimental_ammunition_check(q, world), None)),
         "spell_hunter_improved_primal_aspects" => hunter::improved_primal_aspects_check(q, world).map(|c| (c, None)),
         "spell_hunter_lock_and_load" | "spell_hunter_piercing_shots" => hunter::alive_victim_check(q, world).map(|c| (c, None)),
@@ -293,6 +340,11 @@ pub fn on_check_proc(
         "spell_priest_book_of_prayer" => Some(priest::book_of_prayer_check(q, state, maps)),
         _ => None,
     }
+}
+
+/** @brief `WorldTimer::getMSTimeDiff`: wraps around at 2^32. */
+fn ms_diff(old: u32, new: u32) -> u32 {
+    if old > new { (u32::MAX - old).wrapping_add(new).min(old - new) } else { new - old }
 }
 
 /** @brief C++ `int32(float)` on x86 (cvttss2si): out of range or NaN gives `INT32_MIN`, where Rust `as` saturates. */

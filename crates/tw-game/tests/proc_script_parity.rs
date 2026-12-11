@@ -30,8 +30,9 @@ struct Case {
     cooldowns: HashSet<(char, u32)>,
     /** @brief `aura=` tokens: the unit (O, V) and the aura. */
     aura_list: Vec<(char, AuraView)>,
-    /** @brief `tspell=` tokens: id, base points 0, dice 0, amplitude 0. */
-    tspells: Vec<(u32, i32, u32, u32)>,
+    /** @brief Spells of `tspell=` (id, base points 0, dice 0, amplitude 0, mana cost) and `cdspell=` (an owner
+     * cooldown: id, family, flags) tokens, in token order: a later token with the same id wins. */
+    extra_spells: Vec<SpellEntry>,
 }
 
 /** @brief The GUID behind a case's caster name. */
@@ -54,8 +55,19 @@ impl Case {
                 "v_aura" => drop(c.victim_auras.insert(v.parse().expect("aura"))),
                 "tspell" => {
                     let x: Vec<&str> = v.split(':').collect();
-                    let amp = x.get(3).map_or(0, |a| a.parse().expect("amplitude"));
-                    c.tspells.push((x[0].parse().expect("id"), x[1].parse().expect("bp"), x[2].parse().expect("dice"), amp));
+                    let mut t = SpellEntry { id: x[0].parse().expect("id"), ..Default::default() };
+                    t.effect_base_points[0] = x[1].parse().expect("bp");
+                    t.effect_base_dice[0] = x[2].parse().expect("dice");
+                    t.effect_amplitude[0] = x.get(3).map_or(0, |a| a.parse().expect("amplitude"));
+                    t.mana_cost = x.get(4).map_or(0, |a| a.parse().expect("mana"));
+                    c.extra_spells.push(t);
+                }
+                "cdspell" => {
+                    let x: Vec<&str> = v.split(':').collect();
+                    let id = x[0].parse().expect("id");
+                    let flags = u64::from_str_radix(x[2], 16).expect("flags");
+                    c.extra_spells.push(SpellEntry { id, spell_family_name: x[1].parse().expect("family"), spell_family_flags: flags, ..Default::default() });
+                    c.cooldowns.insert(('O', id));
                 }
                 "aura" => {
                     let x: Vec<&str> = v.split(':').collect();
@@ -210,6 +222,27 @@ impl ProcWorld for Case {
     fn spell_duration(&self, _: &SpellEntry) -> i32 {
         self.s("dur").parse().unwrap_or(0)
     }
+    fn unit_exists(&self, unit: ProcUnit) -> bool {
+        self.unit_name(unit).is_some()
+    }
+    fn victim_is_player(&self) -> bool {
+        self.s("v_player") == "1"
+    }
+    fn owner_cooldown_spells(&self) -> Vec<u32> {
+        let mut v: Vec<u32> = self.cooldowns.iter().filter(|c| c.0 == 'O').map(|c| c.1).collect();
+        v.sort_unstable();
+        v
+    }
+    fn owner_mainhand(&self) -> Option<(u32, bool)> {
+        let (delay, one) = self.s("mh").split_once(':')?;
+        Some((delay.parse().expect("delay"), one == "1"))
+    }
+    fn owner_spell_mod(&self, _: &SpellEntry, _: u32, value: f32) -> f32 {
+        if self.owner_is_player() { value + self.f("chance_mod", 0.0) } else { value }
+    }
+    fn owner_spell_power(&self, _: u32) -> i32 {
+        self.s("spower").parse().unwrap_or(0)
+    }
 }
 
 impl Case {
@@ -256,6 +289,11 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
         ProcAction::Cooldown { spell, seconds } => format!("ucd:O:{spell}:{seconds}"),
         ProcAction::AddToCurrentSpell { spell } => format!("addcur:{spell}"),
         ProcAction::ClearCooldown { spell } => format!("clearcd:{spell}"),
+        ProcAction::CastAs { caster, target, spell, by_spell, original } => {
+            format!("castas:{}:{}:{spell}:{by_spell}:{}", name(*caster), name(*target), name(*original))
+        }
+        ProcAction::Energize { spell, amount, power } => format!("energize:{spell}:{amount}:{power}"),
+        ProcAction::ItemCombatSpell { att } => format!("itemcombat:{att}"),
         ProcAction::Heal { amount, spell } => format!("heal:{amount}:{spell}"),
         ProcAction::HolderState { .. } => return None,
         ProcAction::RefreshAura { target, spell, caster } => {
@@ -296,12 +334,16 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
     let mut aura_spell = SpellEntry {
         id: c.u("a_id"),
         script_name: script.to_owned(),
+        spell_family_name: c.u("a_fam"),
+        spell_family_flags: u64::from_str_radix(c.s("a_ff"), 16).unwrap_or(0),
         ..Default::default()
     };
     aura_spell.effect_trigger_spell[eff] = c.u("a_trig");
     aura_spell.proc_chance = c.u("a_chance");
     aura_spell.effect_base_points[0] = c.s("a_bp0").parse().unwrap_or(0);
     aura_spell.effect_base_dice[0] = c.u("a_dice0");
+    aura_spell.effect_base_points[2] = c.s("a_bp2").parse().unwrap_or(0);
+    aura_spell.school = c.u("a_school");
     let proc_spell = c.keys.contains_key("p_id").then(|| {
         let mut emech = [0; 3];
         for (i, m) in c.s("p_emech").split(':').filter(|x| !x.is_empty()).enumerate() {
@@ -316,6 +358,9 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             mana_cost: c.u("p_mana"),
             mana_cost_percentage: c.u("p_manapct"),
             spell_visual: c.u("p_vis"),
+            spell_icon_id: c.u("p_icon"),
+            category: c.u("p_cat"),
+            dmg_class: c.u("p_dc"),
             mechanic: c.u("p_mech"),
             effect_mechanic: emech,
             effect: [c.u("p_e0"), 0, 0],
@@ -334,12 +379,9 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             spells_vec.push(s);
         }
     }
-    for &(id, bp, dice, amp) in &c.tspells {
-        let mut t = SpellEntry { id, ..Default::default() };
-        t.effect_amplitude[0] = amp;
-        t.effect_base_points[0] = bp;
-        t.effect_base_dice[0] = dice;
-        spells_vec.push(t);
+    for t in &c.extra_spells {
+        spells_vec.retain(|s: &SpellEntry| s.id != t.id);
+        spells_vec.push(t.clone());
     }
     let store = SpellStore::from_spells(spells_vec);
     let mut maps = SpellMaps::default();
@@ -439,7 +481,7 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
     if script == "spell_hunter_experimental_ammunition" && st == 0 {
         st = 58109;
     }
-    if script == "spell_priest_book_of_prayer" || script == "spell_hunter_experimental_ammunition" {
+    if ["spell_priest_book_of_prayer", "spell_hunter_experimental_ammunition", "spell_paladin_repent"].contains(&script) {
         head += &format!(" st={st}");
     }
     if c.radius.get() != 0.0 {

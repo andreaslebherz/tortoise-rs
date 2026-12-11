@@ -16,6 +16,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8d rogue (6 hooks) | same harness, 8000 cases | 8000 / 8000, mutation-checked |
 | S8d druid (8 hooks) | same harness, 10000 cases, aura lists on the stub units | 10000 / 10000, mutation-checked |
 | S8d hunter (12 hooks) | same harness, shaped cases for every hook | 10000 / 10000, 4 of 5 mutations caught |
+| S8d paladin (19 hooks) | same harness, ms steps on the 500 ms edge | 10000 / 10000, 7 of 8 mutations caught |
 
 Findings worth telling:
 
@@ -51,6 +52,9 @@ Findings worth telling:
 - **What the mutations cannot see.** Changing Improved Mend Pet's `amount <= roll` to `<` survives: the two
   differ only when the 0-99 roll equals the talent value exactly. Coverage numbers say the branch runs; they do
   not say every edge of it is pinned.
+- **The fake can be wrong too.** Paladin's first diff was in the test, not the port: two tokens named the same
+  spell, C++ kept the last one, the Rust fake kept whichever kind it loaded last. And the C++ harness had never
+  given its third unit a GUID, which only mattered once a script cast "in the name of" that unit.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 

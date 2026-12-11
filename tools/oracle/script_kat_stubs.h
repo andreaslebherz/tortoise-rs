@@ -12,6 +12,7 @@
 #include <ctime>
 #include <deque>
 #include <list>
+#include <vector>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -29,6 +30,8 @@ extern time_t katGameTime;
 
 inline int32 irand(int32 min, int32 max) { return int32(katRand->randInt(max - min)) + min; }
 inline bool roll_chance_i(int chance) { return chance > irand(0, 99); }
+inline uint32 urand(uint32 min, uint32 max) { return katRand->randInt(max - min) + min; }
+inline bool roll_chance_u(uint32 chance) { return chance > urand(0, 99); }
 inline double rand_chance() { return katRand->randExc(100.0); }
 inline bool roll_chance_f(float chance) { return chance > rand_chance(); }
 extern float katChanceMod;
@@ -81,6 +84,12 @@ enum SpellEffects { SPELL_EFFECT_SCHOOL_DAMAGE = 2, SPELL_EFFECT_ADD_COMBO_POINT
 #define PROC_FLAG_TAKE_HARMFUL_SPELL 0x20000
 #define SPELL_EFFECT_NONE 0
 #define SPELLMOD_CHANCE_OF_SUCCESS 18
+#define SPELLMOD_SPELL_BONUS_DAMAGE 24
+#define SPELL_AURA_PROC_TRIGGER_SPELL 42
+#define BASE_ATTACK_TIME 2000
+#define INVENTORY_SLOT_BAG_0 255
+#define EQUIPMENT_SLOT_MAINHAND 15
+extern int32 katSpellPower;
 #define PLAYER_CHEAT_ALWAYS_PROC 1
 #define MAX_EFFECT_INDEX 3
 #define SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK 65
@@ -105,6 +114,8 @@ struct SpellEntry
     uint32 School = 0;
     uint32 procChance = 0;
     uint32 SpellIconID = 0;
+    uint32 Category = 0;
+    uint32 DmgClass = 0;
     uint32 EffectBaseDice[3] = {};
     uint32 EffectAmplitude[3] = {};
     template <typename A, typename B>
@@ -150,6 +161,11 @@ struct SpellEntry
     {
         return SpellFamily(SpellFamilyName) == family && !!(SpellFamilyFlags & BitMask<uint64, Args...>::value);
     }
+    template <ClassFlag... Args>
+    bool IsFitToFamilyMask() const
+    {
+        return !!(SpellFamilyFlags & BitMask<uint64, Args...>::value);
+    }
 };
 
 struct SpellMgr
@@ -178,7 +194,18 @@ struct ObjectGuid
 };
 
 class Unit;
-struct Item;
+struct ItemPrototype
+{
+    uint32 Delay = 0;
+};
+/** @brief The main hand weapon: delay and whether `isOneHandedWeapon()` (the subclass test is the world's). */
+struct Item
+{
+    ItemPrototype proto;
+    bool oneHanded = true;
+    ItemPrototype const* GetProto() const { return &proto; }
+    bool isOneHandedWeapon() const { return oneHanded; }
+};
 
 struct SpellModifier;
 
@@ -238,6 +265,7 @@ public:
     SpellAuraHolder* GetHolder() const { return holder; }
     uint32 GetStackAmount() const { return holder->stack; }
     Unit* GetCaster() const;
+    Unit* GetTarget() const;
     void ApplyModifier(bool, bool = false, bool = false) {}
     void SetInUse(bool) {}
 };
@@ -355,10 +383,28 @@ public:
         katRadius = radius;
         return enemy;
     }
-    void CastSpell(Unit* target, uint32 id, bool, Item* = nullptr, Aura* by = nullptr)
+    void CastSpell(Unit* target, uint32 id, bool, Item* = nullptr, Aura* by = nullptr, ObjectGuid original = ObjectGuid(),
+                   SpellEntry const* = nullptr, SpellEntry const* = nullptr)
     {
-        katOut += " cast:" + std::string(1, name) + ":" + std::string(1, target->name) + ":" + std::to_string(id) + ":" + std::to_string(by ? by->GetId() : 0);
+        katOut += std::string(original.raw ? " castas:" : " cast:") + std::string(1, name) + ":" + std::string(1, target->name) + ":" +
+            std::to_string(id) + ":" + std::to_string(by ? by->GetId() : 0);
+        if (original.raw)
+            katOut += ":" + std::string(1, katName(original));
     }
+    void EnergizeBySpell(Unit*, uint32 id, uint32 amount, Powers p)
+    {
+        katOut += " energize:" + std::to_string(id) + ":" + std::to_string(amount) + ":" + std::to_string(int(p));
+    }
+    mutable std::map<uint32, int> cdMap;
+    std::map<uint32, int> const& GetSpellCooldownMap() const
+    {
+        cdMap.clear();
+        for (uint32 id : cooldowns)
+            cdMap[id] = 0;
+        return cdMap;
+    }
+    Item* mainhand = nullptr;
+    int32 SpellBaseDamageBonusDone(SpellSchoolMask) const { return katSpellPower; }
     void CastCustomSpell(Unit* target, uint32 id, int32 const* bp0, int32 const*, int32 const*, bool, Item* = nullptr, Aura* by = nullptr)
     {
         katOut += " custom:" + std::string(1, name) + ":" + std::string(1, target->name) + ":" + std::to_string(id) + ":" + std::to_string(bp0 ? *bp0 : 0) + ":" + std::to_string(by ? by->GetId() : 0);
@@ -369,11 +415,15 @@ public:
 class Player : public Unit
 {
 public:
-    void ApplySpellMod(uint32, int, float& v) { v += katChanceMod; }
+    void ApplySpellMod(uint32, int, float& v, void* = nullptr) { v += katChanceMod; }
+    Item* GetItemByPos(uint8, uint8) const { return mainhand; }
+    void CastItemCombatSpell(Unit*, WeaponAttackType att) { katOut += " itemcombat:" + std::to_string(int(att)); }
     bool HasOption(int) const { return false; }
 };
 extern Unit* katAuraCaster;
 inline Unit* Aura::GetCaster() const { return katAuraCaster; }
+extern Unit* katAuraTarget;
+inline Unit* Aura::GetTarget() const { return katAuraTarget; }
 class Creature : public Unit
 {
 public:
