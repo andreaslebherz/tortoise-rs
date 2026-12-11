@@ -166,7 +166,13 @@ per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spe
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT S8f periodic AuraScript hooks (OnPeriodicTick/Dummy/Trigger/TickEnd, periodic amount calcs, Brilliance), stoneform dispel immunity, Shadow of Death, Enlighten, then the other AuraScript hooks (periodic, value, absorb), creature casts (S9) and EventAI (step 6),
+NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
+hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
+Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,
+same stack/points/override as `add_from_caster`), (2) `scripts::on_aura_value_calculate` with a `WorldView` owner =
+caster, other = target, (3) `add_from_caster` with the hooked amounts; self-cast/passive paths (`cast_self`,
+`add_aura`) take an optional precomputed override from their world callers. OnAbsorb: Earthen Bulwark in the absorb
+loop (`aura.rs` ~1130). Shadow of Death, Enlighten, remaining periodic scripts that need pets/totems/traps/channels (listed above), creature casts (S9; with them dispel immunity, Stoneform) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725
