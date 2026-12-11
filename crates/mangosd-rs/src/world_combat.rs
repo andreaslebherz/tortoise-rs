@@ -27,7 +27,7 @@ const BASE_MELEERANGE_OFFSET: f32 = 1.33;
 /** @brief `UNIT_DEFAULT_MELEE_Z_LIMIT`: squared height difference melee allows. */
 const MELEE_Z_LIMIT: f32 = 36.0;
 /** @brief MOVEFLAG_MASK_MOVING. */
-const MOVEFLAG_MASK_MOVING: u32 = 0x0400_60CF;
+pub(super) const MOVEFLAG_MASK_MOVING: u32 = 0x0400_60CF;
 /** @brief Eye height for line of sight; C++ uses the model's collision height, not loaded yet. */
 const LOS_HEIGHT: f32 = 2.0;
 /** @brief `Movement.MaxPointsPerPacket`: path points one SMSG_MONSTER_MOVE carries. */

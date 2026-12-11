@@ -565,12 +565,14 @@ PERIODIC = {
     "spell_paladin_improved_devotion_aura": [27850],
     "spell_shaman_calming_river": [47357],
     "spell_mage_arcane_power": [12042],
+    "spell_spell_momentum_passive": [51003],
 }
 INIT = {
     "spell_mage_arcane_meditation": [18462, 18463, 18464, 18465],
     "spell_paladin_improved_devotion_aura": [27850],
     "spell_shaman_calming_river": [47357],
     "spell_mage_amplify_dampen_magic_aura": [8450, 8451, 8455, 10169, 604],
+    "spell_spell_momentum_passive": [51003],
 }
 DEVOTION = [465, 10290, 643, 10291, 1032, 10292, 10293]
 
@@ -720,6 +722,10 @@ def periodic_case(r):
             mx = 10 * r.randint(1, 2000)
             put(t, "o_maxpower", mx)
             put(t, "o_power", r.choice([mx // 10, mx // 10 - 1, mx // 10 + 1]))
+    if script == "spell_spell_momentum_passive":
+        put(t, "pkind", r.choice(["dummy", "dummy", "dummy", "tick"]))
+        t.append(f"o_moving={r.choice([0, 1])}")
+        t.append(f"a_trig={r.choice([51002, 51002, 0, r.randint(1, 60000)])}")
     if script == "spell_shaman_calming_river" and r.random() < 0.7:
         put(t, "pkind", "dummy")
         t.append("o_aura=45527")

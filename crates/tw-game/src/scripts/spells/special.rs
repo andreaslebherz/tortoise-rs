@@ -87,3 +87,18 @@ pub(super) fn frostfire_after_apply(hk: &super::AuraHook, world: &dyn super::Pro
     }
     out.push(cancel_later(hk.spell.id));
 }
+
+/** @brief `spell_spell_momentum_passive::OnPeriodicDummy`: the effect's trigger spell is up while moving and
+ * removed while standing. */
+pub(super) fn spell_momentum_passive_dummy(hk: &super::AuraHook, world: &dyn super::ProcWorld, out: &mut Vec<ProcAction>) {
+    let trigger = hk.spell.effect_trigger_spell[hk.eff];
+    if trigger == 0 {
+        return;
+    }
+    if world.owner_moving() {
+        out.push(super::hook_cast(hk, ProcUnit::Owner, ProcUnit::Owner, trigger, false));
+    } else {
+        out.push(super::hook_remove(ProcUnit::Owner, trigger));
+    }
+}
+

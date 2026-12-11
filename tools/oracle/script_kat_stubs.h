@@ -570,6 +570,8 @@ public:
     }
 
     bool IsAlive() const { return alive; }
+    bool moving = false;
+    bool IsMoving() const { return moving; }
     void Kill(Unit* victim, SpellEntry const* spell, bool) { katOut += std::string(" kill:") + victim->name + ":" + std::to_string(spell->Id); }
     uint32 GetMaxHealth() const { return maxHealth; }
     float GetHealthPercent() const { return healthPct; }

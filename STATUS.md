@@ -150,7 +150,9 @@ mutations caught, hook kind `trigger`; new query `owner_stat`): runs in the worl
 channel retargeting and before the generic cast, also when the effect has no trigger spell; ported Frenzied
 Regeneration (up to 10 rage -> 22845 heal of percent of Stamina per rage), Earthshatterer T3 (28820 drops without a
 Lightning Shield), Mana Tide. C++ finding: Mana Tide's aura is PERIODIC_ENERGIZE, so its trigger hook never runs
-(same in Rust). Not yet: Icicles (channel targets), Frost Trap (traps), Darkmoon vehicle. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
+(same in Rust). Not yet: Icicles (channel targets), Frost Trap (traps), Darkmoon vehicle. Spell Momentum passive
+(51003; L1 3 of 3 mutations caught; new query `owner_moving` = MOVEFLAG_MASK_MOVING of players, creatures false):
+1 s dummy timer, 51002 cast while moving, removed while standing. `TWRS_TRACE_PROCS=1` also traces aura scripts. Test protocol updated
 (sections E, F; build steps).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:

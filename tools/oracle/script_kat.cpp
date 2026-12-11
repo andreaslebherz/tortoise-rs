@@ -126,6 +126,7 @@ int main()
         {"spell_mage_arcane_power", [] { return new spell_mage_arcane_power(); }},
         {"spell_warlock_drain_soul", [] { return new spell_warlock_drain_soul(); }},
         {"spell_druid_frenzied_regeneration", [] { return new spell_druid_frenzied_regeneration(); }},
+        {"spell_spell_momentum_passive", [] { return new spell_spell_momentum_passive(); }},
         {"spell_shaman_mana_tide", [] { return new spell_shaman_mana_tide(); }},
         {"spell_item_earthshatterer_t3_aura", [] { return new spell_item_earthshatterer_t3_aura(); }},
         {"spell_warlock_curse_of_doom", [] { return new spell_warlock_curse_of_doom(); }},
@@ -440,6 +441,7 @@ int main()
             else if (k == "absorbed") absorbed = i();
             else if (k == "o_player") owner.isPlayer = v == "1";
             else if (k == "o_alive") owner.alive = v == "1";
+            else if (k == "o_moving") owner.moving = v == "1";
             else if (k == "o_ptype") owner.powerType = u();
             else if (k == "o_power") owner.power = u();
             else if (k == "o_maxpower") owner.maxPower = u();

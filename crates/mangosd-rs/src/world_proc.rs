@@ -143,6 +143,14 @@ impl ProcWorld for WorldView<'_> {
         self.w.side_fields(self.owner).map_or(0, |f| f.get(UNIT_FIELD_POWER1 + power as u16))
     }
 
+    fn owner_moving(&self) -> bool {
+        match self.owner {
+            ProcSide::Player(a) => self.w.player(a).is_some_and(|p| p.movement.flags & super::combat::MOVEFLAG_MASK_MOVING != 0),
+            // Creature movement splines are not checked yet.
+            ProcSide::Creature(_) => false,
+        }
+    }
+
     fn owner_stat(&self, stat: u32) -> f32 {
         self.w.side_fields(self.owner).map_or(0.0, |f| f.get(UNIT_FIELD_STAT0 + stat as u16) as f32)
     }

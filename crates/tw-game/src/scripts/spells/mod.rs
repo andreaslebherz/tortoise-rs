@@ -54,6 +54,8 @@ pub trait ProcWorld {
     fn owner_max_power(&self, power: u32) -> u32;
     /** @brief `owner->GetStat(stat)`. */
     fn owner_stat(&self, stat: u32) -> f32;
+    /** @brief `owner->IsMoving()` (MOVEFLAG_MASK_MOVING). */
+    fn owner_moving(&self) -> bool;
     /** @brief `owner->GetCreateMana()`. */
     fn owner_create_mana(&self) -> u32;
     /** @brief `owner->GetCreateHealth()`. */
@@ -217,6 +219,9 @@ impl ProcWorld for NoWorld {
     }
     fn owner_stat(&self, _: u32) -> f32 {
         0.0
+    }
+    fn owner_moving(&self) -> bool {
+        false
     }
     fn owner_max_power(&self, _: u32) -> u32 {
         0
@@ -388,6 +393,7 @@ pub fn on_periodic(kind: PeriodicHook, hk: &AuraHook, world: &dyn ProcWorld, out
         (PeriodicHook::Dummy, "spell_shaman_calming_river") => shaman::calming_river_dummy(hk, world, out),
         (PeriodicHook::Dummy, "spell_mage_arcane_meditation") => mage::arcane_meditation_dummy(hk, world, out),
         (PeriodicHook::TickEnd, "spell_mage_arcane_power") => mage::arcane_power_tick_end(hk, world, out),
+        (PeriodicHook::Dummy, "spell_spell_momentum_passive") => special::spell_momentum_passive_dummy(hk, world, out),
         _ => {}
     }
 }
@@ -443,6 +449,7 @@ pub fn on_aura_init(spell: &SpellEntry, a: &mut crate::aura::Aura) {
         "spell_mage_arcane_meditation" if a.eff == 1 && mage::is_arcane_meditation(spell.id) => set_periodic(a, 1000),
         "spell_paladin_improved_devotion_aura" => set_periodic(a, 1000),
         "spell_shaman_calming_river" => set_periodic(a, 5000),
+        "spell_spell_momentum_passive" => set_periodic(a, 1000),
         "spell_mage_amplify_dampen_magic_aura" => match spell.id {
             8450 | 8455 => a.positive = false,
             8451 | 10169 => a.positive = true,

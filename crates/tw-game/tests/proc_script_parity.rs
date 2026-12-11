@@ -170,6 +170,9 @@ impl ProcWorld for Case {
     fn owner_power(&self, _: u32) -> u32 {
         self.u("o_power")
     }
+    fn owner_moving(&self) -> bool {
+        self.s("o_moving") == "1"
+    }
     fn owner_stat(&self, _: u32) -> f32 {
         self.f("o_agi", 0.0)
     }

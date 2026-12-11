@@ -93,6 +93,7 @@ S=$CORE/src/scripts/spells
   python3 -I "$HERE/extract_hooks.py" "$S/spell_druid.cpp" spell_druid_efflorescence:apply spell_druid_moonclaw:apply \
       spell_druid_frenzied_regeneration:trigger
   python3 -I "$HERE/extract_hooks.py" "$S/spell_shaman.cpp" spell_shaman_mana_tide:trigger
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_special.cpp" spell_spell_momentum_passive:periodic
   python3 -I "$HERE/extract_functions.py" "$S/spell_item.cpp" 'bool HasLightningShield('
   python3 -I "$HERE/extract_hooks.py" "$S/spell_item.cpp" spell_item_earthshatterer_t3_aura:trigger
   python3 -I "$HERE/extract_hooks.py" "$S/spell_hunter.cpp" spell_hunter_eyes_of_the_beast:apply
