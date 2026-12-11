@@ -21,6 +21,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8d warlock (9 hooks) | same harness, pets and charms on the stubs | 10000 / 10000, 6 of 7 mutations caught (Hellfire's 13/15 vs 13/14 is a 0.06 % window) |
 | S8d item, part 1 (19 hooks) | same harness, victim class and power type | 10000 / 10000, 11 of 12 mutations caught (the 12th cannot differ: a `uint32` times 0.1 never overflows `int32`) |
 | S8d item, part 2 (2 hooks) | same harness, absorb/resist and a damage log on the stubs, 2-9 procs in a row | 10000 / 10000, 10 of 11 mutations caught (the 11th cannot differ: `<` vs `<=` both give 0 when equal) |
+| S8d special (2 hooks) | same harness | 10000 / 10000, 3 of 5 mutations caught (one exact-roll edge, one multiply that is the same in signed and unsigned) |
 
 Findings worth telling:
 

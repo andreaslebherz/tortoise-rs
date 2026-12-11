@@ -48,6 +48,8 @@ pub enum ProcAction {
     TriggerDamage { spell: u32, eff: usize },
     /** @brief `RemoveAurasByCasterSpell(spell, caster)` on the owner. */
     RemoveByCasterSpell { spell: u32, caster: u64 },
+    /** @brief `owner->ModifyHealth(amount)`: health changes without a heal log. */
+    ModifyHealth { amount: i32 },
     /** @brief `caster` hits `target` with `spell` outside the spell pipeline: the damage log shows `damage` with
      * `absorb` and `resist`, `dealt` is what actually comes off. */
     SpellDamage { caster: ProcUnit, target: ProcUnit, spell: u32, school_mask: u32, damage: u32, absorb: u32, resist: i32, dealt: u32 },

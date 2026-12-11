@@ -95,7 +95,8 @@ item part 1 (19 hooks: Dreamwalker/T3 set procs, class-role buffs, mana refunds,
 Renewal; extra attacks are not modelled, so Unrelenting Strikes never passes its check live)),
 item part 2 (Impending Doom returns a `SpellDamage` intent, reported until creature spell damage lands in S9;
 Whispers of Aln keeps accumulated damage and the released flag in a now 64-bit `script_state`; its release on
-expiry is an OnAfterApply hook, not ported yet).
+expiry is an OnAfterApply hook, not ported yet), special (Freezing Cold, Vampirism via a silent `ModifyHealth`).
+All proc hooks of the spell script files are ported (no proc hooks in spells_turtle.cpp).
 L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:
 `ModifyPower`, `StackAura` (Ignite grows the victim's aura: `UnitAuras::restack`), `OwnerState` (C++ static
@@ -103,7 +104,7 @@ per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spe
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT S8d special, creature casts (S9) and EventAI (step 6),
+NEXT aura apply hooks (Shadow of Death, Enlighten, Whispers of Aln expiry), creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

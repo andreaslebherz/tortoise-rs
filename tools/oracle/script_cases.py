@@ -72,6 +72,7 @@ PROC = {
     "spell_item_trifang_shredders": [58185],
     "spell_item_wild_regeneration": [44070],
     "spell_item_impending_doom": [44080],
+    "spell_vampirism": [45420, 45424, 51001],
     "spell_item_whispers_of_aln": [58231],
     "spell_loop_of_infused_renewal": [51022],
     "spell_warlock_cheat_death": [28845],
@@ -104,6 +105,7 @@ CHECK = {
     "spell_paladin_seal_of_righteousness": [20154, 21084, 20293],
     "spell_shaman_call_of_earth": [58238, 58239, 1],
     "spell_shaman_elemental_weapons": [16266, 29080, 1],
+    "spell_freezing_cold_passive": [51276],
     "spell_item_bonus_healing": [45842],
     "spell_item_unrelenting_strikes": [49368],
     "spell_item_vial_of_potent_venoms": [45417],
@@ -318,6 +320,14 @@ def shape(r, script, t):
             t.append(f"cd=O:{r.choice([26364, 26363, 26370])}")
         if script in ("spell_shaman_call_of_earth", "spell_shaman_undertow", "spell_shaman_elemental_weapons"):
             shaman_holders(r, script, t)
+    elif script in ("spell_freezing_cold_passive", "spell_vampirism"):
+        put(t, "flag", r.choice([0x10000, 0x10000, 4, 0x10000 | 4, 0]))
+        put(t, "ex", r.choice([1, 2, 0x80000 | 1, 0]))
+        put(t, "o_alive", r.choice([1, 1, 1, 0]))
+        put(t, "damage", r.choice([0, 1, 2, 99, r.randint(3, 3000), 3000000000]))
+        put(t, "amount", r.choice([0, 1, r.randint(1, 100), -5]))
+        if r.random() < 0.2:
+            t[:] = [x for x in t if not x.startswith("p_")]
     elif script.startswith(("spell_item_", "spell_loop_")):
         put(t, "victim", r.choice(["alive", "alive", "dead", "none"]))
         put(t, "is_victim", r.choice([0, 0, 1]))
@@ -552,7 +562,7 @@ def main():
             t.append(f"e_pct={r.choice([20.0, 19.99, 20.01, r.uniform(0, 100)]):.2f}")
             t.append(f"e_armor={r.randint(1, 100)}")
         t.append(steps(r, pid, script))
-        if not check or script.startswith(("spell_hunter_", "spell_paladin_", "spell_shaman_", "spell_warlock_", "spell_item_", "spell_loop_")):
+        if not check or script.startswith(("spell_hunter_", "spell_paladin_", "spell_shaman_", "spell_warlock_", "spell_item_", "spell_loop_", "spell_freezing", "spell_vampirism")):
             shape(r, script, t)
         for k in ("r1", "r2"):
             if r.random() < 0.8:

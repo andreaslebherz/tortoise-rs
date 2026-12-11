@@ -422,6 +422,7 @@ public:
         *resist = katResist;
     }
     void DealDamageMods(Unit*, uint32&, uint32*) {}
+    void ModifyHealth(int32 v) { katOut += " modhp:" + std::to_string(v); }
     void SendSpellNonMeleeDamageLog(Unit* target, uint32 id, uint32 damage, SpellSchoolMask school, uint32 absorb, int32 resist, bool, uint32, bool)
     {
         katDamageLog = std::string(1, name) + ":" + std::string(1, target->name) + ":" + std::to_string(id) + ":" + std::to_string(school) + ":" + std::to_string(damage) + ":" + std::to_string(absorb) + ":" + std::to_string(resist);

@@ -341,6 +341,7 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
             format!("custom:{}:{}:{spell}:{}:{by_spell}", name(*caster), name(*target), bp[0])
         }
         ProcAction::RemoveSpell { spell } => format!("remove:{spell}"),
+        ProcAction::ModifyHealth { amount } => format!("modhp:{amount}"),
         ProcAction::SpellDamage { caster, target, spell, school_mask, damage, absorb, resist, dealt } => {
             format!("spelldmg:{}:{}:{spell}:{school_mask}:{damage}:{absorb}:{resist}:{dealt}", name(*caster), name(*target))
         }

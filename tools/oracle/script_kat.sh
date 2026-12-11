@@ -85,6 +85,7 @@ S=$CORE/src/scripts/spells
       spell_item_ten_storms_lightning_shield spell_item_totemic_power spell_item_trifang_shredders \
       spell_item_unrelenting_strikes spell_item_vial_of_potent_venoms spell_item_wild_regeneration \
       spell_loop_of_infused_renewal
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_special.cpp" spell_freezing_cold_passive spell_vampirism
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

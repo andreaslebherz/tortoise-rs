@@ -953,6 +953,15 @@ impl World {
                     self.send_to_viewers(guid, &Packet::new(op::SMSG_SPELLHEALLOG, tw_game::spell_damage::heal_log(guid, guid, spell, amount, false)));
                 }
             }
+            ProcAction::ModifyHealth { amount } => {
+                if let ProcSide::Player(account) = owner
+                    && let Some(p) = self.player_mut(account)
+                    && !p.combat.dead
+                {
+                    let (cur, max) = (p.fields.get(UNIT_FIELD_HEALTH), p.fields.get(UNIT_FIELD_MAXHEALTH));
+                    p.fields.set(UNIT_FIELD_HEALTH, cur.saturating_add_signed(amount).min(max));
+                }
+            }
             ProcAction::HolderState { .. } => {}
             ProcAction::SetCharges { spell, charges } => {
                 self.with_auras(owner, |ua, _| {

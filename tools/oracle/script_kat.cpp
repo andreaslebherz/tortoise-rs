@@ -97,6 +97,8 @@ int main()
         {"spell_warlock_pyroclasm", [] { return new spell_warlock_pyroclasm(); }},
         {"spell_warlock_shadow_vulnerability", [] { return new spell_warlock_shadow_vulnerability(); }},
         {"spell_warlock_unleashed_potential", [] { return new spell_warlock_unleashed_potential(); }},
+        {"spell_freezing_cold_passive", [] { return new spell_freezing_cold_passive(); }},
+        {"spell_vampirism", [] { return new spell_vampirism(); }},
         {"spell_item_impending_doom", [] { return new spell_item_impending_doom(); }},
         {"spell_item_whispers_of_aln", [] { return new spell_item_whispers_of_aln(); }},
         {"spell_item_bonus_healing", [] { return new spell_item_bonus_healing(); }},

@@ -12,6 +12,7 @@ mod paladin;
 mod priest;
 mod rogue;
 mod shaman;
+mod special;
 mod warlock;
 mod warrior;
 
@@ -366,6 +367,7 @@ pub fn on_proc(
         "spell_item_trifang_shredders" => item::trifang_shredders(ctx, h, rng, out),
         "spell_item_wild_regeneration" => return item::wild_regeneration(ctx),
         "spell_loop_of_infused_renewal" => item::loop_of_infused_renewal(ctx, out),
+        "spell_vampirism" => special::vampirism(ctx, aura, out),
         "spell_warlock_cheat_death" => return warlock::cheat_death(ctx),
         "spell_warlock_felstone" => warlock::felstone(ctx, h, aura, out),
         "spell_warlock_pyroclasm" => warlock::pyroclasm(ctx, h, out),
@@ -440,6 +442,7 @@ pub fn on_check_proc(
         "spell_item_unrelenting_strikes" => item::unrelenting_strikes_check(q, world).map(|c| (c, None)),
         "spell_item_vial_of_potent_venoms" => item::vial_of_potent_venoms_check(q).map(|c| (c, None)),
         "spell_loop_of_infused_renewal" => item::loop_of_infused_renewal_check(q).map(|c| (c, None)),
+        "spell_freezing_cold_passive" => Some((special::freezing_cold_passive_check(q, rng), None)),
         "spell_warlock_consequences" => warlock::consequences_check(world).map(|c| (c, None)),
         "spell_warlock_pyroclasm" => Some((warlock::pyroclasm_check(aura_spell, q, world, rng), None)),
         "spell_warlock_shadow_vulnerability" => Some((warlock::shadow_vulnerability_check(aura_spell, q, world, rng), None)),
