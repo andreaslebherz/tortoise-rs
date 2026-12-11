@@ -76,14 +76,18 @@ Blizzard, Icicles root), rogue (Setup check with chance mod + roll; Blade Flurry
 Thieves on the aura's caster with `UnitCooldown`, Improved Ambush, Setup; Shadow of Death fails until its apply
 hook is ported), druid (Aessina's Bloom check; Aessina's Bloom, Balance of All Things, Carnage, Cenarion
 Blessing, Eclipse, Primal Fury, Thorns explosion; `ProcWorld::unit_auras` = `GetAurasByType` source, `RefreshAura`
-intent; lowest-HP friend = players only; `RefreshAura` sends no duration update yet). L1 now 10000/10000
+intent; lowest-HP friend = players only; `RefreshAura` sends no duration update yet), hunter (checks: Coordinated Assault, Experimental Ammunition,
+Improved Primal Aspects, Lock and Load, Piercing Shots, Swift Aspects; procs: Experimental Ammunition rotation
+in `Holder::script_state` via `HolderState`, Improved Mend Pet, Improved Primal Aspects `Heal`, Lock and Load
+`ClearCooldown`, Piercing Shots ticks from `spell_duration`, Swift Aspects; `ProcQuery.att`; Heal of creature
+owners not applied). L1 now 10000/10000
 (generator steers hard-to-reach success paths) incl. multi-proc sequences (steps=, per-owner memory). New intents:
 `ModifyPower`, `StackAura` (Ignite grows the victim's aura: `UnitAuras::restack`), `OwnerState` (C++ static
 per-owner maps -> `World::proc_script_state`); `Cast::serial` (C++ compares `Spell*`), creature
 `mechanic_immune_mask` loaded. Not ported: Enlighten, Lightwell, Ignite's threat split by contributor (no threat
 tables). World gaps: second-target search players-only over visible creatures, no LoS; `Spell::m_absorbed` not
 tracked (Ignite adds 0).
-NEXT S8d hunter/paladin/shaman/warlock/item/special, creature casts (S9) and EventAI (step 6),
+NEXT S8d paladin/shaman/warlock/item/special, creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

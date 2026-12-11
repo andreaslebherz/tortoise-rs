@@ -182,6 +182,8 @@ pub struct ProcQuery<'a> {
     pub proc_extra: u32,
     pub is_victim: bool,
     pub triggered_by_aura_or_item: bool,
+    /** @brief `WeaponAttackType` of the event (0 base, 1 off hand, 2 ranged). */
+    pub att: usize,
 }
 
 /** @brief `IsTriggeredAtSpellProcEvent` with the aura script's `OnCheckProc` (after the Flurry and Blind

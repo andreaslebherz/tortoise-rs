@@ -94,6 +94,7 @@ fn matches_cpp_proc_checks() {
             proc_extra: u("pex"),
             is_victim: u("victim") != 0,
             triggered_by_aura_or_item: u("trig") != 0,
+            att: 0,
         };
         let mut rng = MtRand::from_seed(u("seed"));
         let r = match proc_event::is_triggered(&events, &owner, &q, &mut rng) {

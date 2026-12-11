@@ -60,6 +60,12 @@ pub enum ProcAction {
     UnitCooldown { unit: ProcUnit, spell: u32, seconds: u32 },
     /** @brief `RefreshHolder()` of `target`'s first holder of `spell` cast by `caster`: full duration again. */
     RefreshAura { target: ProcUnit, spell: u32, caster: u64 },
+    /** @brief `RemoveSpellCooldown(spell)` of the owner. */
+    ClearCooldown { spell: u32 },
+    /** @brief `DealHeal(owner, amount)`: a direct heal of the owner without a spell cast. */
+    Heal { amount: u32, spell: u32 },
+    /** @brief The aura script's new member state for this holder. */
+    HolderState { state: u32 },
     /** @brief `ModifyPower(power, delta)` on the owner. */
     ModifyPower { power: u32, delta: i32 },
     /** @brief A script resizing an aura already on `target` (Ignite): `SetStackAmount(stack)`, the effect's
@@ -85,6 +91,8 @@ pub struct ProcHolder<'a> {
     pub charges: u32,
     pub auras: [Option<ProcAura>; MAX_EFFECT_INDEX],
     pub event: Option<&'a ProcEvent>,
+    /** @brief The aura script's member state (`Holder::script_state`). */
+    pub script_state: u32,
 }
 
 /** @brief What the handlers know about the event and both units. */

@@ -5,6 +5,7 @@
  */
 
 mod druid;
+mod hunter;
 mod mage;
 mod priest;
 mod rogue;
@@ -84,6 +85,8 @@ pub trait ProcWorld {
     fn owner_spell_crit(&self, school: u32) -> f32;
     /** @brief `FindLowestHpFriendlyUnit(radius)`. */
     fn lowest_hp_friend(&self, radius: f32) -> Option<u64>;
+    /** @brief `spell->CalculateDuration(owner, victim)` in ms (-1 = permanent). */
+    fn spell_duration(&self, spell: &SpellEntry) -> i32;
 }
 
 /** @brief One aura effect on a unit, with what scripts read of its spell. */
@@ -210,6 +213,9 @@ impl ProcWorld for NoWorld {
     fn lowest_hp_friend(&self, _: f32) -> Option<u64> {
         None
     }
+    fn spell_duration(&self, _: &SpellEntry) -> i32 {
+        0
+    }
 }
 
 /** @brief `OnProc` of the holder's script; None when it has none or it defers to the aura type handler. */
@@ -225,6 +231,12 @@ pub fn on_proc(
     Some(match h.spell.script_name.as_str() {
         "spell_rogue_blade_flurry" => rogue::blade_flurry(ctx, h, eff, rng, out),
         "spell_druid_aessinas_bloom" => return druid::aessinas_bloom(ctx, h),
+        "spell_hunter_experimental_ammunition" => hunter::experimental_ammunition(ctx, h, aura, out),
+        "spell_hunter_improved_mend_pet" => hunter::improved_mend_pet(ctx, h, aura, rng, out),
+        "spell_hunter_improved_primal_aspects" => hunter::improved_primal_aspects(ctx, h, eff, aura, out),
+        "spell_hunter_lock_and_load" => hunter::lock_and_load(h, out),
+        "spell_hunter_piercing_shots" => hunter::piercing_shots(ctx, h, aura, out),
+        "spell_hunter_swift_aspects" => hunter::swift_aspects(ctx, h, out),
         "spell_druid_balance_of_all_things" => druid::balance_of_all_things(ctx, h, eff, aura, out),
         "spell_druid_carnage" => druid::carnage(ctx, h, eff, aura, rng, out),
         "spell_druid_cenarion_blessing" => druid::cenarion_blessing(ctx, h, out),
@@ -271,6 +283,11 @@ pub fn on_check_proc(
     match aura_spell.script_name.as_str() {
         "spell_rogue_setup" => Some((rogue::setup_check(aura_spell, q, world, rng), None)),
         "spell_druid_aessinas_bloom" => druid::aessinas_bloom_check(aura_spell, q, world).map(|c| (c, None)),
+        "spell_hunter_coordinated_assault" => hunter::coordinated_assault_check(q, world).map(|c| (c, None)),
+        "spell_hunter_experimental_ammunition" => Some((hunter::experimental_ammunition_check(q, world), None)),
+        "spell_hunter_improved_primal_aspects" => hunter::improved_primal_aspects_check(q, world).map(|c| (c, None)),
+        "spell_hunter_lock_and_load" | "spell_hunter_piercing_shots" => hunter::alive_victim_check(q, world).map(|c| (c, None)),
+        "spell_hunter_swift_aspects" => hunter::swift_aspects_check(q, world).map(|c| (c, None)),
         "spell_mage_flash_freeze" => mage::flash_freeze_check(q, world).map(|c| (c, None)),
         "spell_priest_inspiration" => Some((priest::inspiration_check(q), None)),
         "spell_priest_book_of_prayer" => Some(priest::book_of_prayer_check(q, state, maps)),

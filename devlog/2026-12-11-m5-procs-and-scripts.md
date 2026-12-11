@@ -15,6 +15,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8d mage (10 hooks), with proc sequences | same harness, 6000 cases, some 2-9 procs in a row | 6000 / 6000, mutation-checked |
 | S8d rogue (6 hooks) | same harness, 8000 cases | 8000 / 8000, mutation-checked |
 | S8d druid (8 hooks) | same harness, 10000 cases, aura lists on the stub units | 10000 / 10000, mutation-checked |
+| S8d hunter (12 hooks) | same harness, shaped cases for every hook | 10000 / 10000, 4 of 5 mutations caught |
 
 Findings worth telling:
 
@@ -47,6 +48,9 @@ Findings worth telling:
   almost never line up a Ferocious Bite, combo points, a won roll and the owner's own Rake on the target. The
   generator now steers part of the cases into those paths; then two of three mutations that had slipped
   through were caught.
+- **What the mutations cannot see.** Changing Improved Mend Pet's `amount <= roll` to `<` survives: the two
+  differ only when the 0-99 roll equals the talent value exactly. Coverage numbers say the branch runs; they do
+  not say every edge of it is pinned.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 

@@ -185,6 +185,7 @@ fn matches_cpp_proc_handlers() {
             charges,
             auras: c.auras,
             event: event.as_ref(),
+            script_state: 0,
         };
         let mut rng = MtRand::from_seed(c.u("seed"));
         let out = ph::handle_holder(&ctx, &holder, event.map_or(0, |e| e.cooldown), &mut rng);

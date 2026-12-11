@@ -38,6 +38,12 @@ PROC = {
     "spell_druid_eclipse": [51444, 51445],
     "spell_druid_primal_fury": [16958, 16961],
     "spell_druid_thorns_explosion": [46431, 46432],
+    "spell_hunter_experimental_ammunition": [58108],
+    "spell_hunter_improved_mend_pet": [19572, 19573],
+    "spell_hunter_improved_primal_aspects": [51494],
+    "spell_hunter_lock_and_load": [52920],
+    "spell_hunter_piercing_shots": [51511],
+    "spell_hunter_swift_aspects": [19552, 19553, 19554, 19555, 19556, 4446],
 }
 CHECK = {
     "spell_mage_flash_freeze": [51999, 52501],
@@ -45,6 +51,12 @@ CHECK = {
     "spell_rogue_setup": [13983, 14070, 14071],
     "spell_priest_inspiration": [14892, 15362, 15363],
     "spell_priest_book_of_prayer": [52943, 52944],
+    "spell_hunter_coordinated_assault": [51539],
+    "spell_hunter_experimental_ammunition": [58108],
+    "spell_hunter_improved_primal_aspects": [51494],
+    "spell_hunter_lock_and_load": [52920],
+    "spell_hunter_piercing_shots": [51511],
+    "spell_hunter_swift_aspects": [19552, 19556],
 }
 ENRAGED = [12328, 1719, 12880, 14201, 14202, 14203, 14204, 28682]
 SPECIAL_PROC = [26654, 12723, 1680, 20647, 52942, 2054, 2050, 1449, 10, 22482]
@@ -89,6 +101,18 @@ def shape(r, script, t):
         put(t, "enemy", 1)
         put(t, "e_pct", f"{r.choice([20.0, 19.99, 20.01, 5.0, 80.0]):.2f}")
         put(t, "e_armor", r.choice([1, r.randint(1, 100)]))
+    elif script.startswith("spell_hunter_"):
+        put(t, "victim", r.choice(["alive", "alive", "dead"]))
+        put(t, "is_victim", r.choice([0, 0, 1]))
+        put(t, "damage", r.choice([r.randint(1, 3000), 0, 4000000000]))
+        put(t, "p_fam", 9)
+        put(t, "p_id", r.choice([2973, 14266, 3044, 14287, 3035, 45974, 19434, 1510, 75]))
+        put(t, "p_ff", f"{r.choice([1 << 17, 1 << 17, 1 << 3, 0]):x}")
+        put(t, "flag", r.choice([4, 16, 64, 4 | 16, 0x4000, 0]))
+        put(t, "ex", r.choice([1, 2, 3, 0, 0x10]))
+        put(t, "state", r.choice([0, 58109, 58110, 58111, 7]))
+        for a in r.sample([13165, 25296, 45650, 51501, 58109, 58110, 58111, 1, 2], r.randint(0, 3)):
+            t.append(f"o_aura={a}")
     elif script == "spell_druid_eclipse":
         put(t, "eff", 0)
         put(t, "a_trig", r.choice([51442, 51443, 51443, 7]))
@@ -144,7 +168,7 @@ def proc_spell(r, t):
 
 def steps(r, pid, script):
     """@brief World time steps: game seconds, ms, the owner's cast serial and spell (0 = not casting)."""
-    n = r.randint(2, 9) if script == "spell_mage_resonance_cascade" else 1
+    n = r.randint(2, 9) if script in ("spell_mage_resonance_cascade", "spell_hunter_experimental_ammunition") else 1
     gt, ms, serial, out = r.randint(1000, 10**6), r.randint(0, 2**32 - 1), 0, []
     for _ in range(n):
         gt += r.choice([0, 0, 1, 2, 3, 4, r.randint(5, 20)])
@@ -178,6 +202,10 @@ def main():
         t.append(f"chance_mod={r.choice([0, 0, r.uniform(-20, 50)]):.2f}")
         t.append(f"c_exists={r.choice([1, 1, 0])}")
         t.append(f"combo={r.choice([0, r.randint(1, 5)])}")
+        t.append(f"att={r.choice([0, 1, 2, 2])}")
+        t.append(f"dur={r.choice([-1, 0, 8000, 9000, r.randint(1, 30000)])}")
+        if r.random() < 0.85:
+            t.append(f"tspell=51514:0:0:{r.choice([0, 1000, 2000, 3000, r.randint(1, 9000)])}")
         t.append(f"form={r.choice([0, 1, 1, 5])}")
         t.append(f"crit={r.uniform(0, 40):.3f}")
         t.append(f"friend={r.choice([1, 0])}")
@@ -231,7 +259,7 @@ def main():
             t.append(f"e_pct={r.choice([20.0, 19.99, 20.01, r.uniform(0, 100)]):.2f}")
             t.append(f"e_armor={r.randint(1, 100)}")
         t.append(steps(r, pid, script))
-        if not check:
+        if not check or script.startswith("spell_hunter_"):
             shape(r, script, t)
         for k in ("r1", "r2"):
             if r.random() < 0.8:

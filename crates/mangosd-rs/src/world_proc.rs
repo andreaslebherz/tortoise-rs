@@ -272,6 +272,27 @@ impl ProcWorld for WorldView<'_> {
         best.map(|b| b.1)
     }
 
+    fn spell_duration(&self, spell: &tw_game::spell::SpellEntry) -> i32 {
+        // CalculateDuration with the owner as caster: combo points (players), then SPELLMOD_DURATION.
+        let game = &self.w.game;
+        let mut duration = game.rules.duration(spell);
+        if duration == -1 {
+            return duration;
+        }
+        let max = game.rules.max_duration(spell);
+        if let ProcSide::Player(a) = self.owner
+            && let Some(p) = self.w.sessions.get(&a).and_then(|s| s.player.as_ref())
+        {
+            if duration != max {
+                duration += (max - duration) * i32::from(p.combat.combo_points) / 5;
+            }
+            let ad = AuraData { spells: &game.spells, maps: &game.maps, rules: &game.rules };
+            p.auras.apply_spell_mod_i32(&ad, spell, tw_game::defines::spellmod::SPELLMOD_DURATION, &mut duration);
+            duration = duration.max(0);
+        }
+        duration
+    }
+
     fn victim_creature_immune_mask(&self) -> Option<u32> {
         let Some(ProcSide::Creature(i)) = self.other else { return None };
         let c = self.w.creatures.unit(i)?;
@@ -516,6 +537,7 @@ impl World {
                 proc_extra: ex,
                 is_victim,
                 triggered_by_aura_or_item: hit.from_proc,
+                att: hit.att,
             };
             let view = WorldView { w: self, owner, other };
             let (check, state) = proc_event::is_triggered_scripted(&game.procs, &o, &q, h.script_state, &game.maps, &view, rng);
@@ -582,6 +604,12 @@ impl World {
                 eprintln!("mangosd-rs: proc {spell} of {:?} (flag {:#x}, ex {:#x}): {:?}, charge {}", t.owner, t.flag, hit.proc_ex, out.actions, out.drop_charge);
             }
             for a in &out.actions {
+                if let ProcAction::HolderState { state } = *a {
+                    if let Some(h) = self.side_auras_mut(t.owner).and_then(|ua| ua.holders.iter_mut().find(|h| h.serial == t.serial)) {
+                        h.script_state = state;
+                    }
+                    continue;
+                }
                 self.apply_proc_action(t.owner, t.other, a);
             }
             if out.drop_charge && self.side_auras_mut(t.owner).is_some_and(|ua| ua.drop_charge(t.serial)) {
@@ -619,6 +647,7 @@ impl World {
             charges: h.charges,
             auras: std::array::from_fn(|i| h.auras[i].as_ref().map(|a| ProcAura { aura_type: a.aura_type, amount: a.amount, misc: a.misc })),
             event,
+            script_state: h.script_state,
         };
         let has_cooldown = |id: u32| self.side_has_cooldown(t.owner, id);
         let view = WorldView { w: self, owner: t.owner, other: t.other };
@@ -768,6 +797,31 @@ impl World {
                     self.sync_side_auras(side);
                 }
             }
+            ProcAction::ClearCooldown { spell } => {
+                if let ProcSide::Player(account) = owner
+                    && let Some(p) = self.player_mut(account)
+                    && p.casting.cooldowns.remove(&spell).is_some()
+                {
+                    let mut b = spell.to_le_bytes().to_vec();
+                    b.extend_from_slice(&p.guid.to_le_bytes());
+                    if let Some(s) = self.sessions.get_mut(&account) {
+                        s.outbox.push(Packet::new(op::SMSG_CLEAR_COOLDOWN, b));
+                    }
+                }
+            }
+            // Creature owners keep their health: none of the scripts that heal this way run on creatures yet.
+            ProcAction::Heal { amount, spell } => {
+                if let ProcSide::Player(account) = owner
+                    && let Some(p) = self.player_mut(account)
+                    && !p.combat.dead
+                {
+                    let (cur, max) = (p.fields.get(UNIT_FIELD_HEALTH), p.fields.get(UNIT_FIELD_MAXHEALTH));
+                    p.fields.set(UNIT_FIELD_HEALTH, cur.saturating_add(amount).min(max));
+                    let guid = p.guid;
+                    self.send_to_viewers(guid, &Packet::new(op::SMSG_SPELLHEALLOG, tw_game::spell_damage::heal_log(guid, guid, spell, amount, false)));
+                }
+            }
+            ProcAction::HolderState { .. } => {}
             ProcAction::ModifyPower { power, delta } => {
                 if let ProcSide::Player(account) = owner
                     && let Some(p) = self.sessions.get_mut(&account).and_then(|s| s.player.as_mut())

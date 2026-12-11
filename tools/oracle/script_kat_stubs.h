@@ -87,6 +87,12 @@ enum SpellEffects { SPELL_EFFECT_SCHOOL_DAMAGE = 2, SPELL_EFFECT_ADD_COMBO_POINT
 #define SPELL_INTERNAL_DIRECT_DAMAGE 32
 #define PROC_EX_CRITICAL_HIT 0x2
 #define PROC_FLAG_DEAL_HELPFUL_SPELL 0x4000
+#define PROC_FLAG_DEAL_MELEE_SWING 0x4
+#define PROC_FLAG_DEAL_MELEE_ABILITY 0x10
+#define PROC_FLAG_DEAL_RANGED_ATTACK 0x40
+#define PROC_EX_NORMAL_HIT 0x1
+#define SPELL_AURA_DUMMY 4
+extern int32 katDuration;
 #define UNIT_STAT_CAN_NOT_REACT 0x8
 #define ATTACK_DISTANCE 5.0f
 
@@ -100,6 +106,9 @@ struct SpellEntry
     uint32 procChance = 0;
     uint32 SpellIconID = 0;
     uint32 EffectBaseDice[3] = {};
+    uint32 EffectAmplitude[3] = {};
+    template <typename A, typename B>
+    int32 CalculateDuration(A const*, B const*) const { return katDuration; }
     uint32 Effect[3] = {};
     uint32 manaCost = 0;
     uint32 ManaCostPercentage = 0;
@@ -315,6 +324,8 @@ public:
     Spell* GetCurrentSpell(CurrentSpellTypes) const { return current; }
     Aura* GetAura(uint32 id, SpellEffectIndex eff) const { return id == 12654 && eff == EFFECT_INDEX_0 ? ignite : nullptr; }
     void RemoveAurasDueToSpell(uint32 id) { katOut += " remove:" + std::to_string(id); }
+    void RemoveSpellCooldown(uint32 id, bool) { katOut += " clearcd:" + std::to_string(id); }
+    void DealHeal(Unit*, uint32 amount, SpellEntry const* s) { katOut += " heal:" + std::to_string(amount) + ":" + std::to_string(s->Id); }
     void RemoveAurasByCasterSpell(uint32 id, ObjectGuid caster) { katOut += " removecaster:" + std::to_string(id) + ":" + std::to_string(caster.raw); }
     void ModifyPower(Powers p, int32 d) { katOut += " power:" + std::to_string(int(p)) + ":" + std::to_string(d); }
     void CastCustomSpell(Unit* target, SpellEntry const* spell, int32 const* bp0, int32 const* bp1, int32 const* bp2, bool t, Item* item = nullptr, Aura* by = nullptr)

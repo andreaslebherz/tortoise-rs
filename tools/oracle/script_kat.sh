@@ -44,6 +44,11 @@ S=$CORE/src/scripts/spells
   python3 -I "$HERE/extract_hooks.py" "$S/spell_druid.cpp" spell_druid_aessinas_bloom spell_druid_balance_of_all_things \
       spell_druid_carnage spell_druid_cenarion_blessing spell_druid_eclipse spell_druid_primal_fury \
       spell_druid_thorns_explosion
+  sed -n '/^enum HunterSpells/,/^};/p' "$S/spell_hunter.cpp"
+  python3 -I "$HERE/extract_functions.py" "$S/spell_hunter.cpp" 'bool HasAspectOfTheWolf(' 'bool IsAimedShot('
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_hunter.cpp" spell_hunter_coordinated_assault \
+      spell_hunter_experimental_ammunition spell_hunter_improved_mend_pet spell_hunter_improved_primal_aspects \
+      spell_hunter_lock_and_load spell_hunter_piercing_shots spell_hunter_swift_aspects
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

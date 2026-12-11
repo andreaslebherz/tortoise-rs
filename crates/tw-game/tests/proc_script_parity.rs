@@ -30,8 +30,8 @@ struct Case {
     cooldowns: HashSet<(char, u32)>,
     /** @brief `aura=` tokens: the unit (O, V) and the aura. */
     aura_list: Vec<(char, AuraView)>,
-    /** @brief `tspell=` tokens: id, base points 0, dice 0. */
-    tspells: Vec<(u32, i32, u32)>,
+    /** @brief `tspell=` tokens: id, base points 0, dice 0, amplitude 0. */
+    tspells: Vec<(u32, i32, u32, u32)>,
 }
 
 /** @brief The GUID behind a case's caster name. */
@@ -54,7 +54,8 @@ impl Case {
                 "v_aura" => drop(c.victim_auras.insert(v.parse().expect("aura"))),
                 "tspell" => {
                     let x: Vec<&str> = v.split(':').collect();
-                    c.tspells.push((x[0].parse().expect("id"), x[1].parse().expect("bp"), x[2].parse().expect("dice")));
+                    let amp = x.get(3).map_or(0, |a| a.parse().expect("amplitude"));
+                    c.tspells.push((x[0].parse().expect("id"), x[1].parse().expect("bp"), x[2].parse().expect("dice"), amp));
                 }
                 "aura" => {
                     let x: Vec<&str> = v.split(':').collect();
@@ -206,6 +207,9 @@ impl ProcWorld for Case {
     fn lowest_hp_friend(&self, _: f32) -> Option<u64> {
         (self.s("friend") == "1").then_some(6)
     }
+    fn spell_duration(&self, _: &SpellEntry) -> i32 {
+        self.s("dur").parse().unwrap_or(0)
+    }
 }
 
 impl Case {
@@ -251,6 +255,9 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
         }
         ProcAction::Cooldown { spell, seconds } => format!("ucd:O:{spell}:{seconds}"),
         ProcAction::AddToCurrentSpell { spell } => format!("addcur:{spell}"),
+        ProcAction::ClearCooldown { spell } => format!("clearcd:{spell}"),
+        ProcAction::Heal { amount, spell } => format!("heal:{amount}:{spell}"),
+        ProcAction::HolderState { .. } => return None,
         ProcAction::RefreshAura { target, spell, caster } => {
             let who = [('O', 1), ('V', 9), ('C', 5)].iter().find(|x| x.1 == *caster).map_or('X', |x| x.0);
             format!("refresh:{}:{spell}:{who}", name(*target))
@@ -327,8 +334,9 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             spells_vec.push(s);
         }
     }
-    for &(id, bp, dice) in &c.tspells {
+    for &(id, bp, dice, amp) in &c.tspells {
         let mut t = SpellEntry { id, ..Default::default() };
+        t.effect_amplitude[0] = amp;
         t.effect_base_points[0] = bp;
         t.effect_base_dice[0] = dice;
         spells_vec.push(t);
@@ -355,6 +363,7 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             proc_extra: c.u("ex"),
             is_victim: c.s("is_victim") == "1",
             triggered_by_aura_or_item: false,
+            att: c.u("att") as usize,
         };
         match spells::on_check_proc(&aura_spell, &q, *state, &maps, c, rng) {
             None => "none",
@@ -409,9 +418,15 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             charges: c.u("charges"),
             auras,
             event: None,
+            script_state: *state,
         };
         let mut out = Vec::new();
         let r = spells::on_proc(&ctx, &h, eff, &aura, c.u("cooldown"), rng, &mut out);
+        for a in &out {
+            if let ProcAction::HolderState { state } = a {
+                st = *state;
+            }
+        }
         texts = out.iter().filter_map(|a| action(a, c)).collect();
         match r {
             None => "none",
@@ -421,7 +436,10 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
         }
     };
     let mut head = res.to_owned();
-    if script == "spell_priest_book_of_prayer" {
+    if script == "spell_hunter_experimental_ammunition" && st == 0 {
+        st = 58109;
+    }
+    if script == "spell_priest_book_of_prayer" || script == "spell_hunter_experimental_ammunition" {
         head += &format!(" st={st}");
     }
     if c.radius.get() != 0.0 {

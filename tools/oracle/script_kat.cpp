@@ -23,6 +23,7 @@ World sWorld;
 float katChanceMod = 0.0f;
 Unit* katAuraCaster = nullptr;
 uint64 katOwnerGuid = 0;
+int32 katDuration = 0;
 
 char katName(ObjectGuid g)
 {
@@ -58,6 +59,13 @@ int main()
         {"spell_rogue_improved_ambush", [] { return new spell_rogue_improved_ambush(); }},
         {"spell_rogue_setup", [] { return new spell_rogue_setup(); }},
         {"spell_druid_aessinas_bloom", [] { return new spell_druid_aessinas_bloom(); }},
+        {"spell_hunter_coordinated_assault", [] { return new spell_hunter_coordinated_assault(); }},
+        {"spell_hunter_experimental_ammunition", [] { return new spell_hunter_experimental_ammunition(); }},
+        {"spell_hunter_improved_mend_pet", [] { return new spell_hunter_improved_mend_pet(); }},
+        {"spell_hunter_improved_primal_aspects", [] { return new spell_hunter_improved_primal_aspects(); }},
+        {"spell_hunter_lock_and_load", [] { return new spell_hunter_lock_and_load(); }},
+        {"spell_hunter_piercing_shots", [] { return new spell_hunter_piercing_shots(); }},
+        {"spell_hunter_swift_aspects", [] { return new spell_hunter_swift_aspects(); }},
         {"spell_druid_balance_of_all_things", [] { return new spell_druid_balance_of_all_things(); }},
         {"spell_druid_carnage", [] { return new spell_druid_carnage(); }},
         {"spell_druid_cenarion_blessing", [] { return new spell_druid_cenarion_blessing(); }},
@@ -74,6 +82,7 @@ int main()
         sSpellMgr = SpellMgr();
         katOut.clear();
         katRadius = 0.0f;
+        katDuration = 0;
         katPowerCost = 0;
         Unit owner, victim, enemy, third;
         third.name = 'C';
@@ -100,6 +109,7 @@ int main()
         aura.holder = &holder;
         SpellEntry proc;
         uint32 flag = 0, ex = 0, damage = 0, state = 0, seed = 1;
+        WeaponAttackType att = BASE_ATTACK;
         std::string steps = "0:0:0:0";
         SpellAuraHolder igniteHolder;
         Aura igniteAura;
@@ -139,6 +149,8 @@ int main()
             else if (k == "misc") aura.mod.m_miscvalue = i();
             else if (k == "cooldown") cooldown = u();
             else if (k == "combo") owner.combo = u();
+            else if (k == "att") att = WeaponAttackType(u());
+            else if (k == "dur") katDuration = i();
             else if (k == "form") owner.form = u();
             else if (k == "crit") owner.crit = std::stof(v);
             else if (k == "friend") owner.lowestFriend = v == "1" ? &lowFriend : nullptr;
@@ -152,6 +164,8 @@ int main()
                 std::getline(f, x, ':'); t.Id = std::stoul(x);
                 std::getline(f, x, ':'); t.EffectBasePoints[0] = std::stoi(x);
                 std::getline(f, x, ':'); t.EffectBaseDice[0] = std::stoul(x);
+                if (std::getline(f, x, ':'))
+                    t.EffectAmplitude[0] = std::stoul(x);
                 sSpellMgr.spells[t.Id] = t;
             }
             else if (k == "aura")
@@ -249,6 +263,9 @@ int main()
         AuraScript* s = scripts.at(script)();
         if (auto* b = dynamic_cast<spell_priest_book_of_prayer*>(s))
             b->m_previousHealingSpell = state;
+        if (auto* e = dynamic_cast<spell_hunter_experimental_ammunition*>(s))
+            if (state)
+                e->m_nextState = state;
         MTRand rand(seed);
         katRand = &rand;
         std::map<uint64, Spell> casts;
@@ -280,7 +297,7 @@ int main()
             std::string res;
             if (hook == "check")
             {
-                auto r = s->OnCheckProc(&owner, pVictim, &holder, procSpell, flag, ex, BASE_ATTACK, isVictim);
+                auto r = s->OnCheckProc(&owner, pVictim, &holder, procSpell, flag, ex, att, isVictim);
                 res = !r ? "none" : *r == SPELL_PROC_TRIGGER_OK ? "c_ok" : *r == SPELL_PROC_TRIGGER_FAILED ? "c_failed" : "c_roll";
             }
             else
@@ -290,6 +307,8 @@ int main()
             }
             if (auto* b = dynamic_cast<spell_priest_book_of_prayer*>(s))
                 res += " st=" + std::to_string(b->m_previousHealingSpell);
+            if (auto* e = dynamic_cast<spell_hunter_experimental_ammunition*>(s))
+                res += " st=" + std::to_string(e->m_nextState);
             if (katRadius != 0.0f)
             {
                 std::ostringstream r;
