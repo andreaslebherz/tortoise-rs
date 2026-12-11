@@ -29,6 +29,8 @@ pub enum ProcUnit {
     Owner,
     /** @brief The other unit of the event (`pVictim` of the handler). */
     Victim,
+    /** @brief A third unit a script picked (Sweeping Strikes). */
+    Unit(u64),
 }
 
 /** @brief One world change a handler asks for, in handler order. */
@@ -104,6 +106,8 @@ pub struct ProcContext<'a> {
     pub target_healthless_20: bool,
     /** @brief `HasSpellCooldown` of the owner. */
     pub has_cooldown: &'a dyn Fn(u32) -> bool,
+    /** @brief World queries of the aura scripts. */
+    pub world: &'a dyn crate::proc_scripts::ProcWorld,
 }
 
 /** @brief The result of one holder: actions in order, and whether a charge drops. */
@@ -173,7 +177,11 @@ pub fn handle_holder(ctx: &ProcContext, h: &ProcHolder, cooldown: u32, rng: &mut
         if h.spell.target_aura_state == AURA_STATE_HEALTHLESS_20_PERCENT && !ctx.target_healthless_20 {
             continue;
         }
-        match handle(ctx, h, i, aura, cooldown, rng, &mut out.actions) {
+        let result = match crate::proc_scripts::on_proc(ctx, h, i, aura, rng, &mut out.actions) {
+            Some(r) => r,
+            None => handle(ctx, h, i, aura, cooldown, rng, &mut out.actions),
+        };
+        match result {
             ProcResult::CantTrigger => continue,
             ProcResult::Failed => success = false,
             ProcResult::Ok => {}
@@ -286,7 +294,7 @@ fn null_proc(ctx: &ProcContext, h: &ProcHolder, cooldown: u32, out: &mut Vec<Pro
 /** @brief The tail every trigger handler shares: target alive, cooldown free, cast, cooldown. */
 fn cast_triggered(ctx: &ProcContext, h: &ProcHolder, spell: u32, target: ProcUnit, cooldown: u32, out: &mut Vec<ProcAction>) -> ProcResult {
     let target_ok = match target {
-        ProcUnit::Owner => true,
+        ProcUnit::Owner | ProcUnit::Unit(_) => true,
         ProcUnit::Victim => ctx.victim_exists && (ctx.victim_is_owner || ctx.victim_alive),
     };
     if !target_ok {
@@ -380,7 +388,7 @@ fn dummy(ctx: &ProcContext, h: &ProcHolder, aura: &ProcAura, cooldown: u32, out:
         return ProcResult::Failed;
     }
     let target_ok = match target {
-        ProcUnit::Owner => true,
+        ProcUnit::Owner | ProcUnit::Unit(_) => true,
         ProcUnit::Victim => ctx.victim_exists && (ctx.victim_is_owner || ctx.victim_alive),
     };
     if !target_ok || cooldown != 0 && (ctx.has_cooldown)(spell) {

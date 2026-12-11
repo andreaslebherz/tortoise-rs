@@ -11,6 +11,7 @@ pub mod inventory;
 pub mod melee;
 pub mod proc_event;
 pub mod proc_handler;
+pub mod proc_scripts;
 pub mod quest_log;
 pub mod spell;
 pub mod spell_maps;

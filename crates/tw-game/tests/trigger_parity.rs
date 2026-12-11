@@ -66,7 +66,11 @@ impl Case {
 
 /** @brief The text trigger_kat writes for one action; `victim` is the other unit's name. */
 fn action(a: &ProcAction, victim: char) -> String {
-    let name = |u: ProcUnit| if u == ProcUnit::Owner { 'O' } else { victim };
+    let name = |u: ProcUnit| match u {
+        ProcUnit::Owner => 'O',
+        ProcUnit::Victim => victim,
+        ProcUnit::Unit(_) => '?',
+    };
     match a {
         ProcAction::Cast { caster, target, spell, by_spell, cast_item } => format!("cast:{}:{}:{spell}:{by_spell}:{cast_item}", name(*caster), name(*target)),
         ProcAction::CastCustom { target, spell, bp, by_spell, cast_item } => {
@@ -170,6 +174,7 @@ fn matches_cpp_proc_handlers() {
             victim_is_owner: victim == "self",
             target_healthless_20: hl20,
             has_cooldown: &has_cooldown,
+            world: &tw_game::proc_scripts::NoWorld,
         };
         let charges = c.u("charges");
         let holder = ProcHolder {

@@ -93,6 +93,21 @@ impl Motion {
 }
 
 impl Built {
+    /** @brief Where the creature is at world time `ms`, without folding a finished move. */
+    pub fn peek_position(&self, ms: u32) -> [f32; 4] {
+        match &self.motion {
+            Some(m) if ms.wrapping_sub(m.start_ms) < m.duration() => m.at(ms.wrapping_sub(m.start_ms)),
+            Some(m) => {
+                let mut end = m.at(m.duration());
+                if let Some(o) = m.facing {
+                    end[3] = o;
+                }
+                end
+            }
+            None => self.pos,
+        }
+    }
+
     /** @brief Where the creature is at world time `ms` (moves that ended are folded into `pos`). */
     pub fn position(&mut self, ms: u32) -> [f32; 4] {
         if let Some(m) = &self.motion {

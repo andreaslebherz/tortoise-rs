@@ -62,7 +62,12 @@ cooldowns (creatures in World.creature_proc_cooldowns), despawn; creature casts 
 logged once (S9). Live (8192, `TWRS_TRACE_PROCS=1`): Ragebot hit -> Defensive State 5301 casts 5302; block ->
 Shield Specialization 12727 casts 23602. Open: procs on heals and buffs on players, periodic ticks, kill procs, the
 weapon skill/aura state part runs before the aura part for creature attackers (C++: after the attacker's auras),
-outdoors always true, no extra attacks. NEXT S8d aura scripts `OnProc` (class procs, scripts/spells/*.cpp), creature casts (S9) and EventAI (step 6),
+outdoors always true, no extra attacks. S8d RUNNING 2026-12-11: `spell_template.script_name` loaded
+(`SpellEntry.script_name`, 1104 bound spells); `tw-game::proc_scripts::on_proc` runs before the aura type handler,
+world queries through the `ProcWorld` trait (mangosd-rs `WorldView`: auras, facing, CC state, health, nearby
+enemies with world urand, armor reduction); `ProcUnit::Unit(guid)` for third targets. Done: warrior (Flurry
+haste-aura CantTrigger, Blood Drinker, Sweeping/Adrift Strikes, Retaliation; unit tests). Open: OnCheckProc (32),
+priest/mage/rogue/druid/hunter/paladin/shaman/warlock/item/special OnProc (74). NEXT S8d other classes, creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
 `PROBE_CHAR=Lixxi PROBE_CAST="2457,w1,6178@target" PROBE_CAST_DIST=20 ./target/release/world-probe 127.0.0.1:3725

@@ -14,6 +14,7 @@ use tw_game::defines::proc_ex::PROC_EX_CRITICAL_HIT;
 use tw_game::defines::spellmod::{SPELLMOD_CHANCE_OF_SUCCESS, SPELLMOD_PROC_COOLDOWN};
 use tw_game::proc_event::{self, ProcOwner, ProcQuery, TriggerCheck};
 use tw_game::proc_handler::{self, ProcAction, ProcAura, ProcContext, ProcHolder, ProcUnit};
+use tw_game::proc_scripts::ProcWorld;
 use tw_proto::update_fields::unit::*;
 
 use super::combat::Fs;
@@ -78,6 +79,111 @@ const SPELLFAMILY_MAGE: u32 = 3;
 /** @brief `POWER_RAGE` in the power type byte. */
 const POWER_RAGE_TYPE: u32 = 1;
 
+/** @brief The world as the aura scripts of one proc see it. */
+struct WorldView<'a> {
+    w: &'a World,
+    owner: ProcSide,
+    other: Option<ProcSide>,
+}
+
+impl WorldView<'_> {
+    /** @brief Position and orientation of a unit now. */
+    fn pos(&self, side: ProcSide) -> Option<[f32; 4]> {
+        match side {
+            ProcSide::Player(a) => self.w.sessions.get(&a)?.player.as_ref().map(|p| p.movement.pos),
+            ProcSide::Creature(i) => self.w.creatures.unit(i).map(|c| c.peek_position(self.w.world_ms())),
+        }
+    }
+
+    /** @brief Health percent of a unit. */
+    fn pct(&self, side: ProcSide) -> f32 {
+        self.w.side_fields(side).map_or(0.0, |f| {
+            let max = f.get(UNIT_FIELD_MAXHEALTH);
+            if max == 0 { 0.0 } else { f.get(UNIT_FIELD_HEALTH) as f32 * 100.0 / max as f32 }
+        })
+    }
+
+    /** @brief The combatant snapshot of a unit facing `level`. */
+    fn combatant(&self, side: ProcSide, level: u32) -> Option<tw_game::melee::Combatant> {
+        match side {
+            ProcSide::Player(a) => self.w.sessions.get(&a)?.player.as_ref().map(|p| World::player_combatant(&self.w.game, p)),
+            ProcSide::Creature(i) => self.w.creature_combatant(i, level),
+        }
+    }
+}
+
+impl ProcWorld for WorldView<'_> {
+    fn owner_has_aura(&self, spell: u32) -> bool {
+        self.w.side_auras(self.owner).is_some_and(|ua| ua.holders.iter().any(|h| h.spell == spell))
+    }
+
+    fn owner_faces_victim(&self) -> bool {
+        let (Some(me), Some(o)) = (self.pos(self.owner), self.other.and_then(|o| self.pos(o))) else { return false };
+        !super::combat::behind(me, [o[0], o[1], o[2]])
+    }
+
+    fn owner_can_react(&self) -> bool {
+        use tw_game::defines::aura::{SPELL_AURA_MOD_CONFUSE, SPELL_AURA_MOD_FEAR, SPELL_AURA_MOD_STUN};
+        !self.w.side_auras(self.owner).is_some_and(|ua| {
+            ua.holders.iter().flat_map(|h| h.auras.iter().flatten()).any(|a| matches!(a.aura_type, SPELL_AURA_MOD_STUN | SPELL_AURA_MOD_FEAR | SPELL_AURA_MOD_CONFUSE))
+        })
+    }
+
+    fn victim_health_pct(&self) -> f32 {
+        self.other.map_or(0.0, |o| self.pct(o))
+    }
+
+    fn random_enemy_near_owner(&self, radius: f32, rng: &mut tw_common::rng::MtRand) -> Option<u64> {
+        let ProcSide::Player(a) = self.owner else { return None };
+        let p = self.w.sessions.get(&a)?.player.as_ref()?;
+        let me = p.movement.pos;
+        let my_faction = p.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
+        let except = match self.other {
+            Some(ProcSide::Creature(i)) => Some(tw_world::creature::CreatureData::full_guid(self.w.creatures.spawn(i))),
+            _ => None,
+        };
+        let ms = self.w.world_ms();
+        let targets: Vec<u64> = p
+            .visible
+            .iter()
+            .copied()
+            .filter(|&g| Some(g) != except)
+            .filter(|&g| {
+                let Some(i) = self.w.creatures.index_of(g) else { return false };
+                let Some(c) = self.w.creatures.unit(i) else { return false };
+                if c.died_at.is_some() {
+                    return false;
+                }
+                let q = c.peek_position(ms);
+                let d = ((q[0] - me[0]).powi(2) + (q[1] - me[1]).powi(2) + (q[2] - me[2]).powi(2)).sqrt();
+                let faction = c.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
+                d - f32::from_bits(c.fields.get(UNIT_FIELD_BOUNDINGRADIUS)) <= radius
+                    && (self.w.factions_hostile(faction, my_faction) || self.w.factions_hostile(my_faction, faction))
+            })
+            .collect();
+        if targets.is_empty() {
+            return None;
+        }
+        Some(targets[rng.urand(0, targets.len() as u32 - 1) as usize])
+    }
+
+    fn health_pct(&self, guid: u64) -> f32 {
+        self.w.side_of(guid).map_or(0.0, |s| self.pct(s))
+    }
+
+    fn armor_reduced_100(&self, guid: Option<u64>) -> u32 {
+        let unit = match guid {
+            Some(g) => self.w.side_of(g),
+            None => self.other,
+        };
+        let Some(unit) = unit else { return 100 };
+        let level = self.w.side_fields(unit).map_or(1, |f| f.get(UNIT_FIELD_LEVEL));
+        let Some(a) = self.combatant(self.owner, level) else { return 100 };
+        let Some(v) = self.combatant(unit, a.level) else { return 100 };
+        tw_game::melee::armor_reduced(&a, &v, 100)
+    }
+}
+
 /** @brief `TWRS_TRACE_PROCS=1`: log every proc that fires. */
 fn trace_procs() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -99,6 +205,14 @@ impl World {
             ProcSide::Player(a) => self.sessions.get_mut(&a)?.player.as_mut().map(|p| &mut p.auras),
             ProcSide::Creature(i) => self.creatures.unit_mut(i)?.auras.as_mut(),
         }
+    }
+
+    /** @brief The unit with this GUID: a player in the world or a spawned creature. */
+    fn side_of(&self, guid: u64) -> Option<ProcSide> {
+        if let Some(i) = self.creatures.index_of(guid) {
+            return Some(ProcSide::Creature(i));
+        }
+        self.sessions.iter().find(|(_, s)| s.player.as_ref().is_some_and(|p| p.guid == guid)).map(|(&a, _)| ProcSide::Player(a))
     }
 
     /** @brief The unit's fields. */
@@ -315,6 +429,7 @@ impl World {
             event,
         };
         let has_cooldown = |id: u32| self.side_has_cooldown(t.owner, id);
+        let view = WorldView { w: self, owner: t.owner, other: t.other };
         let proc_spell = hit.spell.and_then(|id| game.spells.get(id));
         let ctx = ProcContext {
             proc_spell,
@@ -323,13 +438,19 @@ impl World {
             proc_extra: hit.proc_ex,
             amount: hit.amount,
             original_amount: hit.original,
-            ..self.proc_context_units(t.owner, t.other, &has_cooldown)
+            ..self.proc_context_units(t.owner, t.other, &has_cooldown, &view)
         };
         Some((s.id, proc_handler::handle_holder(&ctx, &holder, cooldown.max(0) as u32, rng)))
     }
 
     /** @brief The unit part of the handler context (the event part is filled by the caller). */
-    fn proc_context_units<'a>(&'a self, owner: ProcSide, other: Option<ProcSide>, has_cooldown: &'a dyn Fn(u32) -> bool) -> ProcContext<'a> {
+    fn proc_context_units<'a>(
+        &'a self,
+        owner: ProcSide,
+        other: Option<ProcSide>,
+        has_cooldown: &'a dyn Fn(u32) -> bool,
+        world: &'a dyn ProcWorld,
+    ) -> ProcContext<'a> {
         let f = self.side_fields(owner);
         let ua = self.side_auras(owner);
         let mage_armor = ua.is_some_and(|ua| {
@@ -364,6 +485,7 @@ impl World {
             victim_is_owner: other == Some(owner),
             target_healthless_20: other_fields.is_some_and(|f| f.get(UNIT_FIELD_AURASTATE) & AURASTATE_HEALTHLESS_20 != 0),
             has_cooldown,
+            world,
         }
     }
 
@@ -404,7 +526,11 @@ impl World {
 
     /** @brief One handler action in the world. */
     fn apply_proc_action(&mut self, owner: ProcSide, other: Option<ProcSide>, a: &ProcAction) {
-        let unit = |u: ProcUnit| if u == ProcUnit::Owner { Some(owner) } else { other };
+        let unit = |u: ProcUnit| match u {
+            ProcUnit::Owner => Some(owner),
+            ProcUnit::Victim => other,
+            ProcUnit::Unit(g) => self.side_of(g),
+        };
         match *a {
             ProcAction::Cast { caster, target, spell, cast_item, .. } => self.proc_cast(unit(caster), unit(target), spell, None, cast_item),
             ProcAction::CastCustom { target, spell, bp, cast_item, .. } => self.proc_cast(Some(owner), unit(target), spell, Some(bp[0]), cast_item),

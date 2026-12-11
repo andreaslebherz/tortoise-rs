@@ -98,6 +98,8 @@ pub struct SpellEntry {
     pub active_icon_id: u32,
     pub spell_priority: u32,
     pub name: String,
+    /** @brief `script_name`: the spell or aura script bound to the spell (`sScriptMgr`). */
+    pub script_name: String,
     pub rank: String,
     pub mana_cost_percentage: u32,
     pub start_recovery_category: u32,
@@ -808,6 +810,7 @@ impl SpellStore {
         s.active_icon_id = r.u32(121);
         s.spell_priority = r.u32(122);
         s.name = r.string(123);
+        s.script_name = r.string(149);
         s.rank = r.string(125);
         s.mana_cost_percentage = r.u32(131);
         s.start_recovery_category = r.u32(132);
