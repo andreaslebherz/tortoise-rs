@@ -97,6 +97,15 @@ impl World {
 
     /** @brief CMSG_LOOT: the loot window of a corpse (`Player::SendLoot`, LOOT_CORPSE). */
     pub(super) fn loot_open(&mut self, account: u32, guid: u64) -> Vec<Packet> {
+        let out = self.loot_open_inner(account, guid);
+        // Loot reports from the real client could not be reproduced with the probe: say what happened.
+        let what: Vec<String> = out.iter().map(|p| format!("{} {}", op::name(p.opcode), p.body.len())).collect();
+        eprintln!("mangosd-rs: loot request {guid:#x} from account {account} -> {what:?}");
+        out
+    }
+
+    /** @brief `loot_open` without the log line. */
+    fn loot_open_inner(&mut self, account: u32, guid: u64) -> Vec<Packet> {
         let Some(index) = self.creatures.index_of(guid) else { return vec![loot_release(guid)] };
         let ms = self.world_ms();
         let Some(p) = self.sessions.get(&account).and_then(|s| s.player.as_ref()) else { return Vec::new() };
