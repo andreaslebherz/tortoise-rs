@@ -112,6 +112,7 @@ pub struct FactionTemplate {
     pub faction: u32,
     pub our_mask: u32,
     pub hostile_mask: u32,
+    pub friendly_mask: u32,
     pub enemies: [u32; 4],
     pub friends: [u32; 4],
 }
@@ -123,7 +124,7 @@ pub fn load_faction_templates(world: &Pool) -> std::collections::HashMap<u32, Fa
     let rows: Vec<tw_db::mysql::Row> = c
         .query(
             "SELECT id, faction_id, our_mask, hostile_mask, enemy_faction1, enemy_faction2, enemy_faction3, \
-             enemy_faction4, friend_faction1, friend_faction2, friend_faction3, friend_faction4 FROM faction_template",
+             enemy_faction4, friend_faction1, friend_faction2, friend_faction3, friend_faction4, friendly_mask FROM faction_template",
         )
         .unwrap_or_default();
     rows.into_iter()
@@ -136,6 +137,7 @@ pub fn load_faction_templates(world: &Pool) -> std::collections::HashMap<u32, Fa
                 hostile_mask: v(3),
                 enemies: [v(4), v(5), v(6), v(7)],
                 friends: [v(8), v(9), v(10), v(11)],
+                friendly_mask: v(12),
             };
             (id, t)
         })
@@ -164,7 +166,7 @@ pub(super) fn f32_field(f: &Fields, i: u16) -> f32 {
     f32::from_bits(f.get(i))
 }
 
-fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(super) fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
@@ -366,12 +368,18 @@ impl World {
 
     /** @brief `PathFinder::calculate` for creature `index` from where it is now to `dest`. */
     fn path_to(&mut self, index: usize, dest: [f32; 3], force_dest: bool) -> PathInfo {
+        self.path_with(index, dest, force_dest, |_| {})
+    }
+
+    /** @brief `path_to` with the path finder set up by `configure` first (length limit, steep slopes). */
+    pub(super) fn path_with(&mut self, index: usize, dest: [f32; 3], force_dest: bool, configure: impl FnOnce(&mut PathInfo)) -> PathInfo {
         let ms = self.world_ms();
         let mover = self.creature_mover(index);
         let map = self.creatures.spawn(index).map;
         let from4 = self.creatures.unit_mut(index).map_or([0.0; 4], |c| c.position(ms));
         let from = [from4[0], from4[1], from4[2]];
         let mut path = PathInfo::new(mover);
+        configure(&mut path);
         let terrain = terrain_around(&mut self.terrain, &self.data_dir, map, &[from, dest]);
         let query = terrain.and_then(|t| t.move_map()).and_then(|m| m.query());
         match terrain {
@@ -382,7 +390,7 @@ impl World {
     }
 
     /** @brief Launches a run of creature `index` along `points` (`MoveSplineInit::Launch`) and tells its viewers. */
-    fn move_along(&mut self, index: usize, mut points: Vec<[f32; 3]>, facing: Option<f32>) {
+    pub(super) fn move_along(&mut self, index: usize, mut points: Vec<[f32; 3]>, facing: Option<f32>) {
         let ms = self.world_ms();
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         let speed = {
@@ -407,7 +415,7 @@ impl World {
     }
 
     /** @brief Stops a running creature where it is now (`StopMoving`: a stop spline with its own id). */
-    fn stop_moving(&mut self, index: usize) {
+    pub(super) fn stop_moving(&mut self, index: usize) {
         let ms = self.world_ms();
         let guid = tw_world::creature::CreatureData::full_guid(self.creatures.spawn(index));
         let Some(c) = self.creatures.unit_mut(index) else { return };
@@ -969,16 +977,20 @@ impl World {
                 changed_creatures.insert(index);
                 continue;
             }
-            // Stunned (Charge Stun and the like): no chase, no swing.
-            let stunned = c.auras.as_ref().is_some_and(|ua| {
-                ua.holders.iter().flat_map(|h| h.auras.iter().flatten()).any(|a| a.aura_type == tw_game::defines::aura::SPELL_AURA_MOD_STUN)
-            });
-            if stunned {
-                continue;
-            }
             let reach = in_melee(&c.fields, [c_pos[0], c_pos[1], c_pos[2]], &p.fields, p_pos3);
             let attack_time = f32::from_bits(c.fields.get(UNIT_FIELD_BASEATTACKTIME)) as i32;
-            self.update_chase(index, account, dt);
+            // Stunned (Charge Stun and the like) or feared (CAN_NOT_REACT): no chase, no swing. Rooted: swings only.
+            let control = self.creature_control(index);
+            if self.update_creature_fear(index, control, dt) || control.stunned {
+                continue;
+            }
+            if control.rooted {
+                if self.creatures.unit_mut(index).is_some_and(|c| c.moving(ms)) {
+                    self.stop_moving(index);
+                }
+            } else {
+                self.update_chase(index, account, dt);
+            }
             let Some(fight) = self.creatures.unit(index).and_then(|c| c.fight) else { continue };
             let swing = fight.swing_ms - dt;
             if let Some(cm) = self.creatures.unit_mut(index) {
@@ -1313,6 +1325,20 @@ impl World {
             }
         }
         fa.hostile_mask & fb.our_mask != 0
+    }
+
+    /** @brief `FactionTemplateEntry::IsFriendlyTo` (template level; player reputation ranks are not ported). */
+    pub(super) fn factions_friendly(&self, a: u32, b: u32) -> bool {
+        let (Some(fa), Some(fb)) = (self.faction_templates.get(&a), self.faction_templates.get(&b)) else { return false };
+        if fb.faction != 0 {
+            if fa.enemies.contains(&fb.faction) {
+                return false;
+            }
+            if fa.friends.contains(&fb.faction) {
+                return true;
+            }
+        }
+        fa.friendly_mask & fb.our_mask != 0 || fa.our_mask & fb.friendly_mask != 0
     }
 
     /** @brief A creature gives up: full health, out of combat, no target. */

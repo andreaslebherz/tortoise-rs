@@ -183,6 +183,19 @@ extern "C"
                           maxPath);
     }
 
+    /** @brief findRandomPointAroundCircle; `frand` draws the caller's random numbers in [0, 1). */
+    unsigned int tw_dt_random_point_around_circle(const dtNavMeshQuery* q, unsigned long long startRef,
+                                                  const float* center, float radius, unsigned short include,
+                                                  unsigned short exclude, float (*frand)(), unsigned long long* outRef,
+                                                  float* outPt)
+    {
+        dtQueryFilter filter = makeFilter(include, exclude);
+        dtPolyRef r = 0;
+        dtStatus s = q->findRandomPointAroundCircle(startRef, center, radius, &filter, frand, &r, outPt);
+        *outRef = r;
+        return s;
+    }
+
     /** @brief Neighbour polygon refs over the links of a polygon, in link order; -1 when the ref is bad. */
     int tw_dt_poly_neighbours(const dtNavMesh* mesh, unsigned long long ref, unsigned long long* out, int maxOut)
     {

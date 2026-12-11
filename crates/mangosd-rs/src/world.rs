@@ -48,6 +48,8 @@ mod proc;
 mod periodic;
 #[path = "world_channel.rs"]
 mod channel;
+#[path = "world_flee.rs"]
+mod flee;
 pub use loot::CorpseDecay;
 
 /** @brief Length of one world tick. */

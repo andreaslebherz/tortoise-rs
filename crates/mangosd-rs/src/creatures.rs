@@ -39,6 +39,23 @@ pub struct Built {
     pub corpse_until: i64,
     /** @brief Aura state (default auras); None while waiting for a respawn. */
     pub auras: Option<tw_game::aura::UnitAuras>,
+    /** @brief Running from fear (`FleeingMovementGenerator`). */
+    pub flee: Option<Flee>,
+}
+
+/** @brief State of `FearMovementGenerator<Creature>` (untimed: fear auras pass no time). */
+#[derive(Clone, Copy, Debug)]
+pub struct Flee {
+    /** @brief The unit it runs from (`i_frightGuid`). */
+    pub fright: u64,
+    /** @brief `i_nextCheckTime`: ms until the next flee point may be picked. */
+    pub next_check_ms: i32,
+    /** @brief `i_initialFleeTime`: while running, the first point leads away from the fright. */
+    pub initial_ms: i32,
+    /** @brief `_timeInitDone`. */
+    pub time_init_done: bool,
+    /** @brief `_pointInitDone`. */
+    pub point_init_done: bool,
 }
 
 /** @brief A linear spline along path points, timed as `MoveSpline` times it. */
@@ -244,6 +261,7 @@ impl Creatures {
                         looter: 0,
                         corpse_until: 0,
                         auras: unit_auras,
+                        flee: None,
                     })
                 });
                 if built.is_none() {

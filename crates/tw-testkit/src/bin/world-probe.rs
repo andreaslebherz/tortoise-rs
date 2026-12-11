@@ -346,9 +346,8 @@ fn cast_script(
                         let Some(data) = tw_proto::update::update_payload(&p) else { continue };
                         let Ok(payload) = Payload::read(&data) else { continue };
                         for b in payload.blocks {
-                            if let Block::Values { guid, values } = b
-                                && guid == character.guid
-                            {
+                            let Block::Values { guid, values } = b else { continue };
+                            if guid == character.guid {
                                 let shown: Vec<String> = values
                                     .fields()
                                     .filter(|&(i, _)| {
@@ -363,6 +362,17 @@ fn cast_script(
                                     .collect();
                                 if !shown.is_empty() {
                                     println!("{t:6} ms self {}", shown.join(" "));
+                                }
+                            }
+                            // The target's flags and target (fear sets UNIT_FLAG_FLEEING and clears the target).
+                            else if target.is_some_and(|t| t.0 == guid) {
+                                let shown: Vec<String> = values
+                                    .fields()
+                                    .filter(|&(i, _)| i == usize::from(unit::UNIT_FIELD_FLAGS) || i == usize::from(unit::UNIT_FIELD_TARGET))
+                                    .map(|(i, v)| format!("{i:#x}={v:#x}"))
+                                    .collect();
+                                if !shown.is_empty() {
+                                    println!("{t:6} ms target {}", shown.join(" "));
                                 }
                             }
                         }

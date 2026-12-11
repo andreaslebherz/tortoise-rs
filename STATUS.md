@@ -191,7 +191,14 @@ death, HasValidUnitPresentInTargetList), normal end with the 1 s ChannelResetEve
 targets, MSG_CHANNEL_UPDATE 0, interrupt), CMSG_CANCEL_CHANNELLING, a new cast interrupts (SetCurrentCastedSpell).
 Probe: Mind Flay 18807 3 s bar, 3 ticks, reset 1 s later; cancel stops ticks. Not yet: DelayedChannel pushback (also
 no cast pushback), persistent area channels, the self-root move exception. Loot requests are logged (real client
-"window does not open" not reproduced by the probe). NEXT after this: creature crowd control movement (fear, root).
+"window does not open" not reproduced by the probe). Creature fear and root (`world_flee.rs`): `FearMovementGenerator<Creature>` (2 s initial run away from the caster,
+then 20 yd random runs, 45 yd path limit, 200-500 ms pauses), `GetWalkRandomPosition` (new Detour binding
+findRandomPointAroundCircle, the server RNG passed through), `ModConfuseSpell` begin and end (UNIT_FLAG_FLEEING,
+target cleared, chase restored). Root stops the chase but not the swing. Area spells now take every non-friendly
+attackable creature (`SPELL_TARGETS_AOE_DAMAGE`), not only hostile ones: Psychic Scream on a neutral mob hit nothing
+before. Probe: Psychic Scream 10890, flag on, 4 flee runs, flag off after 8 s, chase again. Not yet: confuse
+movement, low-health fleeing, CallForHelp while fleeing, players feared (needs creature casts), player reputation in
+the friendly check. NEXT: equipment swaps recompute stats (item bonuses only at login now), cast pushback.
 NEXT AuraScript value + absorb hooks. Plan for `OnAuraValueCalculate` (Aura ctor: value = points x stack, then the
 hook; 10 scripts: Vengeance, Exploit Vulnerability, Rupture, Cloaked in Shadows, Tree of Life, Stoneskin, Rapid
 Deterioration, Unleashed Potential, Death Ray): two-phase in the world, (1) `UnitAuras::preview_amounts` (immutable,

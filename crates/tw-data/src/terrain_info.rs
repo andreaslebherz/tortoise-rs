@@ -216,6 +216,75 @@ impl TerrainInfo {
         dst[2] = self.height(dst[0], dst[1], dst[2]);
         Some(dst)
     }
+
+    /**
+     * @brief `Map::GetWalkRandomPosition` without transport: a random navmesh point near `p` (up to `max_radius`),
+     * then a straight walk of a random length taken from it, floored by the static height. Off the navmesh the
+     * point is a plain random one around `p`. `rand_exc` is the server's `randExc` (Detour gets it as
+     * `rand_norm_f`). `None` when the result leaves the map.
+     */
+    pub fn walk_random_position(&self, p: Point, max_radius: f32, allowed: u16, rand_exc: &mut dyn FnMut() -> f64) -> Option<Point> {
+        let radius = max_radius * rand_exc() as f32;
+        let mut point = [p[1], p[2], p[0]];
+        let mut end = [0f32; 3];
+        let mut ok = false;
+        if let Some(query) = self.nav.as_ref().and_then(|n| n.query()) {
+            let filter = Filter { include: allowed, exclude: nav::STEEP_SLOPES };
+            let (start_ref, closest) = find_walk_poly(&query, point, filter, 10.0);
+            if start_ref != 0
+                && let Ok((_, rp)) = query.random_point_around_circle(start_ref, closest, max_radius, filter, &mut || rand_exc() as f32)
+            {
+                point = rp;
+                if valid_map_coord(point[2], point[0], point[1]) {
+                    let d = ((p[0] - point[2]).powi(2) + (p[1] - point[0]).powi(2)).sqrt();
+                    end = [p[1] + radius * (p[1] - point[0]) / d, p[2], p[0] + radius * (p[0] - point[2]) / d];
+                    if let Ok((_, normal, visited)) = query.raycast(start_ref, closest, end, filter, 10)
+                        && let Some(&last) = visited.last()
+                    {
+                        for i in 0..3 {
+                            end[i] += normal[i] * 0.5;
+                        }
+                        if let Ok((e, _)) = query.closest_point_on_poly(last, end)
+                            && valid_map_coord(e[2], e[0], e[1])
+                        {
+                            end = e;
+                            ok = true;
+                        }
+                    }
+                }
+            }
+        }
+        if !ok {
+            // GetNearPoint2DAroundPosition with frand(0, 2 pi).
+            let angle = (rand_exc() * f64::from(std::f32::consts::PI * 2.0)) as f32;
+            end[2] = normalize_map_coord(point[2] + radius * angle.cos());
+            end[0] = normalize_map_coord(point[0] + radius * angle.sin());
+            end[1] = point[1];
+        }
+        if !valid_map_coord(end[2], end[0], end[1]) {
+            return None;
+        }
+        let (x, y, mut z) = (end[2], end[0], end[1]);
+        let h = self.height(x, y, z);
+        if h > z {
+            z = h;
+        }
+        Some([x, y, z])
+    }
+}
+
+/** @brief `MAP_HALFSIZE` (32 grids of 533.33 yards). */
+const MAP_HALFSIZE: f32 = 32.0 * SIZE_OF_GRIDS;
+
+/** @brief `MaNGOS::IsValidMapCoord(x, y, z)`. */
+pub fn valid_map_coord(x: f32, y: f32, z: f32) -> bool {
+    let c = |v: f32| v.is_finite() && v.abs() <= MAP_HALFSIZE - 0.5;
+    c(x) && c(y) && z.abs() <= 400_000.0
+}
+
+/** @brief `MaNGOS::NormalizeMapCoord`: inside the map by half a yard. */
+fn normalize_map_coord(c: f32) -> f32 {
+    c.clamp(-(MAP_HALFSIZE - 0.5), MAP_HALFSIZE - 0.5)
 }
 
 /** @brief Path finding environment of a unit on this terrain. */

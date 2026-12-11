@@ -122,6 +122,17 @@ unsafe extern "C" {
         path_count: *mut c_int,
         max_path: c_int,
     ) -> c_uint;
+    fn tw_dt_random_point_around_circle(
+        q: *const RawQuery,
+        start_ref: c_ulonglong,
+        center: *const f32,
+        radius: f32,
+        include: c_ushort,
+        exclude: c_ushort,
+        frand: extern "C" fn() -> f32,
+        out_ref: *mut c_ulonglong,
+        out_pt: *mut f32,
+    ) -> c_uint;
     fn tw_dt_poly_neighbours(
         mesh: *const RawMesh,
         r: c_ulonglong,
@@ -536,6 +547,39 @@ impl NavQuery<'_> {
         path.truncate(usize::try_from(n).unwrap_or(0));
         Ok((t, normal, path))
     }
+
+    /** @brief findRandomPointAroundCircle: (polygon, point); `frand` gives the random numbers in [0, 1). */
+    pub fn random_point_around_circle(
+        &self,
+        start_ref: u64,
+        center: [f32; 3],
+        radius: f32,
+        filter: Filter,
+        frand: &mut dyn FnMut() -> f32,
+    ) -> Result<(u64, [f32; 3]), Status> {
+        let mut r: c_ulonglong = 0;
+        let mut out = [0f32; 3];
+        let ptr: *mut (dyn FnMut() -> f32 + '_) = frand;
+        // SAFETY: the pointer is only read by the trampoline during this call, while `frand` is borrowed.
+        let ptr: *mut (dyn FnMut() -> f32 + 'static) = unsafe { std::mem::transmute(ptr) };
+        FRAND.with(|f| f.set(Some(ptr)));
+        // SAFETY: center and out are 3-float arrays.
+        let s = unsafe {
+            tw_dt_random_point_around_circle(
+                self.raw.as_ptr(),
+                start_ref,
+                center.as_ptr(),
+                radius,
+                filter.include,
+                filter.exclude,
+                frand_trampoline,
+                &mut r,
+                out.as_mut_ptr(),
+            )
+        };
+        FRAND.with(|f| f.set(None));
+        if failed(s) { Err(s) } else { Ok((r, out)) }
+    }
 }
 
 impl Drop for NavQuery<'_> {
@@ -544,4 +588,18 @@ impl Drop for NavQuery<'_> {
         // SAFETY: created by tw_dt_query_new, freed once.
         unsafe { tw_dt_query_free(self.raw.as_ptr()) }
     }
+}
+
+thread_local! {
+    /** @brief The random source of the running `random_point_around_circle` call (Detour takes a bare function). */
+    static FRAND: std::cell::Cell<Option<*mut (dyn FnMut() -> f32 + 'static)>> = const { std::cell::Cell::new(None) };
+}
+
+/** @brief Detour's `frand`: the caller's random source, or 0.5 outside a call. */
+extern "C" fn frand_trampoline() -> f32 {
+    FRAND.with(|f| match f.get() {
+        // SAFETY: set only for the duration of the call that owns the closure.
+        Some(p) => unsafe { (*p)() },
+        None => 0.5,
+    })
 }

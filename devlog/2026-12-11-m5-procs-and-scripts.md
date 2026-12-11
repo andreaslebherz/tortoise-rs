@@ -33,6 +33,8 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8f Spell Momentum passive (dummy tick while moving) | same harness | 10000 / 10000, 3 of 3 mutations caught |
 | S8e Power Word: Shield Resurgence (shield-break apply hook) | same harness, custom casts print all base points | 10000 / 10000, 5 of 5 mutations caught |
 | Live check of the periodic and apply scripts (Arcane Meditation, Arcane Power, Improved Devotion, Frenzied Regeneration, Resurgence) | probe on port 8192, level 60 characters of each class | all five work, after three fixes L1 could not see |
+| Channels (Mind Flay bar, cancel on move, jump, new cast, Escape) | probe on port 8192 | bar, 3 ticks, cancel stops ticks |
+| Creature fear and root (FearMovementGenerator, random navmesh points) | probe on port 8192, Psychic Scream | mob flees 8 s, then fights again |
 
 Findings worth telling:
 
@@ -122,6 +124,10 @@ Findings worth telling:
   `None` and the harness prints `-` for null.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
+- **Fear that found nobody.** The user reported that feared mobs did not run. Fear movement was indeed missing, but
+  the first live test showed a second gap: Psychic Scream hit zero targets. C++ area spells take anything that is
+  not friendly; the port took only units hostile by faction, so a neutral mob that was already fighting you was
+  safe from every area spell.
 
 Also this week: a Windows update rebooted the machine mid-session and killed the shell. Nothing was lost (the
 work is committed per slice), but the dev servers needed a manual restart.

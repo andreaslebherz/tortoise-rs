@@ -129,7 +129,7 @@ impl World {
         Some((crit, miss))
     }
 
-    /** @brief Living creatures within `radius` of the player that are hostile either way (area spells). */
+    /** @brief Living creatures within `radius` of the player that are not friendly and attackable (area spells). */
     pub(super) fn enemies_around(&mut self, account: u32, radius: f32) -> Vec<u64> {
         let Some(p) = self.sessions.get(&account).and_then(|s| s.player.as_ref()) else { return Vec::new() };
         let me = [p.movement.pos[0], p.movement.pos[1], p.movement.pos[2]];
@@ -147,7 +147,10 @@ impl World {
             let reach = f32_field(&c.fields, UNIT_FIELD_BOUNDINGRADIUS);
             let d = ((q[0] - me[0]).powi(2) + (q[1] - me[1]).powi(2) + (q[2] - me[2]).powi(2)).sqrt();
             let faction = c.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
-            if d - reach <= radius && (self.factions_hostile(faction, my_faction) || self.factions_hostile(my_faction, faction)) {
+            // SPELL_TARGETS_AOE_DAMAGE: anything not friendly, neutral creatures included.
+            // IsValidAttackTarget, the flag part: non-attackable, immune to players, not selectable.
+            let untouchable = c.fields.get(UNIT_FIELD_FLAGS) & (0x2 | 0x100 | 0x0200_0000) != 0;
+            if d - reach <= radius && !untouchable && !self.factions_friendly(my_faction, faction) {
                 out.push(g);
             }
         }
