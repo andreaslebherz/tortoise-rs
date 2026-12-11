@@ -44,8 +44,13 @@ S8a data + decision: load `spell_proc_event` (procFlags, procEx, family masks, p
 (oracle/core/src/game/UnitAuraProcHandler.cpp:274: Flurry/Blind/Wrath of Cenarius/Fear Ward special cases, KILL needs
 honor/XP target, no self-proc except periodic, weapon/shield equip test, NOT_A_PROC/CAN_PROC_FROM_PROCS, outdoors,
 ONLY_PROC_ON_CASTER, chance = procChance or customChance, PPM from attack time, chance spell mods, roll) as a pure
-function with an L1 shim like spell_kat; NEXT S8b handlers by aura type (PROC_TRIGGER_SPELL, PROC_TRIGGER_DAMAGE, dummy
-class procs, charges, PROC_EX_ABSORB) from UnitAuraProcHandler.cpp; S8c wire `ProcDamageAndSpellFor` (Unit.cpp:9442)
+function with an L1 shim like spell_kat. S8b DONE 2026-12-11: `tw-game::proc_handler` (`handle_holder` =
+`Unit::HandleTriggers` for one holder: per-effect family mask / `Aura::CanProcFrom` gate, HEALTHLESS_20 target state,
+handler table by aura type, charge drop; handlers return `ProcAction` intents: cast, custom cast, triggered damage,
+remove aura, unstack, rage, cooldown, add-to-current-spell, despawn) = 4000/4000 vs verbatim C++ (`trigger_kat.sh`,
+`tests/trigger_parity.rs`); found: id special cases only for SPELLFAMILY_GENERIC auras, null victim falls back to
+positivity targeting, Holy Nova test is flags only. Not ported: aura scripts `OnProc` (80 class procs in
+scripts/spells/*.cpp = S8d), Viscidus Freeze (boss), SPELLMOD_PROC_COOLDOWN (caller applies). NEXT S8c wire `ProcDamageAndSpellFor` (Unit.cpp:9442)
 into melee swings and spell hits on both sides (the skill/aura-state part already exists in world_combat), creature casts (S9) and EventAI (step 6),
 Intercept/Hamstring (creature speed), item moves/equip (M6). Test instance: `oracle/run/mangosd-rs-m5` (port 8192,
 `pid` file); the user's instance is `oracle/run/mangosd-rs` (port 8191, the user restarts it). Probe:
