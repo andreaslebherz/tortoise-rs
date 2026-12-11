@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use tw_common::rng::MtRand;
 use tw_game::proc_event::{ProcQuery, TriggerCheck};
 use tw_game::proc_handler::{ProcAction, ProcAura, ProcContext, ProcHolder, ProcResult, ProcUnit};
-use tw_game::scripts::spells::{self, CurrentSpell, ProcWorld};
+use tw_game::scripts::spells::{self, AuraView, CurrentSpell, ProcWorld};
 use tw_game::spell::{SpellEntry, SpellStore};
 use tw_game::spell_maps::{ChainNode, SpellMaps};
 use tw_game::spell_rules::SpellRules;
@@ -28,6 +28,20 @@ struct Case {
     owner_state: Cell<[i64; 4]>,
     /** @brief `cd=` tokens: unit name (O, V, C) and spell. */
     cooldowns: HashSet<(char, u32)>,
+    /** @brief `aura=` tokens: the unit (O, V) and the aura. */
+    aura_list: Vec<(char, AuraView)>,
+    /** @brief `tspell=` tokens: id, base points 0, dice 0. */
+    tspells: Vec<(u32, i32, u32)>,
+}
+
+/** @brief The GUID behind a case's caster name. */
+fn guid_of(name: char) -> u64 {
+    match name {
+        'O' => 1,
+        'V' => 9,
+        'C' => 5,
+        _ => 3,
+    }
 }
 
 impl Case {
@@ -38,6 +52,25 @@ impl Case {
             match k {
                 "o_aura" => drop(c.owner_auras.insert(v.parse().expect("aura"))),
                 "v_aura" => drop(c.victim_auras.insert(v.parse().expect("aura"))),
+                "tspell" => {
+                    let x: Vec<&str> = v.split(':').collect();
+                    c.tspells.push((x[0].parse().expect("id"), x[1].parse().expect("bp"), x[2].parse().expect("dice")));
+                }
+                "aura" => {
+                    let x: Vec<&str> = v.split(':').collect();
+                    let a = AuraView {
+                        spell: x[1].parse().expect("id"),
+                        family: x[2].parse().expect("family"),
+                        family_flags: u64::from_str_radix(x[3], 16).expect("flags"),
+                        icon: x[4].parse().expect("icon"),
+                        caster: guid_of(x[5].chars().next().expect("caster")),
+                        aura_type: x[6].parse().expect("type"),
+                        amount: x[7].parse().expect("amount"),
+                        misc: x[8].parse().expect("misc"),
+                        stack: x[9].parse().expect("stack"),
+                    };
+                    c.aura_list.push((x[0].chars().next().expect("unit"), a));
+                }
                 "cd" => {
                     let (who, id) = v.split_once(':').expect("cd");
                     c.cooldowns.insert((who.chars().next().expect("unit"), id.parse().expect("spell")));
@@ -62,11 +95,12 @@ impl Case {
 
 impl ProcWorld for Case {
     fn has_aura(&self, unit: ProcUnit, spell: u32) -> bool {
-        match unit {
+        let set = match unit {
             ProcUnit::Owner => self.owner_auras.contains(&spell),
             ProcUnit::Victim => self.victim_auras.contains(&spell),
             ProcUnit::Unit(_) => false,
-        }
+        };
+        set || self.unit_auras(unit).iter().any(|a| a.spell == spell)
     }
     fn victim_guid(&self) -> u64 {
         if self.s("victim") == "none" { 0 } else { 9 }
@@ -153,6 +187,25 @@ impl ProcWorld for Case {
     fn owner_chance_mod(&self, _: &SpellEntry, chance: f32) -> f32 {
         if self.owner_is_player() { chance + self.f("chance_mod", 0.0) } else { chance }
     }
+    fn owner_guid(&self) -> u64 {
+        1
+    }
+    fn unit_auras(&self, unit: ProcUnit) -> Vec<AuraView> {
+        let Some(n) = self.unit_name(unit) else { return Vec::new() };
+        self.aura_list.iter().filter(|(u, _)| *u == n).map(|(_, a)| *a).collect()
+    }
+    fn owner_combo_points(&self) -> u32 {
+        self.u("combo")
+    }
+    fn owner_form(&self) -> u32 {
+        self.u("form")
+    }
+    fn owner_spell_crit(&self, _: u32) -> f32 {
+        self.f("crit", 0.0)
+    }
+    fn lowest_hp_friend(&self, _: f32) -> Option<u64> {
+        (self.s("friend") == "1").then_some(6)
+    }
 }
 
 impl Case {
@@ -163,6 +216,7 @@ impl Case {
             ProcUnit::Victim | ProcUnit::Unit(9) => (self.s("victim") != "none").then_some('V'),
             ProcUnit::Unit(77) => Some('E'),
             ProcUnit::Unit(5) => (self.s("c_exists") == "1").then_some('C'),
+            ProcUnit::Unit(6) => Some('F'),
             ProcUnit::Unit(_) => None,
         }
     }
@@ -194,6 +248,12 @@ fn action(a: &ProcAction, c: &Case) -> Option<String> {
         ProcAction::StackAura { target, spell, stack, amount, .. } => {
             let amount = amount.unwrap_or_else(|| c.ignite().map_or(0, |i| i.1));
             format!("stack:{}:{spell}:{stack}:{amount}", name(*target))
+        }
+        ProcAction::Cooldown { spell, seconds } => format!("ucd:O:{spell}:{seconds}"),
+        ProcAction::AddToCurrentSpell { spell } => format!("addcur:{spell}"),
+        ProcAction::RefreshAura { target, spell, caster } => {
+            let who = [('O', 1), ('V', 9), ('C', 5)].iter().find(|x| x.1 == *caster).map_or('X', |x| x.0);
+            format!("refresh:{}:{spell}:{who}", name(*target))
         }
         ProcAction::UnitCooldown { unit, spell, seconds } => format!("ucd:{}:{spell}:{seconds}", name(*unit)),
         ProcAction::OwnerState { state, .. } => {
@@ -233,6 +293,8 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
     };
     aura_spell.effect_trigger_spell[eff] = c.u("a_trig");
     aura_spell.proc_chance = c.u("a_chance");
+    aura_spell.effect_base_points[0] = c.s("a_bp0").parse().unwrap_or(0);
+    aura_spell.effect_base_dice[0] = c.u("a_dice0");
     let proc_spell = c.keys.contains_key("p_id").then(|| {
         let mut emech = [0; 3];
         for (i, m) in c.s("p_emech").split(':').filter(|x| !x.is_empty()).enumerate() {
@@ -264,6 +326,12 @@ fn answer_step(c: &Case, state: &mut u32, rng: &mut MtRand) -> String {
             s.effect_die_sides[1] = die.parse().expect("die");
             spells_vec.push(s);
         }
+    }
+    for &(id, bp, dice) in &c.tspells {
+        let mut t = SpellEntry { id, ..Default::default() };
+        t.effect_base_points[0] = bp;
+        t.effect_base_dice[0] = dice;
+        spells_vec.push(t);
     }
     let store = SpellStore::from_spells(spells_vec);
     let mut maps = SpellMaps::default();

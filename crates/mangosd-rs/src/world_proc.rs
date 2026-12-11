@@ -209,6 +209,69 @@ impl ProcWorld for WorldView<'_> {
         v
     }
 
+    fn owner_guid(&self) -> u64 {
+        self.w.side_guid(self.owner)
+    }
+
+    fn unit_auras(&self, unit: ProcUnit) -> Vec<tw_game::scripts::spells::AuraView> {
+        let Some(ua) = self.side(unit).and_then(|s| self.w.side_auras(s)) else { return Vec::new() };
+        let mut out = Vec::new();
+        for h in &ua.holders {
+            let s = self.w.game.spells.get(h.spell);
+            for a in h.auras.iter().flatten() {
+                out.push(tw_game::scripts::spells::AuraView {
+                    spell: h.spell,
+                    family: s.map_or(0, |s| s.spell_family_name),
+                    family_flags: s.map_or(0, |s| s.spell_family_flags),
+                    icon: s.map_or(0, |s| s.spell_icon_id),
+                    caster: h.caster,
+                    aura_type: a.aura_type,
+                    amount: a.amount,
+                    misc: a.misc,
+                    stack: h.stack,
+                });
+            }
+        }
+        out
+    }
+
+    fn owner_combo_points(&self) -> u32 {
+        let ProcSide::Player(a) = self.owner else { return 0 };
+        self.w.sessions.get(&a).and_then(|s| s.player.as_ref()).map_or(0, |p| u32::from(p.combat.combo_points))
+    }
+
+    fn owner_form(&self) -> u32 {
+        self.w.side_fields(self.owner).map_or(0, |f| (f.get(UNIT_FIELD_BYTES_1) >> 16) & 0xFF)
+    }
+
+    fn owner_spell_crit(&self, school: u32) -> f32 {
+        let ProcSide::Player(a) = self.owner else { return 0.0 };
+        let Some(p) = self.w.sessions.get(&a).and_then(|s| s.player.as_ref()) else { return 0.0 };
+        tw_game::spell_damage::player_spell_crit(&World::player_combatant(&self.w.game, p), p.class, school)
+    }
+
+    fn lowest_hp_friend(&self, radius: f32) -> Option<u64> {
+        // MostHPMissingInRangeCheck over players only (creatures do not take this path yet): alive, not hostile,
+        // in range, more than 1 health missing; the most missing wins, the first found on a tie.
+        let me = self.pos(self.owner)?;
+        let my_faction = self.w.side_fields(self.owner)?.get(UNIT_FIELD_FACTIONTEMPLATE);
+        let mut best: Option<(u32, u64)> = None;
+        for s in self.w.sessions.values() {
+            let Some(p) = s.player.as_ref() else { continue };
+            let (hp, max) = (p.fields.get(UNIT_FIELD_HEALTH), p.fields.get(UNIT_FIELD_MAXHEALTH));
+            let q = p.movement.pos;
+            let d = ((q[0] - me[0]).powi(2) + (q[1] - me[1]).powi(2) + (q[2] - me[2]).powi(2)).sqrt();
+            let faction = p.fields.get(UNIT_FIELD_FACTIONTEMPLATE);
+            if hp == 0 || d > radius || self.w.factions_hostile(my_faction, faction) || max - hp <= 1 {
+                continue;
+            }
+            if best.is_none_or(|b| max - hp > b.0) {
+                best = Some((max - hp, p.guid));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
     fn victim_creature_immune_mask(&self) -> Option<u32> {
         let Some(ProcSide::Creature(i)) = self.other else { return None };
         let c = self.w.creatures.unit(i)?;
@@ -693,6 +756,16 @@ impl World {
             ProcAction::UnitCooldown { unit: u, spell, seconds } => {
                 if let Some(side) = unit(u) {
                     self.side_add_cooldown(side, spell, seconds);
+                }
+            }
+            ProcAction::RefreshAura { target, spell, caster } => {
+                if let Some(side) = unit(target) {
+                    self.with_auras(side, |ua, _| {
+                        if let Some(h) = ua.holders.iter_mut().find(|h| h.spell == spell && h.caster == caster) {
+                            h.duration = h.max_duration;
+                        }
+                    });
+                    self.sync_side_auras(side);
                 }
             }
             ProcAction::ModifyPower { power, delta } => {

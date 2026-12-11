@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <deque>
+#include <list>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -64,6 +66,13 @@ enum Powers { POWER_MANA = 0, POWER_RAGE = 1, POWER_FOCUS = 2, POWER_ENERGY = 3 
 enum CurrentSpellTypes { CURRENT_MELEE_SPELL = 0, CURRENT_GENERIC_SPELL = 1 };
 enum Mechanics { MECHANIC_ROOT = 7, MECHANIC_FREEZE = 13 };
 enum SpellSchoolMask { SPELL_SCHOOL_MASK_NONE = 0, SPELL_SCHOOL_MASK_ARCANE = 64 };
+enum ShapeshiftForm { FORM_NONE = 0, FORM_CAT = 1 };
+enum SpellSchools { SPELL_SCHOOL_NORMAL = 0 };
+enum SpellEffects { SPELL_EFFECT_SCHOOL_DAMAGE = 2, SPELL_EFFECT_ADD_COMBO_POINTS = 80 };
+#define SPELL_AURA_PERIODIC_DAMAGE 3
+#define SPELL_AURA_PERIODIC_HEAL 8
+#define SPELL_AURA_DAMAGE_SHIELD 15
+#define MAX_SPELL_SCHOOL 7
 #define PROC_EX_IMMUNE 0x100
 #define PROC_EX_RESIST 0x8
 #define PROC_EX_DODGE 0x10
@@ -89,6 +98,8 @@ struct SpellEntry
     uint32 Internal = 0;
     uint32 School = 0;
     uint32 procChance = 0;
+    uint32 SpellIconID = 0;
+    uint32 EffectBaseDice[3] = {};
     uint32 Effect[3] = {};
     uint32 manaCost = 0;
     uint32 ManaCostPercentage = 0;
@@ -100,6 +111,15 @@ struct SpellEntry
     int32 EffectDieSides[3] = {};
     bool IsDirectDamageSpell() const { return Internal & SPELL_INTERNAL_DIRECT_DAMAGE; }
     SpellSchoolMask GetSpellSchoolMask() const { return SpellSchoolMask(1u << School); }
+    int32 CalculateSimpleValue(SpellEffectIndex eff) const { return EffectBasePoints[eff] + int32(EffectBaseDice[eff]); }
+    bool HasEffect(SpellEffects effect) const
+    {
+        for (uint32 i : Effect)
+            if (SpellEffects(i) == effect)
+                return true;
+        return false;
+    }
+    bool IsFitToFamily(SpellFamily family, uint64 familyFlags) const { return SpellFamily(SpellFamilyName) == family && !!(SpellFamilyFlags & familyFlags); }
     bool IsFitToFamilyMask(uint64 familyFlags) const { return !!(SpellFamilyFlags & familyFlags); }
     template <typename T, int Val>
     struct Shift
@@ -153,6 +173,17 @@ struct Item;
 
 struct SpellModifier;
 
+inline SpellSchools GetFirstSchoolInMask(SpellSchoolMask mask)
+{
+    for (int i = 0; i < MAX_SPELL_SCHOOL; ++i)
+        if (mask & (1 << i))
+            return SpellSchools(i);
+    return SPELL_SCHOOL_NORMAL;
+}
+
+/** @brief The case's name of a GUID: O (owner), V, C (third unit), X (gone). */
+char katName(ObjectGuid g);
+
 struct Modifier
 {
     uint32 m_auraname = 0;
@@ -165,6 +196,7 @@ class SpellAuraHolder
 public:
     SpellEntry proto;
     ObjectGuid caster;
+    char targetName = '?';
     uint32 charges = 0;
     uint32 stack = 1;
     uint32 GetAuraCharges() const { return charges; }
@@ -178,6 +210,8 @@ public:
     }
     void SetStackAmount(uint32 s) { stack = s; }
     void Refresh(Unit* caster, Unit* target, SpellAuraHolder* with);
+    uint32 GetStackAmount() const { return stack; }
+    void RefreshHolder() { katOut += " refresh:" + std::string(1, targetName) + ":" + std::to_string(proto.Id) + ":" + std::string(1, katName(caster)); }
 };
 
 class Aura
@@ -204,6 +238,7 @@ struct Spell
     SpellEntry const* m_spellInfo = nullptr;
     int32 m_absorbed = 0;
     int32 GetAbsorbedDamage() const { return m_absorbed; }
+    void AddTriggeredSpell(uint32 id) { katOut += " addcur:" + std::to_string(id); }
     static uint32 CalculatePowerCost(SpellEntry const*, Unit const*) { return katPowerCost; }
 };
 
@@ -239,6 +274,28 @@ public:
     Spell* current = nullptr;
     Aura* ignite = nullptr;
     std::set<uint32> cooldowns;
+    typedef std::list<Aura*> AuraList;
+    AuraList auraList;
+    mutable std::map<uint32, AuraList> byType;
+    uint32 form = 0;
+    uint32 combo = 0;
+    float crit = 0.0f;
+    Unit* lowestFriend = nullptr;
+
+    AuraList const& GetAurasByType(uint32 type) const
+    {
+        AuraList& l = byType[type];
+        l.clear();
+        for (Aura* a : auraList)
+            if (a->GetModifier()->m_auraname == type)
+                l.push_back(a);
+        return l;
+    }
+    bool HasAuraType(uint32 type) const { return !GetAurasByType(type).empty(); }
+    ShapeshiftForm GetShapeshiftForm() const { return ShapeshiftForm(form); }
+    uint8 GetComboPoints() const { return uint8(combo); }
+    float GetSpellCritPercent(SpellSchools) const { return crit; }
+    Unit* FindLowestHpFriendlyUnit(float) const { return lowestFriend; }
 
     bool IsPlayer() const { return isPlayer; }
     Player* GetSpellModOwner() const { return isPlayer ? reinterpret_cast<Player*>(const_cast<Unit*>(this)) : nullptr; }
@@ -268,7 +325,15 @@ public:
     bool IsAlive() const { return alive; }
     uint32 GetMaxHealth() const { return maxHealth; }
     float GetHealthPercent() const { return healthPct; }
-    bool HasAura(uint32 id) const { return auras.count(id) != 0; }
+    bool HasAura(uint32 id) const
+    {
+        if (auras.count(id))
+            return true;
+        for (Aura* a : auraList)
+            if (a->GetId() == id)
+                return true;
+        return false;
+    }
     bool HasInArc(Unit const*) const { return facing; }
     bool HasUnitState(uint32 f) const { return (f & UNIT_STAT_CAN_NOT_REACT) && cantReact; }
     ObjectGuid GetObjectGuid() const { return guid; }

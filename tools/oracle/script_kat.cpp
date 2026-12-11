@@ -22,6 +22,12 @@ time_t katGameTime = 0;
 World sWorld;
 float katChanceMod = 0.0f;
 Unit* katAuraCaster = nullptr;
+uint64 katOwnerGuid = 0;
+
+char katName(ObjectGuid g)
+{
+    return g.raw == katOwnerGuid ? 'O' : g.raw == 9 ? 'V' : g.raw == 5 ? 'C' : 'X';
+}
 
 int main()
 {
@@ -51,6 +57,13 @@ int main()
         {"spell_rogue_honor_among_thieves", [] { return new spell_rogue_honor_among_thieves(); }},
         {"spell_rogue_improved_ambush", [] { return new spell_rogue_improved_ambush(); }},
         {"spell_rogue_setup", [] { return new spell_rogue_setup(); }},
+        {"spell_druid_aessinas_bloom", [] { return new spell_druid_aessinas_bloom(); }},
+        {"spell_druid_balance_of_all_things", [] { return new spell_druid_balance_of_all_things(); }},
+        {"spell_druid_carnage", [] { return new spell_druid_carnage(); }},
+        {"spell_druid_cenarion_blessing", [] { return new spell_druid_cenarion_blessing(); }},
+        {"spell_druid_eclipse", [] { return new spell_druid_eclipse(); }},
+        {"spell_druid_primal_fury", [] { return new spell_druid_primal_fury(); }},
+        {"spell_druid_thorns_explosion", [] { return new spell_druid_thorns_explosion(); }},
     };
     uint64 caseNo = 0;
     std::string line;
@@ -74,6 +87,11 @@ int main()
         // Static per-owner script memory (Resonance Cascade) starts empty for each case's owner.
         owner.guid.raw = 1000 + ++caseNo;
         owner.isPlayer = true;
+        katOwnerGuid = owner.guid.raw;
+        Unit lowFriend;
+        lowFriend.name = 'F';
+        std::deque<SpellAuraHolder> listHolders;
+        std::deque<Aura> listAuras;
         victim.guid.raw = 9;
         enemy.guid.raw = 77;
         bool hasEnemy = false, hasProc = false;
@@ -120,6 +138,47 @@ int main()
             }
             else if (k == "misc") aura.mod.m_miscvalue = i();
             else if (k == "cooldown") cooldown = u();
+            else if (k == "combo") owner.combo = u();
+            else if (k == "form") owner.form = u();
+            else if (k == "crit") owner.crit = std::stof(v);
+            else if (k == "friend") owner.lowestFriend = v == "1" ? &lowFriend : nullptr;
+            else if (k == "a_bp0") holder.proto.EffectBasePoints[0] = i();
+            else if (k == "a_dice0") holder.proto.EffectBaseDice[0] = u();
+            else if (k == "tspell")
+            {
+                std::istringstream f(v);
+                std::string x;
+                SpellEntry t;
+                std::getline(f, x, ':'); t.Id = std::stoul(x);
+                std::getline(f, x, ':'); t.EffectBasePoints[0] = std::stoi(x);
+                std::getline(f, x, ':'); t.EffectBaseDice[0] = std::stoul(x);
+                sSpellMgr.spells[t.Id] = t;
+            }
+            else if (k == "aura")
+            {
+                std::istringstream f(v);
+                std::vector<std::string> x;
+                std::string y;
+                while (std::getline(f, y, ':'))
+                    x.push_back(y);
+                listHolders.emplace_back();
+                SpellAuraHolder& h = listHolders.back();
+                h.targetName = x[0][0];
+                h.proto.Id = std::stoul(x[1]);
+                h.proto.SpellFamilyName = std::stoul(x[2]);
+                h.proto.SpellFamilyFlags = std::stoull(x[3], nullptr, 16);
+                h.proto.SpellIconID = std::stoul(x[4]);
+                char c = x[5][0];
+                h.caster.raw = c == 'O' ? owner.guid.raw : c == 'V' ? 9 : c == 'C' ? 5 : 3;
+                h.stack = std::stoul(x[9]);
+                listAuras.emplace_back();
+                Aura& a = listAuras.back();
+                a.holder = &h;
+                a.mod.m_auraname = std::stoul(x[6]);
+                a.mod.m_amount = std::stoi(x[7]);
+                a.mod.m_miscvalue = std::stoi(x[8]);
+                (x[0][0] == 'O' ? owner : victim).auraList.push_back(&a);
+            }
             else if (k == "is_victim") isVictim = v == "1";
             else if (k == "a_chance") holder.proto.procChance = u();
             else if (k == "chance_mod") katChanceMod = std::stof(v);

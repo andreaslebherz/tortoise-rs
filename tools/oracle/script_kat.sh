@@ -35,6 +35,15 @@ S=$CORE/src/scripts/spells
   sed -n '/^enum RogueSpells/,/^};/p' "$S/spell_rogue.cpp"
   python3 -I "$HERE/extract_hooks.py" "$S/spell_rogue.cpp" spell_rogue_blade_flurry spell_rogue_clean_escape \
       spell_rogue_honor_among_thieves spell_rogue_improved_ambush spell_rogue_setup
+  sed -n '/^enum DruidSpells/,/^};/p' "$S/spell_druid.cpp"
+  for f in 'bool TargetHasDruidPeriodicAuraFromCaster(' 'bool TargetHasDruidPeriodicHeal('; do
+    echo 'template <ClassFlag... Args>'
+    python3 -I "$HERE/extract_functions.py" "$S/spell_druid.cpp" "$f"
+  done
+  python3 -I "$HERE/extract_functions.py" "$S/spell_druid.cpp" 'bool IsDruidFerociousBite(' 'void RefreshDruidCarnageBleed('
+  python3 -I "$HERE/extract_hooks.py" "$S/spell_druid.cpp" spell_druid_aessinas_bloom spell_druid_balance_of_all_things \
+      spell_druid_carnage spell_druid_cenarion_blessing spell_druid_eclipse spell_druid_primal_fury \
+      spell_druid_thorns_explosion
   echo '#undef private'
 } > "$OUT/script_ref.inc"
 g++ -std=c++17 -O1 -ffp-contract=off -w -I"$HERE" -I"$OUT" -I"$OUT/stub" -I"$CORE/src/game" -I"$CORE/dep/include" \

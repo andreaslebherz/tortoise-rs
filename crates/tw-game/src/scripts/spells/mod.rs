@@ -4,6 +4,7 @@
  * tests/proc_script_parity.rs.
  */
 
+mod druid;
 mod mage;
 mod priest;
 mod rogue;
@@ -71,6 +72,32 @@ pub trait ProcWorld {
     /** @brief `GetSpellModOwner()->ApplySpellMod(spell, SPELLMOD_CHANCE_OF_SUCCESS, chance)`; unchanged without a
      * mod owner. */
     fn owner_chance_mod(&self, spell: &SpellEntry, chance: f32) -> f32;
+    /** @brief The owner's GUID. */
+    fn owner_guid(&self) -> u64;
+    /** @brief Every aura effect on the unit, in holder order (`GetAurasByType` filters this). */
+    fn unit_auras(&self, unit: ProcUnit) -> Vec<AuraView>;
+    /** @brief `ToPlayer()->GetComboPoints()` (0 for creatures). */
+    fn owner_combo_points(&self) -> u32;
+    /** @brief `GetShapeshiftForm()`. */
+    fn owner_form(&self) -> u32;
+    /** @brief `ToPlayer()->GetSpellCritPercent(school)`. */
+    fn owner_spell_crit(&self, school: u32) -> f32;
+    /** @brief `FindLowestHpFriendlyUnit(radius)`. */
+    fn lowest_hp_friend(&self, radius: f32) -> Option<u64>;
+}
+
+/** @brief One aura effect on a unit, with what scripts read of its spell. */
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AuraView {
+    pub spell: u32,
+    pub family: u32,
+    pub family_flags: u64,
+    pub icon: u32,
+    pub caster: u64,
+    pub aura_type: u32,
+    pub amount: i32,
+    pub misc: i32,
+    pub stack: u32,
 }
 
 /** @brief The owner's spell in cast. */
@@ -165,6 +192,24 @@ impl ProcWorld for NoWorld {
     fn owner_chance_mod(&self, _: &SpellEntry, chance: f32) -> f32 {
         chance
     }
+    fn owner_guid(&self) -> u64 {
+        0
+    }
+    fn unit_auras(&self, _: ProcUnit) -> Vec<AuraView> {
+        Vec::new()
+    }
+    fn owner_combo_points(&self) -> u32 {
+        0
+    }
+    fn owner_form(&self) -> u32 {
+        0
+    }
+    fn owner_spell_crit(&self, _: u32) -> f32 {
+        0.0
+    }
+    fn lowest_hp_friend(&self, _: f32) -> Option<u64> {
+        None
+    }
 }
 
 /** @brief `OnProc` of the holder's script; None when it has none or it defers to the aura type handler. */
@@ -179,6 +224,13 @@ pub fn on_proc(
 ) -> Option<ProcResult> {
     Some(match h.spell.script_name.as_str() {
         "spell_rogue_blade_flurry" => rogue::blade_flurry(ctx, h, eff, rng, out),
+        "spell_druid_aessinas_bloom" => return druid::aessinas_bloom(ctx, h),
+        "spell_druid_balance_of_all_things" => druid::balance_of_all_things(ctx, h, eff, aura, out),
+        "spell_druid_carnage" => druid::carnage(ctx, h, eff, aura, rng, out),
+        "spell_druid_cenarion_blessing" => druid::cenarion_blessing(ctx, h, out),
+        "spell_druid_eclipse" => druid::eclipse(ctx, h, eff, aura, cooldown, out),
+        "spell_druid_primal_fury" => return druid::primal_fury(ctx, eff),
+        "spell_druid_thorns_explosion" => druid::thorns_explosion(ctx, h, eff, out),
         "spell_rogue_clean_escape" => rogue::clean_escape(ctx, h, out),
         "spell_rogue_honor_among_thieves" => rogue::honor_among_thieves(ctx, h, aura, cooldown, out),
         "spell_rogue_improved_ambush" => rogue::improved_ambush(h, eff, aura, out),
@@ -218,6 +270,7 @@ pub fn on_check_proc(
 ) -> Option<(TriggerCheck, Option<u32>)> {
     match aura_spell.script_name.as_str() {
         "spell_rogue_setup" => Some((rogue::setup_check(aura_spell, q, world, rng), None)),
+        "spell_druid_aessinas_bloom" => druid::aessinas_bloom_check(aura_spell, q, world).map(|c| (c, None)),
         "spell_mage_flash_freeze" => mage::flash_freeze_check(q, world).map(|c| (c, None)),
         "spell_priest_inspiration" => Some((priest::inspiration_check(q), None)),
         "spell_priest_book_of_prayer" => Some(priest::book_of_prayer_check(q, state, maps)),

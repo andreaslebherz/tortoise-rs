@@ -14,6 +14,7 @@ spells need more than a table can say, so a spell script (`AuraScript::OnProc` /
 | S8d spell scripts, warrior + priest (11 hooks) | L1 vs the C++ hooks copied verbatim, 3000 cases | 3000 / 3000, mutation-checked |
 | S8d mage (10 hooks), with proc sequences | same harness, 6000 cases, some 2-9 procs in a row | 6000 / 6000, mutation-checked |
 | S8d rogue (6 hooks) | same harness, 8000 cases | 8000 / 8000, mutation-checked |
+| S8d druid (8 hooks) | same harness, 10000 cases, aura lists on the stub units | 10000 / 10000, mutation-checked |
 
 Findings worth telling:
 
@@ -41,6 +42,11 @@ Findings worth telling:
   by the caster. The harness cannot reset it, so each case gets a fresh caster GUID and plays a sequence of
   2-9 procs with the clock moving; the Rust side keeps the same memory in the world (`OwnerState`). Ignite
   instead edits the victim's existing aura (stack, amount, duration), which became a `StackAura` intent.
+- **A green run proves nothing if the code never ran.** Druid passed 10000 / 10000 at once, but counting
+  outcomes per hook showed Eclipse never succeeded and Carnage's bleed refresh never happened: random cases
+  almost never line up a Ferocious Bite, combo points, a won roll and the owner's own Rake on the target. The
+  generator now steers part of the cases into those paths; then two of three mutations that had slipped
+  through were caught.
 - **x86 has an opinion about overflow.** `int32(float)` above 2^31 is `INT32_MIN` on x86; Rust's `as`
   saturates to `INT32_MAX`. 7 of 6000 cases found it, all huge damage times a huge talent value.
 

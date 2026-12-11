@@ -58,6 +58,8 @@ pub enum ProcAction {
     Despawn,
     /** @brief `AddSpellCooldown(spell, 0, now + seconds)` on another unit (an aura's caster). */
     UnitCooldown { unit: ProcUnit, spell: u32, seconds: u32 },
+    /** @brief `RefreshHolder()` of `target`'s first holder of `spell` cast by `caster`: full duration again. */
+    RefreshAura { target: ProcUnit, spell: u32, caster: u64 },
     /** @brief `ModifyPower(power, delta)` on the owner. */
     ModifyPower { power: u32, delta: i32 },
     /** @brief A script resizing an aura already on `target` (Ignite): `SetStackAmount(stack)`, the effect's

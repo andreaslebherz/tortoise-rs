@@ -31,15 +31,83 @@ PROC = {
     "spell_rogue_honor_among_thieves": [52512, 52514],
     "spell_rogue_improved_ambush": [14079, 14080],
     "spell_rogue_setup": [13983, 14070, 14071],
+    "spell_druid_aessinas_bloom": [51446, 51447, 46788, 46789, 4446],
+    "spell_druid_balance_of_all_things": [51433, 51434, 51435],
+    "spell_druid_carnage": [52733, 52734],
+    "spell_druid_cenarion_blessing": [52323],
+    "spell_druid_eclipse": [51444, 51445],
+    "spell_druid_primal_fury": [16958, 16961],
+    "spell_druid_thorns_explosion": [46431, 46432],
 }
 CHECK = {
     "spell_mage_flash_freeze": [51999, 52501],
+    "spell_druid_aessinas_bloom": [51446, 51447, 46788, 46789, 4446],
     "spell_rogue_setup": [13983, 14070, 14071],
     "spell_priest_inspiration": [14892, 15362, 15363],
     "spell_priest_book_of_prayer": [52943, 52944],
 }
 ENRAGED = [12328, 1719, 12880, 14201, 14202, 14203, 14204, 28682]
 SPECIAL_PROC = [26654, 12723, 1680, 20647, 52942, 2054, 2050, 1449, 10, 22482]
+
+
+DRUID_FLAGS = [1 << 0, 1 << 2, 1 << 4, 1 << 5, 1 << 6, 1 << 11, 1 << 12, 1 << 21, 1 << 23, 1 << 37]
+
+
+def druid_auras(r, t):
+    """@brief Aura list entries on owner and victim: druid DoTs and HoTs by several casters, damage shields."""
+    for _ in range(r.randint(0, 4)):
+        unit = r.choice("OVV")
+        fam = r.choice([7, 7, 7, 0, 4])
+        flags = r.choice(DRUID_FLAGS + [r.getrandbits(64)])
+        icon = r.choice([494, 108, 0, r.randint(1, 3000)])
+        caster = r.choice("OOVCX")
+        atype = r.choice([3, 3, 8, 8, 15, r.randint(0, 226)])
+        aid = r.choice([51442, 51443, 52337, r.randint(100, 30000)])
+        t.append(f"aura={unit}:{aid}:{fam}:{flags:x}:{icon}:{caster}:{atype}:{r.randint(-5, 500)}:{r.randint(0, 100)}:{r.randint(1, 5)}")
+
+
+def put(t, key, value):
+    """@brief Sets key=value in the token list, in place if present."""
+    for i, x in enumerate(t):
+        if x.startswith(key + "="):
+            t[i] = f"{key}={value}"
+            return
+    t.append(f"{key}={value}")
+
+
+def shape(r, script, t):
+    """@brief Steers a share of the cases of hooks whose success needs several things at once into success."""
+    if r.random() < 0.4:
+        return
+    if script == "spell_druid_eclipse":
+        put(t, "eff", 0)
+        put(t, "a_trig", r.choice([51442, 51443, 51443, 7]))
+        put(t, "p_id", r.choice([5176, 2912]))
+        put(t, "p_fam", 7)
+        put(t, "p_ff", f"{r.choice([1 << 0, 1 << 2]):x}")
+        put(t, "damage", r.randint(1, 3000))
+    elif script == "spell_druid_carnage":
+        put(t, "eff", r.choice([0, 1, 1]))
+        put(t, "p_id", 22568)
+        put(t, "p_fam", 7)
+        put(t, "p_ff", f"{r.choice([1 << 11, 1 << 37, 1 << 23, 1 << 23]):x}")
+        put(t, "p_e0", r.choice([2, 2, 80]))
+        put(t, "damage", r.randint(1, 3000))
+        put(t, "o_player", 1)
+        put(t, "combo", r.randint(0, 5))
+        put(t, "a_bp0", r.randint(5, 20))
+        for mask, icon in ((1 << 12, 494), (1 << 23, 108)):
+            for _ in range(r.randint(0, 2)):
+                t.append(f"aura=V:{r.randint(1000, 1100)}:7:{mask:x}:{r.choice([icon, icon, 1])}:{r.choice('OOVC')}:3:10:0:1")
+    elif script == "spell_druid_balance_of_all_things":
+        put(t, "eff", 0)
+        put(t, "p_id", 5176)
+        put(t, "p_fam", 7)
+        put(t, "p_ff", "1")
+        put(t, "damage", r.randint(1, 3000))
+        put(t, "amount", r.randint(1, 100))
+        put(t, "o_cost", r.randint(1, 500))
+        t.append(f"aura=V:5570:7:{1 << 21:x}:0:{r.choice('OVC')}:{r.choice([3, 3, 8])}:10:0:1")
 
 
 def proc_spell(r, t):
@@ -52,7 +120,10 @@ def proc_spell(r, t):
     t.append(f"p_ff={r.choice([0, 1 << r.randint(0, 63), 1 << r.randint(8, 13), r.getrandbits(64)]):x}")
     t.append(f"p_int={r.choice([0, 32, 32, r.getrandbits(8)])}")
     t.append(f"p_school={r.choice([6, 6, 2, 4, r.randint(0, 6)])}")
-    t.append(f"p_e0={r.choice([0, 2, 6, r.randint(0, 50)])}")
+    if r.random() < 0.4:
+        t[[i for i, x in enumerate(t) if x.startswith("p_fam=")][0]] = "p_fam=7"
+        t[[i for i, x in enumerate(t) if x.startswith("p_ff=")][0]] = f"p_ff={r.choice(DRUID_FLAGS):x}"
+    t.append(f"p_e0={r.choice([0, 2, 6, 80, r.randint(0, 50)])}")
     t.append(f"p_mana={r.choice([0, r.randint(1, 800)])}")
     t.append(f"p_manapct={r.choice([0, 0, r.randint(1, 40)])}")
     t.append(f"p_vis={r.choice([259, 259, 0, r.randint(1, 5000)])}")
@@ -78,7 +149,7 @@ def steps(r, pid, script):
 
 
 def main():
-    count = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    count = int(sys.argv[1]) if len(sys.argv) > 1 else 10000
     r = random.Random(20261211)
     for _ in range(count):
         check = r.random() < 0.2
@@ -96,6 +167,16 @@ def main():
         t.append(f"a_chance={r.choice([0, 15, 100, r.randint(0, 100)])}")
         t.append(f"chance_mod={r.choice([0, 0, r.uniform(-20, 50)]):.2f}")
         t.append(f"c_exists={r.choice([1, 1, 0])}")
+        t.append(f"combo={r.choice([0, r.randint(1, 5)])}")
+        t.append(f"form={r.choice([0, 1, 1, 5])}")
+        t.append(f"crit={r.uniform(0, 40):.3f}")
+        t.append(f"friend={r.choice([1, 0])}")
+        t.append(f"a_bp0={r.randint(-1, 30)}")
+        t.append(f"a_dice0={r.choice([0, 1])}")
+        for tid in (51442, 51443):
+            if r.random() < 0.85:
+                t.append(f"tspell={tid}:{r.randint(-1, 60)}:{r.choice([0, 1])}")
+        druid_auras(r, t)
         t.append(f"c_alive={r.choice([1, 1, 0])}")
         for _ in range(r.randint(0, 2)):
             t.append(f"cd={r.choice('OVC')}:{r.choice([52513, 52513, 999])}")
@@ -140,6 +221,8 @@ def main():
             t.append(f"e_pct={r.choice([20.0, 19.99, 20.01, r.uniform(0, 100)]):.2f}")
             t.append(f"e_armor={r.randint(1, 100)}")
         t.append(steps(r, pid, script))
+        if not check:
+            shape(r, script, t)
         for k in ("r1", "r2"):
             if r.random() < 0.8:
                 t.append(f"{k}={r.randint(-1, 20)}:{r.choice([0, 1, r.randint(0, 5)])}")
